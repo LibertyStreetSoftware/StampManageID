@@ -1,0 +1,259 @@
+import Foundation
+import SQLite3
+import UIKit
+
+enum StampDatabaseError: LocalizedError {
+    case bundledDatabaseMissing
+    case openFailed
+    case executeFailed(String)
+    case prepareFailed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .bundledDatabaseMissing:
+            return "The bundled stampdata.db file could not be found."
+        case .openFailed:
+            return "The stamp database could not be opened."
+        case .executeFailed(let message), .prepareFailed(let message):
+            return message
+        }
+    }
+}
+
+final class StampDatabase {
+    private var db: OpaquePointer?
+
+    var databaseURL: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("stampdata.db")
+    }
+
+    func prepare() throws {
+        if !FileManager.default.fileExists(atPath: databaseURL.path) {
+            guard let bundled = Bundle.main.url(forResource: "stampdata", withExtension: "db") else {
+                throw StampDatabaseError.bundledDatabaseMissing
+            }
+            try FileManager.default.copyItem(at: bundled, to: databaseURL)
+        }
+
+        if sqlite3_open(databaseURL.path, &db) != SQLITE_OK {
+            throw StampDatabaseError.openFailed
+        }
+        try createStampsTableIfNeeded()
+    }
+
+    func save(identification: StampIdentification, obverse: UIImage?, reverse: UIImage?, rawResponse: String) throws {
+        try ensureOpen()
+        let recordID = UUID().uuidString
+        let obversePath = try ImageStorage.save(obverse, named: "\(recordID)-obverse")
+        let reversePath = try ImageStorage.save(reverse, named: "\(recordID)-reverse")
+        let now = ISO8601DateFormatter().string(from: Date())
+
+        let sql = """
+        INSERT INTO stamps (
+            created_at, updated_at, obverse_image_path, reverse_image_path, raw_ai_response,
+            is_postal_stationery, category, country, issuer_type, denomination, year, color,
+            design_subject, format, perforation, watermark, printing_method, is_used,
+            cancel_type, centering, faults, grading_service, certification_number,
+            condition_comments, plate_number, variety, text_on_stamp, asking_price,
+            estimated_value, short_desc, rarity, historical_notes, condition
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+        """
+
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        var index: Int32 = 1
+        bind(now, to: statement, at: &index)
+        bind(now, to: statement, at: &index)
+        bind(obversePath, to: statement, at: &index)
+        bind(reversePath, to: statement, at: &index)
+        bind(rawResponse, to: statement, at: &index)
+        bind(identification.isPostalStationery, to: statement, at: &index)
+        bind(identification.category, to: statement, at: &index)
+        bind(identification.country, to: statement, at: &index)
+        bind(identification.issuerType, to: statement, at: &index)
+        bind(identification.denomination, to: statement, at: &index)
+        bind(identification.year, to: statement, at: &index)
+        bind(identification.color, to: statement, at: &index)
+        bind(identification.designSubject, to: statement, at: &index)
+        bind(identification.format, to: statement, at: &index)
+        bind(identification.perforation, to: statement, at: &index)
+        bind(identification.watermark, to: statement, at: &index)
+        bind(identification.printingMethod, to: statement, at: &index)
+        bind(identification.isUsed, to: statement, at: &index)
+        bind(identification.cancelType, to: statement, at: &index)
+        bind(identification.centering, to: statement, at: &index)
+        bind(identification.faults, to: statement, at: &index)
+        bind(identification.gradingService, to: statement, at: &index)
+        bind(identification.certificationNumber, to: statement, at: &index)
+        bind(identification.conditionComments, to: statement, at: &index)
+        bind(identification.plateNumber, to: statement, at: &index)
+        bind(identification.variety, to: statement, at: &index)
+        bind(identification.textOnStamp, to: statement, at: &index)
+        bind(identification.askingPrice, to: statement, at: &index)
+        bind(identification.estimatedValue, to: statement, at: &index)
+        bind(identification.shortDesc, to: statement, at: &index)
+        bind(identification.rarity, to: statement, at: &index)
+        bind(identification.historicalNotes, to: statement, at: &index)
+        bind(identification.condition, to: statement, at: &index)
+
+        guard sqlite3_step(statement) == SQLITE_DONE else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
+    }
+
+    func fetchStamps() throws -> [StampRecord] {
+        try ensureOpen()
+        let sql = """
+        SELECT id, created_at, updated_at, obverse_image_path, reverse_image_path, raw_ai_response,
+               is_postal_stationery, category, country, issuer_type, denomination, year, color,
+               design_subject, format, perforation, watermark, printing_method, is_used,
+               cancel_type, centering, faults, grading_service, certification_number,
+               condition_comments, plate_number, variety, text_on_stamp, asking_price,
+               estimated_value, short_desc, rarity, historical_notes, condition
+        FROM stamps
+        ORDER BY datetime(created_at) DESC;
+        """
+
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        var records: [StampRecord] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            let identification = StampIdentification(
+                isPostalStationery: bool(statement, 6),
+                category: text(statement, 7),
+                country: text(statement, 8),
+                issuerType: text(statement, 9),
+                denomination: text(statement, 10),
+                year: text(statement, 11),
+                color: text(statement, 12),
+                designSubject: text(statement, 13),
+                format: text(statement, 14),
+                perforation: text(statement, 15),
+                watermark: text(statement, 16),
+                printingMethod: text(statement, 17),
+                isUsed: bool(statement, 18),
+                cancelType: text(statement, 19),
+                centering: text(statement, 20),
+                faults: text(statement, 21),
+                gradingService: text(statement, 22),
+                certificationNumber: text(statement, 23),
+                conditionComments: text(statement, 24),
+                plateNumber: text(statement, 25),
+                variety: text(statement, 26),
+                textOnStamp: text(statement, 27),
+                askingPrice: text(statement, 28),
+                estimatedValue: text(statement, 29),
+                shortDesc: text(statement, 30),
+                rarity: Int(sqlite3_column_int(statement, 31)),
+                historicalNotes: text(statement, 32),
+                condition: text(statement, 33)
+            )
+
+            records.append(
+                StampRecord(
+                    id: Int(sqlite3_column_int64(statement, 0)),
+                    createdAt: text(statement, 1),
+                    updatedAt: text(statement, 2),
+                    obverseImagePath: text(statement, 3),
+                    reverseImagePath: text(statement, 4),
+                    identification: identification,
+                    rawAIResponse: text(statement, 5)
+                )
+            )
+        }
+
+        return records
+    }
+
+    private func createStampsTableIfNeeded() throws {
+        let sql = """
+        CREATE TABLE IF NOT EXISTS stamps (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            obverse_image_path TEXT,
+            reverse_image_path TEXT,
+            raw_ai_response TEXT,
+            is_postal_stationery INTEGER DEFAULT 0,
+            category TEXT,
+            country TEXT,
+            issuer_type TEXT,
+            denomination TEXT,
+            year TEXT,
+            color TEXT,
+            design_subject TEXT,
+            format TEXT,
+            perforation TEXT,
+            watermark TEXT,
+            printing_method TEXT,
+            is_used INTEGER DEFAULT 0,
+            cancel_type TEXT,
+            centering TEXT,
+            faults TEXT,
+            grading_service TEXT,
+            certification_number TEXT,
+            condition_comments TEXT,
+            plate_number TEXT,
+            variety TEXT,
+            text_on_stamp TEXT,
+            asking_price TEXT,
+            estimated_value TEXT,
+            short_desc TEXT,
+            rarity INTEGER DEFAULT 0,
+            historical_notes TEXT,
+            condition TEXT
+        );
+        """
+
+        guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
+    }
+
+    private func ensureOpen() throws {
+        if db == nil {
+            try prepare()
+        }
+    }
+
+    private var lastError: String {
+        if let db, let message = sqlite3_errmsg(db) {
+            return String(cString: message)
+        }
+        return "Unknown SQLite error."
+    }
+
+    private func bind(_ value: String, to statement: OpaquePointer?, at index: inout Int32) {
+        sqlite3_bind_text(statement, index, value, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
+        index += 1
+    }
+
+    private func bind(_ value: Bool, to statement: OpaquePointer?, at index: inout Int32) {
+        sqlite3_bind_int(statement, index, value ? 1 : 0)
+        index += 1
+    }
+
+    private func bind(_ value: Int, to statement: OpaquePointer?, at index: inout Int32) {
+        sqlite3_bind_int(statement, index, Int32(value))
+        index += 1
+    }
+
+    private func text(_ statement: OpaquePointer?, _ column: Int32) -> String {
+        guard let cString = sqlite3_column_text(statement, column) else { return "" }
+        return String(cString: cString)
+    }
+
+    private func bool(_ statement: OpaquePointer?, _ column: Int32) -> Bool {
+        sqlite3_column_int(statement, column) != 0
+    }
+}
+

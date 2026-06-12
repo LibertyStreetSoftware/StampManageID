@@ -1,0 +1,52 @@
+import Foundation
+
+struct StampFieldRow: Identifiable, Hashable {
+    let id = UUID()
+    let label: String
+    let value: String
+}
+
+extension StampIdentification {
+    var displayTitle: String {
+        if !shortDesc.isEmpty { return shortDesc }
+        return [year, country, designSubject].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    var subtitle: String {
+        [country, category, denomination].filter { !$0.isEmpty }.joined(separator: " - ")
+    }
+
+    var fieldRows: [StampFieldRow] {
+        [
+            StampFieldRow(label: "Postal Stationery", value: isPostalStationery ? "Yes" : "No"),
+            StampFieldRow(label: "Category", value: category),
+            StampFieldRow(label: "Country", value: country),
+            StampFieldRow(label: "Issuer Type", value: issuerType),
+            StampFieldRow(label: "Denomination", value: denomination),
+            StampFieldRow(label: "Year", value: year),
+            StampFieldRow(label: "Color", value: color),
+            StampFieldRow(label: "Design Subject", value: designSubject),
+            StampFieldRow(label: "Format", value: format),
+            StampFieldRow(label: "Perforation", value: perforation),
+            StampFieldRow(label: "Watermark", value: watermark),
+            StampFieldRow(label: "Printing Method", value: printingMethod),
+            StampFieldRow(label: "Used", value: isUsed ? "Yes" : "No"),
+            StampFieldRow(label: "Cancel Type", value: cancelType),
+            StampFieldRow(label: "Centering", value: centering),
+            StampFieldRow(label: "Faults", value: faults),
+            StampFieldRow(label: "Grading Service", value: gradingService),
+            StampFieldRow(label: "Certification #", value: certificationNumber),
+            StampFieldRow(label: "Condition Notes", value: conditionComments),
+            StampFieldRow(label: "Plate Number", value: plateNumber),
+            StampFieldRow(label: "Variety", value: variety),
+            StampFieldRow(label: "Text on Stamp", value: textOnStamp),
+            StampFieldRow(label: "Asking Price", value: askingPrice),
+            StampFieldRow(label: "Estimated Value", value: estimatedValue),
+            StampFieldRow(label: "Short Description", value: shortDesc),
+            StampFieldRow(label: "Rarity", value: rarity == 0 ? "" : "\(rarity)/10"),
+            StampFieldRow(label: "Historical Notes", value: historicalNotes),
+            StampFieldRow(label: "Condition", value: condition)
+        ].filter { !$0.value.isEmpty }
+    }
+}
+

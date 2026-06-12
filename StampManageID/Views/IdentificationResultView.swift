@@ -1,0 +1,120 @@
+import SwiftUI
+
+struct IdentificationResultView: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.dismiss) private var dismiss
+
+    let result: IdentificationResult
+    let obverseImage: UIImage?
+    let reverseImage: UIImage?
+
+    @State private var saveMessage: String?
+    @State private var pdfURL: URL?
+    @State private var errorMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    HStack(spacing: 12) {
+                        StampThumbnail(image: obverseImage)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(result.identification.displayTitle)
+                                .font(.title3.bold())
+                            Text(result.identification.subtitle)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+                    .background(Color(.secondarySystemGroupedBackground))
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+
+                    let rows = result.identification.fieldRows
+                    VStack(spacing: 0) {
+                        ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                            FieldValueView(row: row)
+                            if index < rows.count - 1 {
+                                Divider()
+                            }
+                        }
+                    }
+                    .padding(.horizontal)
+                    .background(Color(.secondarySystemGroupedBackground))
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+
+                    if let saveMessage {
+                        Text(saveMessage)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(20)
+            }
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("Identification")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Done") { dismiss() }
+                }
+                ToolbarItemGroup(placement: .bottomBar) {
+                    Button {
+                        saveStamp()
+                    } label: {
+                        Label("Save", systemImage: "tray.and.arrow.down")
+                    }
+
+                    Spacer()
+
+                    if let pdfURL {
+                        ShareLink(item: pdfURL) {
+                            Label("Share PDF", systemImage: "square.and.arrow.up")
+                        }
+                    } else {
+                        Button {
+                            createPDF()
+                        } label: {
+                            Label("Create PDF", systemImage: "doc.richtext")
+                        }
+                    }
+                }
+            }
+            .alert("Action Failed", isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(errorMessage ?? "")
+            }
+        }
+    }
+
+    private func saveStamp() {
+        do {
+            try appState.save(
+                identification: result.identification,
+                obverse: obverseImage,
+                reverse: reverseImage,
+                rawResponse: result.rawResponse
+            )
+            saveMessage = "Saved to your stamp database."
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func createPDF() {
+        do {
+            pdfURL = try PDFExporter.export(
+                identification: result.identification,
+                obverse: obverseImage,
+                reverse: reverseImage
+            )
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
