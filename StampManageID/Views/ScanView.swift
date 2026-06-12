@@ -89,7 +89,8 @@ struct ScanView: View {
 
             SelectedImageView(
                 title: selectedPickerTarget.title,
-                image: selectedImage
+                image: selectedImage,
+                showsTitle: false
             )
             .contentShape(Rectangle())
             .onTapGesture {

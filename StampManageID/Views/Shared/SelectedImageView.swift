@@ -3,11 +3,14 @@ import SwiftUI
 struct SelectedImageView: View {
     let title: String
     let image: UIImage?
+    var showsTitle = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(.headline)
+            if showsTitle {
+                Text(title)
+                    .font(.headline)
+            }
             ZStack {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .fill(Color(.secondarySystemBackground))
