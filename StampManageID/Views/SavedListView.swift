@@ -6,6 +6,10 @@ struct SavedListView: View {
     @State private var grouping: StampGrouping = .country
     @State private var selectedCountry: String?
     @State private var selectedTopic: String?
+    @State private var isSelecting = false
+    @State private var selectedRecordIDs: Set<Int> = []
+    @State private var isShowingDeleteConfirmation = false
+    @State private var errorMessage: String?
 
     private var filteredRecords: [StampRecord] {
         let selectedFilterRecords = recordsMatchingSelectedFilter
@@ -122,12 +126,7 @@ struct SavedListView: View {
 
                                         VStack(spacing: 0) {
                                             ForEach(records) { record in
-                                                NavigationLink {
-                                                    StampDetailView(record: record)
-                                                } label: {
-                                                    SavedStampRow(record: record)
-                                                }
-                                                .buttonStyle(.plain)
+                                                recordRow(record)
 
                                                 if record.id != records.last?.id {
                                                     Divider()
@@ -157,6 +156,24 @@ struct SavedListView: View {
             .toolbar(.hidden, for: .navigationBar)
             .onAppear {
                 appState.refreshSavedStamps()
+            }
+            .confirmationDialog(
+                "Delete selected stamps?",
+                isPresented: $isShowingDeleteConfirmation,
+                titleVisibility: .visible
+            ) {
+                Button("Delete \(selectedRecordIDs.count) Stamp\(selectedRecordIDs.count == 1 ? "" : "s")", role: .destructive) {
+                    deleteSelectedRecords()
+                }
+                Button("Cancel", role: .cancel) {}
+            }
+            .alert("Delete Failed", isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(errorMessage ?? "")
             }
         }
     }
@@ -259,28 +276,112 @@ struct SavedListView: View {
             .clipShape(Capsule())
     }
 
+    private func recordRow(_ record: StampRecord) -> some View {
+        Group {
+            if isSelecting {
+                Button {
+                    toggleSelection(for: record)
+                } label: {
+                    SavedStampRow(
+                        record: record,
+                        isSelecting: true,
+                        isSelected: selectedRecordIDs.contains(record.id)
+                    )
+                }
+                .buttonStyle(.plain)
+            } else {
+                NavigationLink {
+                    StampDetailView(record: record)
+                } label: {
+                    SavedStampRow(record: record)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func toggleSelection(for record: StampRecord) {
+        if selectedRecordIDs.contains(record.id) {
+            selectedRecordIDs.remove(record.id)
+        } else {
+            selectedRecordIDs.insert(record.id)
+        }
+    }
+
+    private func beginSelecting() {
+        isSelecting = true
+        selectedRecordIDs.removeAll()
+    }
+
+    private func endSelecting() {
+        isSelecting = false
+        selectedRecordIDs.removeAll()
+    }
+
+    private func confirmDeleteSelectedRecords() {
+        guard !selectedRecordIDs.isEmpty else { return }
+        isShowingDeleteConfirmation = true
+    }
+
+    private func deleteSelectedRecords() {
+        let records = appState.savedStamps.filter { selectedRecordIDs.contains($0.id) }
+
+        do {
+            try appState.delete(records: records)
+            endSelecting()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     private var topBar: some View {
         HStack(spacing: 14) {
-            Button {} label: {
-                Image(systemName: "chevron.left")
-            }
-            .disabled(true)
+            if isSelecting {
+                Button("Cancel") {
+                    endSelecting()
+                }
+                .font(.headline)
+            } else {
+                Button {} label: {
+                    Image(systemName: "chevron.left")
+                }
+                .disabled(true)
 
-            Button {} label: {
-                Image(systemName: "arrow.up.arrow.down")
+                Button {} label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                }
+                .disabled(true)
             }
-            .disabled(true)
 
-            Text("Collection")
+            Text(isSelecting ? "\(selectedRecordIDs.count) Selected" : "Collection")
                 .font(.system(size: 32, weight: .bold))
                 .foregroundStyle(.white)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity)
 
-            NavigationLink {
-                ScanView()
-            } label: {
-                Image(systemName: "plus")
+            if isSelecting {
+                Button {
+                    confirmDeleteSelectedRecords()
+                } label: {
+                    Image(systemName: "trash")
+                }
+                .disabled(selectedRecordIDs.isEmpty)
+            } else {
+                Menu {
+                    Button {
+                        beginSelecting()
+                    } label: {
+                        Label("Select...", systemImage: "checkmark.circle")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+
+                NavigationLink {
+                    ScanView()
+                } label: {
+                    Image(systemName: "plus")
+                }
             }
         }
         .font(.system(size: 28, weight: .semibold))
@@ -310,9 +411,17 @@ struct SavedListView: View {
 
 private struct SavedStampRow: View {
     let record: StampRecord
+    var isSelecting = false
+    var isSelected = false
 
     var body: some View {
         HStack(spacing: 18) {
+            if isSelecting {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(isSelected ? Color.stampTeal : .white.opacity(0.45))
+            }
+
             StampThumbnail(image: ImageStorage.load(path: record.obverseImagePath))
 
             VStack(alignment: .leading, spacing: 7) {
@@ -334,9 +443,11 @@ private struct SavedStampRow: View {
 
             Spacer()
 
-            Image(systemName: "chevron.right")
-                .font(.title3.weight(.bold))
-                .foregroundStyle(.white.opacity(0.35))
+            if !isSelecting {
+                Image(systemName: "chevron.right")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(.white.opacity(0.35))
+            }
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 16)

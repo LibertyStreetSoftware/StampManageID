@@ -183,6 +183,28 @@ final class StampDatabase {
         return records
     }
 
+    func deleteStamps(ids: Set<Int>) throws {
+        try ensureOpen()
+        guard !ids.isEmpty else { return }
+
+        let placeholders = Array(repeating: "?", count: ids.count).joined(separator: ", ")
+        let sql = "DELETE FROM stamps WHERE id IN (\(placeholders));"
+
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        for (offset, id) in ids.sorted().enumerated() {
+            sqlite3_bind_int64(statement, Int32(offset + 1), sqlite3_int64(id))
+        }
+
+        guard sqlite3_step(statement) == SQLITE_DONE else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
+    }
+
     private func createStampsTableIfNeeded() throws {
         let sql = """
         CREATE TABLE IF NOT EXISTS stamps (
