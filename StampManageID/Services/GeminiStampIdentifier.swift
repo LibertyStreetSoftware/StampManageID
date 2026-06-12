@@ -2,6 +2,7 @@ import Foundation
 import UIKit
 
 enum StampIdentificationError: LocalizedError {
+    case missingAPIKey
     case missingImage
     case missingPrompt
     case invalidResponse
@@ -9,6 +10,8 @@ enum StampIdentificationError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
+        case .missingAPIKey:
+            return "Add your Gemini API key in Settings before identifying a stamp."
         case .missingImage:
             return "Please add a front image of the stamp before identifying it."
         case .missingPrompt:
@@ -31,13 +34,11 @@ final class GeminiStampIdentifier {
     func identify(obverse: UIImage?, reverse: UIImage?) async throws -> IdentificationResult {
         guard let obverse else { throw StampIdentificationError.missingImage }
 
-        let apiKey = apiKeyProvider().trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !apiKey.isEmpty else {
-            return IdentificationResult(
-                identification: .mock,
-                rawResponse: Self.mockRawResponse
-            )
-        }
+        let apiKey = "REDACTED_GEMINI_API_KEY"
+        //let apiKey = apiKeyProvider().trimmingCharacters(in: .whitespacesAndNewlines)
+        //guard !apiKey.isEmpty else {
+        //    throw StampIdentificationError.missingAPIKey
+        //}
 
         guard let promptURL = Bundle.main.url(forResource: "prompt1", withExtension: "txt"),
               let prompt = try? String(contentsOf: promptURL) else {
@@ -51,6 +52,7 @@ final class GeminiStampIdentifier {
         )
 
         let gemini_apiKey = apiKey
+        //let gemini_apiKey = "REDACTED_GEMINI_API_KEY"
         let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-pro-preview:generateContent?key=\(gemini_apiKey)")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -86,39 +88,6 @@ final class GeminiStampIdentifier {
             throw StampIdentificationError.malformedJSON(rawText)
         }
     }
-
-    private static let mockRawResponse = """
-    {
-      "is_postal_stationery": false,
-      "category": "General Issue",
-      "country": "Canada",
-      "issuer_type": "Federal Government",
-      "denomination": "5 Cents",
-      "year": "1954",
-      "color": "Carmine Rose",
-      "design_subject": "Queen Elizabeth II",
-      "format": "Single",
-      "perforation": "12 x 12.5",
-      "watermark": "",
-      "printing_method": "Engraved",
-      "is_used": true,
-      "cancel_type": "Circular Date Stamp",
-      "centering": "F-VF",
-      "faults": "Minor corner wear",
-      "grading_service": "",
-      "certification_number": "",
-      "condition_comments": "Used-F-VF with bright color and light cancellation.",
-      "plate_number": "",
-      "variety": "",
-      "text_on_stamp": "CANADA POSTAGE",
-      "asking_price": "",
-      "estimated_value": "$0.25 - $1.00",
-      "short_desc": "Canada Queen Elizabeth II definitive issue.",
-      "rarity": 2,
-      "historical_notes": "A common mid-century definitive design from Canada.",
-      "condition": "Used-F-VF"
-    }
-    """
 }
 
 private struct GeminiRequest: Encodable {

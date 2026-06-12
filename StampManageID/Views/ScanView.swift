@@ -1,15 +1,19 @@
 import SwiftUI
+import UIKit
 
 struct ScanView: View {
     @State private var obverseImage: UIImage?
     @State private var reverseImage: UIImage?
-    @State private var activePicker: PickerTarget?
-    @State private var activeSource: ImagePicker.Source = .photoLibrary
+    @State private var activePicker: ActiveImagePicker?
     @State private var isIdentifying = false
     @State private var result: IdentificationResult?
     @State private var errorMessage: String?
 
     private let identifier = GeminiStampIdentifier()
+
+    private var isCameraAvailable: Bool {
+        UIImagePickerController.isSourceTypeAvailable(.camera)
+    }
 
     var body: some View {
         NavigationStack {
@@ -44,10 +48,10 @@ struct ScanView: View {
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Identification")
-            .sheet(item: $activePicker) { target in
+            .sheet(item: $activePicker) { picker in
                 ImagePicker(
-                    source: activeSource,
-                    image: target == .obverse ? $obverseImage : $reverseImage
+                    source: picker.source,
+                    image: picker.target == .obverse ? $obverseImage : $reverseImage
                 )
             }
             .sheet(item: $result) { result in
@@ -96,17 +100,16 @@ struct ScanView: View {
     private func imageActions(for target: PickerTarget) -> some View {
         HStack(spacing: 12) {
             Button {
-                activeSource = .camera
-                activePicker = target
+                activePicker = ActiveImagePicker(target: target, source: .camera)
             } label: {
                 Label("Camera", systemImage: "camera")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
+            .disabled(!isCameraAvailable)
 
             Button {
-                activeSource = .photoLibrary
-                activePicker = target
+                activePicker = ActiveImagePicker(target: target, source: .photoLibrary)
             } label: {
                 Label("Photos", systemImage: "photo.on.rectangle")
                     .frame(maxWidth: .infinity)
@@ -127,11 +130,27 @@ struct ScanView: View {
     }
 }
 
-private enum PickerTarget: String, Identifiable {
+private struct ActiveImagePicker: Identifiable {
+    let target: PickerTarget
+    let source: ImagePicker.Source
+
+    var id: String { "\(target.rawValue)-\(source.id)" }
+}
+
+private enum PickerTarget: String {
     case obverse
     case reverse
+}
 
-    var id: String { rawValue }
+extension ImagePicker.Source {
+    var id: String {
+        switch self {
+        case .camera:
+            return "camera"
+        case .photoLibrary:
+            return "photoLibrary"
+        }
+    }
 }
 
 extension IdentificationResult: Identifiable {

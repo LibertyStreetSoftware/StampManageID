@@ -6,6 +6,7 @@ struct SettingsView: View {
     @AppStorage("identificationModel") private var identificationModel = "gemini-3.1-pro-preview"
     @State private var apiKey = KeychainStore.read("gemini_api_key")
     @State private var savedKeyMessage = ""
+    @State private var isAPIKeyStored = !KeychainStore.read("gemini_api_key").isEmpty
 
     var body: some View {
         NavigationStack {
@@ -19,9 +20,10 @@ struct SettingsView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
 
+                    LabeledContent("API key", value: isAPIKeyStored ? "Stored" : "Missing")
+
                     Button("Save API Key") {
-                        KeychainStore.save(apiKey, for: "gemini_api_key")
-                        savedKeyMessage = "API key saved."
+                        saveAPIKey()
                     }
 
                     if !savedKeyMessage.isEmpty {
@@ -33,7 +35,6 @@ struct SettingsView: View {
 
                 Section("Scanning") {
                     Toggle("Ask for reverse image by default", isOn: $defaultScanReverse)
-                    LabeledContent("Mock mode", value: apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "On" : "Off")
                 }
 
                 Section("Database") {
@@ -50,7 +51,25 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
+            .onAppear {
+                apiKey = KeychainStore.read("gemini_api_key")
+                isAPIKeyStored = !apiKey.isEmpty
+            }
         }
     }
-}
 
+    private func saveAPIKey() {
+        let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        apiKey = trimmedKey
+
+        guard KeychainStore.save(trimmedKey, for: "gemini_api_key") else {
+            isAPIKeyStored = false
+            savedKeyMessage = "API key could not be saved."
+            return
+        }
+
+        let storedKey = KeychainStore.read("gemini_api_key")
+        isAPIKeyStored = !storedKey.isEmpty
+        savedKeyMessage = isAPIKeyStored ? "API key saved." : "API key removed."
+    }
+}

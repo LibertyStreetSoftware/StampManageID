@@ -2,20 +2,39 @@ import Foundation
 import Security
 
 enum KeychainStore {
-    static func save(_ value: String, for key: String) {
-        let data = Data(value.utf8)
+    @discardableResult
+    static func save(_ value: String, for key: String) -> Bool {
+        let trimmedValue = value.trimmingCharacters(in: .whitespacesAndNewlines)
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrAccount as String: key
         ]
-        SecItemDelete(query as CFDictionary)
+
+        if trimmedValue.isEmpty {
+            let status = SecItemDelete(query as CFDictionary)
+            return status == errSecSuccess || status == errSecItemNotFound
+        }
+
+        let data = Data(trimmedValue.utf8)
+        let update: [String: Any] = [
+            kSecValueData as String: data
+        ]
+
+        let updateStatus = SecItemUpdate(query as CFDictionary, update as CFDictionary)
+        if updateStatus == errSecSuccess {
+            return true
+        }
+
+        guard updateStatus == errSecItemNotFound else {
+            return false
+        }
 
         let item: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrAccount as String: key,
             kSecValueData as String: data
         ]
-        SecItemAdd(item as CFDictionary, nil)
+        return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
     }
 
     static func read(_ key: String) -> String {
@@ -32,7 +51,6 @@ enum KeychainStore {
               let value = String(data: data, encoding: .utf8) else {
             return ""
         }
-        return value
+        return value.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
-
