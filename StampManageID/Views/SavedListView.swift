@@ -66,11 +66,18 @@ struct SavedListView: View {
         }
     }
 
-    private var assignedTopics: [String] {
-        Array(Set(appState.savedStamps.flatMap(\.identification.topics))).sorted()
+    private var assignedTopicsWithCounts: [(topic: String, count: Int)] {
+        let topics = appState.savedStamps.flatMap { record in
+            Set(record.identification.topics.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })
+        }
+        let dictionary = Dictionary(grouping: topics) { $0 }
+
+        return dictionary.keys.sorted().map { topic in
+            (topic: topic, count: dictionary[topic]?.count ?? 0)
+        }
     }
 
-    private var assignedStampCategoriesByCountry: [(country: String, categories: [String])] {
+    private var assignedStampCategoriesByCountry: [(country: String, categories: [(category: String, count: Int)])] {
         let pairs = appState.savedStamps.compactMap { record -> (country: String, category: String)? in
             let country = record.identification.country.trimmingCharacters(in: .whitespacesAndNewlines)
             let category = record.identification.stampCategory.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -80,8 +87,12 @@ struct SavedListView: View {
 
         let grouped = Dictionary(grouping: pairs, by: \.country)
         return grouped.keys.sorted().map { country in
-            let categories = Set(grouped[country]?.map(\.category) ?? [])
-            return (country: country, categories: categories.sorted())
+            let categoriesForCountry = grouped[country]?.map(\.category) ?? []
+            let categoryCounts = Dictionary(grouping: categoriesForCountry) { $0 }
+            let categories = categoryCounts.keys.sorted().map { category in
+                (category: category, count: categoryCounts[category]?.count ?? 0)
+            }
+            return (country: country, categories: categories)
         }
         .filter { !$0.categories.isEmpty }
     }
@@ -128,6 +139,16 @@ struct SavedListView: View {
                             .foregroundStyle(.secondary)
                         TextField("Search stamps", text: $searchText)
                             .textInputAutocapitalization(.never)
+
+                        if !searchText.isEmpty {
+                            Button {
+                                searchText = ""
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
                     .font(.title2)
                     .padding(.horizontal, 18)
@@ -230,10 +251,11 @@ struct SavedListView: View {
                         selectedStampCategory = nil
                         selectedTopic = nil
                     } label: {
+                        let title = "All Countries (\(appState.savedStamps.count))"
                         if grouping == .country && selectedCountry == nil {
-                            Label("All Countries", systemImage: "checkmark")
+                            Label(title, systemImage: "checkmark")
                         } else {
-                            Text("All Countries")
+                            Text(title)
                         }
                     }
 
@@ -269,16 +291,16 @@ struct SavedListView: View {
                 } else {
                     ForEach(assignedStampCategoriesByCountry, id: \.country) { group in
                         Section(group.country) {
-                            ForEach(group.categories, id: \.self) { category in
+                            ForEach(group.categories, id: \.category) { item in
                                 Button {
                                     grouping = .countryAndCategory
                                     selectedCountry = nil
                                     selectedCategoryCountry = group.country
-                                    selectedStampCategory = category
+                                    selectedStampCategory = item.category
                                     selectedTopic = nil
                                 } label: {
-                                    let title = "  \(category)"
-                                    if selectedCategoryCountry == group.country && selectedStampCategory == category {
+                                    let title = "  \(item.category) (\(item.count))"
+                                    if selectedCategoryCountry == group.country && selectedStampCategory == item.category {
                                         Label(title, systemImage: "checkmark")
                                     } else {
                                         Text(title)
@@ -297,21 +319,22 @@ struct SavedListView: View {
             .disabled(assignedStampCategoriesByCountry.isEmpty)
 
             Menu {
-                if assignedTopics.isEmpty {
+                if assignedTopicsWithCounts.isEmpty {
                     Text("No topics")
                 } else {
-                    ForEach(assignedTopics, id: \.self) { topic in
+                    ForEach(assignedTopicsWithCounts, id: \.topic) { item in
                         Button {
                             grouping = .topic
                             selectedCountry = nil
                             selectedCategoryCountry = nil
                             selectedStampCategory = nil
-                            selectedTopic = topic
+                            selectedTopic = item.topic
                         } label: {
-                            if selectedTopic == topic {
-                                Label(topic, systemImage: "checkmark")
+                            let title = "\(item.topic) (\(item.count))"
+                            if selectedTopic == item.topic {
+                                Label(title, systemImage: "checkmark")
                             } else {
-                                Text(topic)
+                                Text(title)
                             }
                         }
                     }
@@ -322,7 +345,7 @@ struct SavedListView: View {
                     isSelected: grouping == .topic
                 )
             }
-            .disabled(assignedTopics.isEmpty)
+            .disabled(assignedTopicsWithCounts.isEmpty)
         }
         .foregroundStyle(.white)
         .padding(3)
