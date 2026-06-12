@@ -41,10 +41,13 @@ struct ScanView: View {
                     .tint(.stampTeal)
                     .disabled(obverseImage == nil || isIdentifying)
                 }
-                .padding(20)
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 96)
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Identification")
+            .navigationBarTitleDisplayMode(.inline)
             .sheet(item: $activePicker) { picker in
                 ImagePicker(
                     source: picker.source,
@@ -115,6 +118,10 @@ struct ScanView: View {
         activePicker = ActiveImagePicker(target: selectedPickerTarget, source: .camera)
     }
 
+    private var hasSelectedImages: Bool {
+        obverseImage != nil || reverseImage != nil
+    }
+
     private func imageActions(for target: PickerTarget) -> some View {
         HStack(spacing: 12) {
             Button {
@@ -133,6 +140,17 @@ struct ScanView: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
+
+            Button {
+                obverseImage = nil
+                reverseImage = nil
+            } label: {
+                Image(systemName: "arrow.counterclockwise")
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.bordered)
+            .disabled(!hasSelectedImages)
+            .accessibilityLabel("Reset")
         }
     }
 
