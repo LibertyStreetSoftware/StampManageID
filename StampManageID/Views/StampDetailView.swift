@@ -1,9 +1,11 @@
 import SwiftUI
+import SafariServices
 
 struct StampDetailView: View {
     let record: StampRecord
     @State private var pdfURL: URL?
     @State private var errorMessage: String?
+    @State private var googleSearchPage: GoogleSearchPage?
 
     private var obverseImage: UIImage? {
         ImageStorage.load(path: record.obverseImagePath)
@@ -51,18 +53,32 @@ struct StampDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                if let pdfURL {
-                    ShareLink(item: pdfURL) {
-                        Image(systemName: "square.and.arrow.up")
-                    }
-                } else {
+                Menu {
                     Button {
-                        createPDF()
+                        openGoogleSearch()
                     } label: {
-                        Image(systemName: "doc.richtext")
+                        Label("Search Google", systemImage: "magnifyingglass")
                     }
+
+                    if let pdfURL {
+                        ShareLink(item: pdfURL) {
+                            Label("Share PDF", systemImage: "square.and.arrow.up")
+                        }
+                    } else {
+                        Button {
+                            createPDF()
+                        } label: {
+                            Label("Create PDF", systemImage: "doc.richtext")
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
                 }
             }
+        }
+        .sheet(item: $googleSearchPage) { page in
+            SafariView(url: page.url)
+                .ignoresSafeArea()
         }
         .alert("Could not create PDF", isPresented: Binding(
             get: { errorMessage != nil },
@@ -72,6 +88,21 @@ struct StampDetailView: View {
         } message: {
             Text(errorMessage ?? "")
         }
+    }
+
+    private func openGoogleSearch() {
+        let query = [
+            record.identification.displayTitle,
+            record.identification.color
+        ].filter { !$0.isEmpty }.joined(separator: " ")
+
+        guard let encodedQuery = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+              let url = URL(string: "https://www.google.com/search?q=\(encodedQuery)") else {
+            errorMessage = "Could not create the Google search URL."
+            return
+        }
+
+        googleSearchPage = GoogleSearchPage(url: url)
     }
 
     private func createPDF() {
@@ -85,4 +116,19 @@ struct StampDetailView: View {
             errorMessage = error.localizedDescription
         }
     }
+}
+
+private struct GoogleSearchPage: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+private struct SafariView: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> SFSafariViewController {
+        SFSafariViewController(url: url)
+    }
+
+    func updateUIViewController(_ uiViewController: SFSafariViewController, context: Context) {}
 }
