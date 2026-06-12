@@ -138,7 +138,7 @@ struct StampDetailView: View {
     }
 
     private var detailSubtitle: String {
-        [selectedCountry, record.identification.category, record.identification.denomination]
+        [selectedCountry, record.identification.displayCategory, record.identification.denomination]
             .filter { !$0.isEmpty }
             .joined(separator: " - ")
     }

@@ -4,18 +4,18 @@ STRICT JSON ONLY: Return only one raw JSON object. Do not include Markdown, code
 
 Primary Instructions:
 
-1. Initial Object Classification:
-Classify the item as a standard Postage Stamp, a Back-of-Book item such as Airmail, Postage Due, Official, or Revenue, or Postal Stationery such as a stamped envelope, postcard, or wrapper with an imprinted stamp indicia.
-
+1. Initial Object Classification and Category:
+Classify the item as a standard Postage Stamp, a Back-of-Book item, or Postal Stationery such as a stamped envelope, postcard, or wrapper with an imprinted stamp indicia. Determine the specific **stamp category** using standard philatelic classifications (e.g., General Issues, Air Post, Parcel Post, Occupation, Revenue, Postage Due, Special Delivery, Official, War Tax, Semi-Postal, Newspaper, etc.) and record this value in `stamp_category`.
 2. Expert Grading Analysis:
 If the stamp is in a holder from a third-party grading service such as PSE, PF, APEX, or ASDA, the holder label is the source of truth. Record the grading_service and certification_number.
 
 Determine the centering of the design within the margins using philatelic terms such as Superb, XF, VF, F-VF, Fine, or Avg.
 
 Summarize the condition using specific philatelic terms where applicable:
-- MNH: Mint Never Hinged, pristine gum, no hinge marks
-- MH: Mint Hinged, visible hinge mark or remnant on the back, if visible or noted
-- Used: Cancellation mark present
+
+* MNH: Mint Never Hinged, pristine gum, no hinge marks
+* MH: Mint Hinged, visible hinge mark or remnant on the back, if visible or noted
+* Used: Cancellation mark present
 
 3. Cancellation and Usage Logic:
 If the stamp has ink markings over the design, set is_used to true.
@@ -58,55 +58,56 @@ If a plate number is visible in selvage, return it in plate_number.
 
 8. Condition and Fault Analysis:
 Actively look for common philatelic faults:
-- creases
-- tears
-- thins
-- pulled perforations
-- short perforations
-- foxing or toning
-- stains
-- fading
-- scuffs
-- repairs
-- missing corners
-- gum disturbance
+
+* creases
+* tears
+* thins
+* pulled perforations
+* short perforations
+* foxing or toning
+* stains
+* fading
+* scuffs
+* repairs
+* missing corners
+* gum disturbance
 
 Record visible faults in faults and describe broader eye appeal or uncertainty in condition_comments.
 
 9. Rarity Scale:
 Assign rarity as an integer from 1 to 10.
-- 1: extremely common or mass-produced
-- 3: common but collectible
-- 5: scarce or better value
-- 7: rare or difficult in this condition
-- 10: world-class rarity, major error, or unique item
+
+* 1: extremely common or mass-produced
+* 3: common but collectible
+* 5: scarce or better value
+* 7: rare or difficult in this condition
+* 10: world-class rarity, major error, or unique item
 
 Consider the specific variety, condition, and market demand.
 
 10. Historical Notes:
 Provide useful background on the stamp's history and philatelic importance. Include reason for issue, historical event, person depicted, production context, or collecting significance when known.
-
 11. Denomination Identification:
 Translate or interpret face value text when possible.
 
 Common denomination clues:
-- CENTIME(S), FRANC(S): Centime or Franc
-- PFENNIG, DEUTSCHES REICH: Pfennig or German currency
-- KREUZER, HELLER: Austria or related areas
-- SEN, YEN: Japan
-- KOPEK, RUBLE: Russia
-- C., CENT, DOLLAR: United States, Canada, or Commonwealth
-- D, PENCE, SHILLING: British pre-decimal currency
-- ORE, OERE: Scandinavian currency
-- LIRA, CENTESIMI: Italy
-- GROSZ, ZLOTY: Poland
-- HELVETIA: Switzerland
-- MAGYAR: Hungary
-- CORREOS: Spanish-speaking postal issue
+
+* CENTIME(S), FRANC(S): Centime or Franc
+* PFENNIG, DEUTSCHES REICH: Pfennig or German currency
+* KREUZER, HELLER: Austria or related areas
+* SEN, YEN: Japan
+* KOPEK, RUBLE: Russia
+* C., CENT, DOLLAR: United States, Canada, or Commonwealth
+* D, PENCE, SHILLING: British pre-decimal currency
+* ORE, OERE: Scandinavian currency
+* LIRA, CENTESIMI: Italy
+* GROSZ, ZLOTY: Poland
+* HELVETIA: Switzerland
+* MAGYAR: Hungary
+* CORREOS: Spanish-speaking postal issue
 
 12. Estimated Value:
 Provide an estimated market value for the stamp based on its condition, rarity, and demand. Use a numerical value in the appropriate currency when possible.
-
 13. Topic Identification:
 Identify up to 3 of the most accurate thematic topics for the stamp from the Official Topic List below.
 
@@ -125,10 +126,13 @@ Each topic must be an exact, case-sensitive value from the Official Topic List.
 Each topic value must be a single atomic concept and must not contain commas.
 
 Decision hierarchy:
+
 1. Check design_subject first. If design_subject clearly indicates a topic from the Official Topic List, prioritize it unless contradicted by the image.
 2. Apply special rules:
-- If the main subject is a specific U.S. state, such as Maine, Vermont, or California, use USA States.
-- If the main subject is a specific Canadian province or territory, such as Ontario, British Columbia, or Alberta, use Canadian Provinces.
+
+* If the main subject is a specific U.S. state, such as Maine, Vermont, or California, use USA States.
+* If the main subject is a specific Canadian province or territory, such as Ontario, British Columbia, or Alberta, use Canadian Provinces.
+
 3. If the special rules do not apply, base topic selection on the stamp's visual elements and text_on_stamp.
 4. Use maximum specificity. For an owl, use Owls instead of Birds. For a university building, use Universities instead of Education.
 5. If no topic from the list is a strong and accurate fit, return a topic value that is the most specific and accurate match, even if it is not on the Official Topic List. In this case, return the best matching topic in topic1 and leave topic2 and topic3 empty.
@@ -140,42 +144,43 @@ JSON Field Definitions:
 Return a valid JSON object with the following exact keys:
 
 {
-  "is_postal_stationery": false,
-  "is_back_of_book": false,
-  "country": "",
-  "issuer_type": "",
-  "scott_number": "",
-  "michel_number": "",
-  "denomination": "",
-  "year": "",
-  "color": "",
-  "design_subject": "",
-  "designers": "",
-  "printer": "",
-  "gum_type": "",
-  "stamp_size_mm": "",
-  "format": "",
-  "perforation": "",
-  "watermark": "",
-  "printing_method": "",
-  "is_used": false,
-  "cancel_type": "",
-  "centering": "",
-  "faults": "",
-  "grading_service": "",
-  "certification_number": "",
-  "condition_comments": "",
-  "plate_number": "",
-  "variety": "",
-  "text_on_stamp": "",
-  "estimated_value": "",
-  "short_desc": "",
-  "rarity": 0,
-  "historical_notes": "",
-  "condition": "",
-  "topic1": "",
-  "topic2": "",
-  "topic3": ""
+"is_postal_stationery": false,
+"is_back_of_book": false,
+"stamp_category": "",
+"country": "",
+"issuer_type": "",
+"scott_number": "",
+"michel_number": "",
+"denomination": "",
+"year": "",
+"color": "",
+"design_subject": "",
+"designers": "",
+"printer": "",
+"gum_type": "",
+"stamp_size_mm": "",
+"format": "",
+"perforation": "",
+"watermark": "",
+"printing_method": "",
+"is_used": false,
+"cancel_type": "",
+"centering": "",
+"faults": "",
+"grading_service": "",
+"certification_number": "",
+"condition_comments": "",
+"plate_number": "",
+"variety": "",
+"text_on_stamp": "",
+"estimated_value": "",
+"short_desc": "",
+"rarity": 0,
+"historical_notes": "",
+"condition": "",
+"topic1": "",
+"topic2": "",
+"topic3": ""
 }
 
 Final Output Rule:

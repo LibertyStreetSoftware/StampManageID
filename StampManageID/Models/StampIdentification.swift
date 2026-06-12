@@ -5,6 +5,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
     var isPostalStationery: Bool
     var isBackOfBook: Bool?
     var category: String
+    var stampCategory: String
     var country: String
     var issuerType: String
     var scottNumber: String?
@@ -44,6 +45,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         case isPostalStationery = "is_postal_stationery"
         case isBackOfBook = "is_back_of_book"
         case category
+        case stampCategory = "stamp_category"
         case country
         case issuerType = "issuer_type"
         case scottNumber = "scott_number"
@@ -84,6 +86,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         isPostalStationery: Bool = false,
         isBackOfBook: Bool? = nil,
         category: String = "",
+        stampCategory: String = "",
         country: String = "",
         issuerType: String = "",
         scottNumber: String? = nil,
@@ -122,6 +125,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         self.isPostalStationery = isPostalStationery
         self.isBackOfBook = isBackOfBook
         self.category = category
+        self.stampCategory = stampCategory
         self.country = country
         self.issuerType = issuerType
         self.scottNumber = scottNumber
@@ -163,6 +167,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         isPostalStationery = try values.decodeFallbackBool(forKey: .isPostalStationery)
         isBackOfBook = try values.decodeIfPresent(Bool.self, forKey: .isBackOfBook)
         category = try values.decodeFallbackString(forKey: .category)
+        stampCategory = try values.decodeFallbackString(forKey: .stampCategory)
         country = try values.decodeFallbackString(forKey: .country)
         issuerType = try values.decodeFallbackString(forKey: .issuerType)
         scottNumber = try values.decodeIfPresent(String.self, forKey: .scottNumber)

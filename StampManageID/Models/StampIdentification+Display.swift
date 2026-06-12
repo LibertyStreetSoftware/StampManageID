@@ -12,8 +12,12 @@ extension StampIdentification {
         return [year, country, designSubject].filter { !$0.isEmpty }.joined(separator: " ")
     }
 
+    var displayCategory: String {
+        stampCategory.isEmpty ? category : stampCategory
+    }
+
     var subtitle: String {
-        [country, category, denomination].filter { !$0.isEmpty }.joined(separator: " - ")
+        [country, displayCategory, denomination].filter { !$0.isEmpty }.joined(separator: " - ")
     }
 
     var topics: [String] {
@@ -22,9 +26,9 @@ extension StampIdentification {
 
     var fieldRows: [StampFieldRow] {
         [
-            StampFieldRow(label: "Category", value: category),
             StampFieldRow(label: "Country", value: country),
-            StampFieldRow(label: "Issuer Type", value: issuerType),
+            StampFieldRow(label: "Stamp Category", value: stampCategory),
+            StampFieldRow(label: "Category", value: category),
             StampFieldRow(label: "Denomination", value: denomination),
             StampFieldRow(label: "Year", value: year),
             StampFieldRow(label: "Color", value: color),
@@ -52,7 +56,8 @@ extension StampIdentification {
             StampFieldRow(label: "Rarity", value: rarity == 0 ? "" : "\(rarity)/10"),
             StampFieldRow(label: "Historical Notes", value: historicalNotes),
             StampFieldRow(label: "Condition", value: condition),
-            StampFieldRow(label: "Postal Stationery", value: isPostalStationery ? "Yes" : "No")
+            StampFieldRow(label: "Postal Stationery", value: isPostalStationery ? "Yes" : "No"),
+            StampFieldRow(label: "Issuer Type", value: issuerType)
         ].filter { !$0.value.isEmpty }
     }
 }

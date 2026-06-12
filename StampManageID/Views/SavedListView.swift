@@ -5,6 +5,8 @@ struct SavedListView: View {
     @State private var searchText = ""
     @State private var grouping: StampGrouping = .country
     @State private var selectedCountry: String?
+    @State private var selectedCategoryCountry: String?
+    @State private var selectedStampCategory: String?
     @State private var selectedTopic: String?
     @State private var isSelecting = false
     @State private var selectedRecordIDs: Set<Int> = []
@@ -19,6 +21,7 @@ struct SavedListView: View {
             return [
                 stamp.country,
                 stamp.category,
+                stamp.stampCategory,
                 stamp.designSubject,
                 stamp.topic1,
                 stamp.topic2,
@@ -43,7 +46,10 @@ struct SavedListView: View {
                 record.identification.topics.contains(selectedTopic)
             }
         case .countryAndCategory:
-            return appState.savedStamps
+            guard let selectedCategoryCountry, let selectedStampCategory else { return appState.savedStamps }
+            return appState.savedStamps.filter { record in
+                record.identification.country == selectedCategoryCountry && record.identification.stampCategory == selectedStampCategory
+            }
         }
     }
 
@@ -64,6 +70,22 @@ struct SavedListView: View {
         Array(Set(appState.savedStamps.flatMap(\.identification.topics))).sorted()
     }
 
+    private var assignedStampCategoriesByCountry: [(country: String, categories: [String])] {
+        let pairs = appState.savedStamps.compactMap { record -> (country: String, category: String)? in
+            let country = record.identification.country.trimmingCharacters(in: .whitespacesAndNewlines)
+            let category = record.identification.stampCategory.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !country.isEmpty, !category.isEmpty else { return nil }
+            return (country, category)
+        }
+
+        let grouped = Dictionary(grouping: pairs, by: \.country)
+        return grouped.keys.sorted().map { country in
+            let categories = Set(grouped[country]?.map(\.category) ?? [])
+            return (country: country, categories: categories.sorted())
+        }
+        .filter { !$0.categories.isEmpty }
+    }
+
     private var groupedRecords: [(String, [StampRecord])] {
         if grouping == .country, let selectedCountry {
             return [(selectedCountry, filteredRecords)]
@@ -74,13 +96,17 @@ struct SavedListView: View {
             return [(selectedTopic, filteredRecords)]
         }
 
+        if grouping == .countryAndCategory, let selectedCategoryCountry, let selectedStampCategory {
+            return [("\(selectedCategoryCountry) - \(selectedStampCategory)", filteredRecords)]
+        }
+
         let dictionary = Dictionary(grouping: filteredRecords) { record in
             switch grouping {
             case .country:
                 return record.identification.country.isEmpty ? "Unknown Country" : record.identification.country
             case .countryAndCategory:
                 let country = record.identification.country.isEmpty ? "Unknown Country" : record.identification.country
-                let category = record.identification.category.isEmpty ? "Uncategorized" : record.identification.category
+                let category = record.identification.displayCategory.isEmpty ? "Uncategorized" : record.identification.displayCategory
                 return "\(country) - \(category)"
             case .topic:
                 return selectedTopic ?? "Topic"
@@ -182,6 +208,9 @@ struct SavedListView: View {
         if grouping == .country, let selectedCountry {
             return selectedCountry
         }
+        if grouping == .countryAndCategory, let selectedCategoryCountry, let selectedStampCategory {
+            return "\(selectedCategoryCountry) - \(selectedStampCategory)"
+        }
         if grouping == .topic, let selectedTopic {
             return selectedTopic
         }
@@ -194,10 +223,28 @@ struct SavedListView: View {
                 if assignedCountriesWithCounts.isEmpty {
                     Text("No countries")
                 } else {
+                    Button {
+                        grouping = .country
+                        selectedCountry = nil
+                        selectedCategoryCountry = nil
+                        selectedStampCategory = nil
+                        selectedTopic = nil
+                    } label: {
+                        if grouping == .country && selectedCountry == nil {
+                            Label("All Countries", systemImage: "checkmark")
+                        } else {
+                            Text("All Countries")
+                        }
+                    }
+
+                    Divider()
+
                     ForEach(assignedCountriesWithCounts, id: \.country) { item in
                         Button {
                             grouping = .country
                             selectedCountry = item.country
+                            selectedCategoryCountry = nil
+                            selectedStampCategory = nil
                             selectedTopic = nil
                         } label: {
                             if selectedCountry == item.country {
@@ -216,7 +263,38 @@ struct SavedListView: View {
             }
             .disabled(assignedCountriesWithCounts.isEmpty)
 
-            groupingButton("Country & Type", grouping: .countryAndCategory)
+            Menu {
+                if assignedStampCategoriesByCountry.isEmpty {
+                    Text("No categories")
+                } else {
+                    ForEach(assignedStampCategoriesByCountry, id: \.country) { group in
+                        Section(group.country) {
+                            ForEach(group.categories, id: \.self) { category in
+                                Button {
+                                    grouping = .countryAndCategory
+                                    selectedCountry = nil
+                                    selectedCategoryCountry = group.country
+                                    selectedStampCategory = category
+                                    selectedTopic = nil
+                                } label: {
+                                    let title = "  \(category)"
+                                    if selectedCategoryCountry == group.country && selectedStampCategory == category {
+                                        Label(title, systemImage: "checkmark")
+                                    } else {
+                                        Text(title)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } label: {
+                filterLabel(
+                    "Categories",
+                    isSelected: grouping == .countryAndCategory
+                )
+            }
+            .disabled(assignedStampCategoriesByCountry.isEmpty)
 
             Menu {
                 if assignedTopics.isEmpty {
@@ -226,6 +304,8 @@ struct SavedListView: View {
                         Button {
                             grouping = .topic
                             selectedCountry = nil
+                            selectedCategoryCountry = nil
+                            selectedStampCategory = nil
                             selectedTopic = topic
                         } label: {
                             if selectedTopic == topic {

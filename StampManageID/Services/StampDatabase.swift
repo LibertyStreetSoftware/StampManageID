@@ -53,13 +53,13 @@ final class StampDatabase {
         let sql = """
         INSERT INTO stamps (
             created_at, updated_at, obverse_image_path, reverse_image_path, raw_ai_response,
-            is_postal_stationery, category, country, issuer_type, denomination, year, color,
+            is_postal_stationery, category, stamp_category, country, issuer_type, denomination, year, color,
             design_subject, format, perforation, watermark, printing_method, is_used,
             cancel_type, centering, faults, grading_service, certification_number,
             condition_comments, plate_number, variety, text_on_stamp, asking_price,
             estimated_value, short_desc, rarity, historical_notes, condition,
             designers, stamp_size_mm, gum_type, topic1, topic2, topic3
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
         """
 
         var statement: OpaquePointer?
@@ -76,6 +76,7 @@ final class StampDatabase {
         bind(rawResponse, to: statement, at: &index)
         bind(identification.isPostalStationery, to: statement, at: &index)
         bind(identification.category, to: statement, at: &index)
+        bind(identification.stampCategory, to: statement, at: &index)
         bind(identification.country, to: statement, at: &index)
         bind(identification.issuerType, to: statement, at: &index)
         bind(identification.denomination, to: statement, at: &index)
@@ -118,7 +119,7 @@ final class StampDatabase {
         try ensureOpen()
         let sql = """
         SELECT id, created_at, updated_at, obverse_image_path, reverse_image_path, raw_ai_response,
-               is_postal_stationery, category, country, issuer_type, denomination, year, color,
+               is_postal_stationery, category, stamp_category, country, issuer_type, denomination, year, color,
                design_subject, format, perforation, watermark, printing_method, is_used,
                cancel_type, centering, faults, grading_service, certification_number,
                condition_comments, plate_number, variety, text_on_stamp, asking_price,
@@ -139,38 +140,39 @@ final class StampDatabase {
             let identification = StampIdentification(
                 isPostalStationery: bool(statement, 6),
                 category: text(statement, 7),
-                country: text(statement, 8),
-                issuerType: text(statement, 9),
-                denomination: text(statement, 10),
-                year: text(statement, 11),
-                color: text(statement, 12),
-                designSubject: text(statement, 13),
-                format: text(statement, 14),
-                perforation: text(statement, 15),
-                watermark: text(statement, 16),
-                printingMethod: text(statement, 17),
-                isUsed: bool(statement, 18),
-                cancelType: text(statement, 19),
-                centering: text(statement, 20),
-                faults: text(statement, 21),
-                gradingService: text(statement, 22),
-                certificationNumber: text(statement, 23),
-                conditionComments: text(statement, 24),
-                plateNumber: text(statement, 25),
-                variety: text(statement, 26),
-                textOnStamp: text(statement, 27),
-                askingPrice: text(statement, 28),
-                estimatedValue: text(statement, 29),
-                shortDesc: text(statement, 30),
-                rarity: Int(sqlite3_column_int(statement, 31)),
-                historicalNotes: text(statement, 32),
-                condition: text(statement, 33),
-                designers: text(statement, 34),
-                stampSizeMM: text(statement, 35),
-                gumType: text(statement, 36),
-                topic1: text(statement, 37),
-                topic2: text(statement, 38),
-                topic3: text(statement, 39)
+                stampCategory: text(statement, 8),
+                country: text(statement, 9),
+                issuerType: text(statement, 10),
+                denomination: text(statement, 11),
+                year: text(statement, 12),
+                color: text(statement, 13),
+                designSubject: text(statement, 14),
+                format: text(statement, 15),
+                perforation: text(statement, 16),
+                watermark: text(statement, 17),
+                printingMethod: text(statement, 18),
+                isUsed: bool(statement, 19),
+                cancelType: text(statement, 20),
+                centering: text(statement, 21),
+                faults: text(statement, 22),
+                gradingService: text(statement, 23),
+                certificationNumber: text(statement, 24),
+                conditionComments: text(statement, 25),
+                plateNumber: text(statement, 26),
+                variety: text(statement, 27),
+                textOnStamp: text(statement, 28),
+                askingPrice: text(statement, 29),
+                estimatedValue: text(statement, 30),
+                shortDesc: text(statement, 31),
+                rarity: Int(sqlite3_column_int(statement, 32)),
+                historicalNotes: text(statement, 33),
+                condition: text(statement, 34),
+                designers: text(statement, 35),
+                stampSizeMM: text(statement, 36),
+                gumType: text(statement, 37),
+                topic1: text(statement, 38),
+                topic2: text(statement, 39),
+                topic3: text(statement, 40)
             )
 
             records.append(
@@ -274,6 +276,7 @@ final class StampDatabase {
             raw_ai_response TEXT,
             is_postal_stationery INTEGER DEFAULT 0,
             category TEXT,
+            stamp_category TEXT,
             country TEXT,
             issuer_type TEXT,
             denomination TEXT,
@@ -315,6 +318,7 @@ final class StampDatabase {
     }
 
     private func migrateStampsTableIfNeeded() throws {
+        try addColumnIfNeeded(named: "stamp_category", definition: "TEXT")
         try addColumnIfNeeded(named: "topic1", definition: "TEXT")
         try addColumnIfNeeded(named: "topic2", definition: "TEXT")
         try addColumnIfNeeded(named: "topic3", definition: "TEXT")
