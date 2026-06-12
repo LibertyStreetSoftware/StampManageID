@@ -33,6 +33,9 @@ struct StampIdentification: Codable, Identifiable, Hashable {
     var rarity: Int
     var historicalNotes: String
     var condition: String
+    var designers: String
+    var stampSizeMM: String
+    var gumType: String
     var topic1: String
     var topic2: String
     var topic3: String
@@ -69,6 +72,9 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         case rarity
         case historicalNotes = "historical_notes"
         case condition
+        case designers
+        case stampSizeMM = "stamp_size_mm"
+        case gumType = "gum_type"
         case topic1
         case topic2
         case topic3
@@ -106,6 +112,9 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         rarity: Int = 0,
         historicalNotes: String = "",
         condition: String = "",
+        designers: String = "",
+        stampSizeMM: String = "",
+        gumType: String = "",
         topic1: String = "",
         topic2: String = "",
         topic3: String = ""
@@ -141,6 +150,9 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         self.rarity = rarity
         self.historicalNotes = historicalNotes
         self.condition = condition
+        self.designers = designers
+        self.stampSizeMM = stampSizeMM
+        self.gumType = gumType
         self.topic1 = topic1
         self.topic2 = topic2
         self.topic3 = topic3
@@ -179,6 +191,9 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         rarity = try values.decodeFallbackInt(forKey: .rarity)
         historicalNotes = try values.decodeFallbackString(forKey: .historicalNotes)
         condition = try values.decodeFallbackString(forKey: .condition)
+        designers = try values.decodeFallbackString(forKey: .designers)
+        stampSizeMM = try values.decodeFallbackString(forKey: .stampSizeMM)
+        gumType = try values.decodeFallbackString(forKey: .gumType)
         topic1 = try values.decodeFallbackString(forKey: .topic1)
         topic2 = try values.decodeFallbackString(forKey: .topic2)
         topic3 = try values.decodeFallbackString(forKey: .topic3)
@@ -224,6 +239,9 @@ private extension KeyedDecodingContainer {
         }
         if let value = try decodeIfPresent(Bool.self, forKey: key) {
             return value ? "true" : "false"
+        }
+        if let value = try decodeIfPresent([String].self, forKey: key) {
+            return value.joined(separator: ", ")
         }
         return ""
     }

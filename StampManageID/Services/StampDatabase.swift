@@ -58,8 +58,8 @@ final class StampDatabase {
             cancel_type, centering, faults, grading_service, certification_number,
             condition_comments, plate_number, variety, text_on_stamp, asking_price,
             estimated_value, short_desc, rarity, historical_notes, condition,
-            topic1, topic2, topic3
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            designers, stamp_size_mm, gum_type, topic1, topic2, topic3
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
         """
 
         var statement: OpaquePointer?
@@ -102,6 +102,9 @@ final class StampDatabase {
         bind(identification.rarity, to: statement, at: &index)
         bind(identification.historicalNotes, to: statement, at: &index)
         bind(identification.condition, to: statement, at: &index)
+        bind(identification.designers, to: statement, at: &index)
+        bind(identification.stampSizeMM, to: statement, at: &index)
+        bind(identification.gumType, to: statement, at: &index)
         bind(identification.topic1, to: statement, at: &index)
         bind(identification.topic2, to: statement, at: &index)
         bind(identification.topic3, to: statement, at: &index)
@@ -120,7 +123,7 @@ final class StampDatabase {
                cancel_type, centering, faults, grading_service, certification_number,
                condition_comments, plate_number, variety, text_on_stamp, asking_price,
                estimated_value, short_desc, rarity, historical_notes, condition,
-               topic1, topic2, topic3
+               designers, stamp_size_mm, gum_type, topic1, topic2, topic3
         FROM stamps
         ORDER BY datetime(created_at) DESC;
         """
@@ -162,9 +165,12 @@ final class StampDatabase {
                 rarity: Int(sqlite3_column_int(statement, 31)),
                 historicalNotes: text(statement, 32),
                 condition: text(statement, 33),
-                topic1: text(statement, 34),
-                topic2: text(statement, 35),
-                topic3: text(statement, 36)
+                designers: text(statement, 34),
+                stampSizeMM: text(statement, 35),
+                gumType: text(statement, 36),
+                topic1: text(statement, 37),
+                topic2: text(statement, 38),
+                topic3: text(statement, 39)
             )
 
             records.append(
@@ -285,6 +291,9 @@ final class StampDatabase {
             rarity INTEGER DEFAULT 0,
             historical_notes TEXT,
             condition TEXT,
+            designers TEXT,
+            stamp_size_mm TEXT,
+            gum_type TEXT,
             topic1 TEXT,
             topic2 TEXT,
             topic3 TEXT
@@ -300,6 +309,9 @@ final class StampDatabase {
         try addColumnIfNeeded(named: "topic1", definition: "TEXT")
         try addColumnIfNeeded(named: "topic2", definition: "TEXT")
         try addColumnIfNeeded(named: "topic3", definition: "TEXT")
+        try addColumnIfNeeded(named: "designers", definition: "TEXT")
+        try addColumnIfNeeded(named: "stamp_size_mm", definition: "TEXT")
+        try addColumnIfNeeded(named: "gum_type", definition: "TEXT")
     }
 
     private func addColumnIfNeeded(named columnName: String, definition: String) throws {

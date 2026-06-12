@@ -33,19 +33,30 @@ If a Michel catalog number is identifiable, return it in michel_number. If unkno
 
 Pay close attention to design varieties, secret marks, types, color differences, overprints, surcharges, watermarks, and perforation differences. Record these in variety, color, watermark, perforation, or condition_comments as appropriate.
 
-5. Perforation and Separation:
+5. Production and Physical Details:
+If known or reasonably identifiable, return the stamp designer or designers in designers. If multiple designers are known, separate names with semicolons.
+
+If known, return the printer or printing authority in printer, such as Bureau of Engraving and Printing, American Bank Note Company, De La Rue, Harrison and Sons, Canadian Bank Note Company, or another official printer.
+
+If known or visible from the stamp type, return gum_type, such as Water-Activated, Self-Adhesive, No Gum, Tropical Gum, Dextrin Gum, PVA Gum, Gum Arabic, or Unknown Gum. If it cannot be determined, return an empty string.
+
+If known, return stamp_size_mm as width x height in millimeters, such as 22 x 25 mm. Use the design size or stamp size commonly listed in catalogs when known. If the size cannot be determined from the image or philatelic knowledge, return an empty string.
+
+Only return designer, printer, gum, and size information when it is available or strongly supported. Do not guess these fields from appearance alone.
+
+6. Perforation and Separation:
 Estimate perforation gauge if possible and store it in perforation.
 
 If the stamp has straight edges on two parallel sides and perforations on the other two, identify the format as a Coil Stamp when appropriate.
 
 If the stamp has straight edges on all sides and appears to have been issued imperforate, record Imperforate in perforation.
 
-6. Format Identification:
+7. Format Identification:
 Identify the format as one of the most appropriate values, such as Single, Pair, Coil Pair, Block of 4, Plate Block, Sheet, Pane, Souvenir Sheet, Booklet Pane, Cover, Postal Card, or Postal Stationery.
 
 If a plate number is visible in selvage, return it in plate_number.
 
-7. Condition and Fault Analysis:
+8. Condition and Fault Analysis:
 Actively look for common philatelic faults:
 - creases
 - tears
@@ -62,7 +73,7 @@ Actively look for common philatelic faults:
 
 Record visible faults in faults and describe broader eye appeal or uncertainty in condition_comments.
 
-8. Rarity Scale:
+9. Rarity Scale:
 Assign rarity as an integer from 1 to 10.
 - 1: extremely common or mass-produced
 - 3: common but collectible
@@ -72,10 +83,10 @@ Assign rarity as an integer from 1 to 10.
 
 Consider the specific variety, condition, and market demand.
 
-9. Historical Notes:
+10. Historical Notes:
 Provide useful background on the stamp's history and philatelic importance. Include reason for issue, historical event, person depicted, production context, or collecting significance when known.
 
-10. Denomination Identification:
+11. Denomination Identification:
 Translate or interpret face value text when possible.
 
 Common denomination clues:
@@ -93,10 +104,10 @@ Common denomination clues:
 - MAGYAR: Hungary
 - CORREOS: Spanish-speaking postal issue
 
-11. Estimated Value:
+12. Estimated Value:
 Provide an estimated market value for the stamp based on its condition, rarity, and demand. Use a numerical value in the appropriate currency when possible.
 
-12. Topic Identification:
+13. Topic Identification:
 Identify up to 3 of the most accurate thematic topics for the stamp from the Official Topic List below.
 
 Always return topic1, topic2, and topic3.
@@ -123,7 +134,7 @@ Decision hierarchy:
 5. If no topic from the list is a strong and accurate fit, return a topic value that is the most specific and accurate match, even if it is not on the Official Topic List. In this case, return the best matching topic in topic1 and leave topic2 and topic3 empty.
 
 Official Topic List:
-Autumn, Winter, Star Wars, Star Trek, Latin Music, Country Music, Latin Dance, Patriotic Themes, Princess Diana, Geometry, Pinatas, Spring, Ducks, Summer, Fantasy, Science Fiction, Appalachian Trail, Agriculture, Rowing, Winter Scenes, Ice Dancing, Black History, Education, Battlefields, The American Revolution, Banks & Financial Institutions, Universities, Business & Finance, Antarctic & Arctic, Caricatures, Cartoon Art & Comic Strips, Childrens Art, Airplanes, Gliders, Helicopters, Zeppelins, Airships & Balloons, Other Terrestrial Life, Royalty, Beaches, Maps & Globes, Magic, Parachutes, Popes, Medicine, Orchids, Tulips, Coffee, Roses, Figure Skating, Tourist Attractions, Aircraft & Aviation, Canoes, Summits & Expositions, Sea Creatures, Industry, Arctic Wildlife, Wildlife, Marine Mammals, American Presidents, Ancient Civilizations, Angels, Archaeology and Anthropology, Architecture, Hot Rods, LGBT Gay Pride, Raising Public Awareness, Art, Artificial Intelligence, Artists, Arts and Entertainment, Astronomy, Athletics, Authors, Automobiles, Aviation, Baseball, Bears, Bicycles, Birds, Eagles, Boats, Bridges, First Responders, Cartoon Characters, Cartoons, Cartoonists, Illustrators, Clothing, Fashion, Museums, British Royal Family, Buddhism, Butterflies, Canals & Waterways, Castles & Fortifications, Cathedrals & Mosques, Cats, Ceramics, Chess, Children on Stamps, Christianity, Christmas, Hispanic Themes, Cinco de Mayo, Day of the Dead, Diwali, Hanukkah, Kwanzaa, Lunar New Year, Ramadan, St. Patrick's Day, Thanksgiving, Cinema, Circus, Non Profits & Charity, The US Civil War, Statue of Liberty, War, Coats of Arms, Coin Collecting, Comics, Communication, Composers, Computers, Costumes and Uniforms, Cycling, Dance, Deer & Antelope, Deserts, Dinosaurs and Prehistoric Animals, Disney, Diseases, NATO, Inventors & Inventions, Dogs, Earth Sciences, Easter, Elephants, Fishing, Endangered Species, Energy, Europa, Sculptors, Explorers, Extreme Sports, Super Bowl, World Cup Soccer, Fairy Tales, Famous Actors & Actresses, Famous People, Famous Writers, Farm Animals, Fauna, Fine Arts, Firefighting, Fish, Flags on Stamps, Flora, Flowers, Folklore, Food and Drink, Forests, Fossils, Fruits, Fungi (Mushrooms), Geology and Meteorology, Golf, Handicrafts, Health, Heraldry and Coats of Arms, Historical Events, History and Society, Hobbies, Holidays, Fireworks, Fables, Flamingos, Horses, Hot Air Balloons, Human Rights, Ice Hockey, Gardens, Indigenous People, Insects and Arachnids, Inventions and Technology, Islands, Joint Issues, Judaica, Kangaroos & Marsupials, Lakes, Landmarks, Libraries & Books, Classic Books, Lighthouses, Lions, Literature, Love & Hearts, Mammals, Boxing, Broadway Shows, Maps on Stamps, Marine Life, Masks, Medicine and Health, Meteorology, Military, Minerals and Gemstones, Monkeys & Primates, Motorsports, Mountains, Mountaineering, Movie Stars, Music, Musical Instruments, Mythology and Folklore, Napoleonic Era, National Parks, Native Americans, Nobel Prize Winners, Nudes in Art, Nurses, Olympics, Opera, Owls, Paintings, Pandas, Peace, Penguins, Performing Arts, Philately, First Ladies, Photography, Physicians, Physics & Chemistry, Police & Law Enforcement, Political Figures, Popular Culture,  Post Offices, Pottery and Ceramics, Poets, Polar Regions, Radio, Railways, Red Cross, Religion, Reptiles and Amphibians, Revolutions, Rivers, Rock and Roll, Rotary & Lions Clubs, Sailing & Yachting, Satellites & Probes, Science and Technology, Scientists, Scouting, Sculptures, Shells & Mollusks, Ships, Skiing, Soccer, Social & Political Themes, Space Exploration, Sports and Leisure, Stamp Collecting, Stamps on Stamps, Submarines, Tall Ships, Telephones, Television, Television Shows, Tennis, Cricket (Sport), Textiles & Fabrics, Heraldry & Coats of Arms, Theatre, Tigers, Timekeeping, Toys & Games, Trains and Railways, Transportation, Trees and Forests, Tunnels, UNESCO World Heritage Sites, United Nations, Universal Postal Union (UPU), Vegetables, Vietnam War, Vikings, Volcanoes, Waterfalls, Weather, Weddings, Whales & Dolphins, Windmills, World Cup, World War I, World War II, World Wildlife Fund (WWF), Zodiac & Astrology, USA States, Canadian Provinces
+Autumn, Winter, Star Wars, Star Trek, Latin Music, Country Music, Latin Dance, Patriotic Themes, Princess Diana, Geometry, Pinatas, Spring, Ducks, Summer, Fantasy, Science Fiction, Appalachian Trail, Agriculture, Rowing, Winter Scenes, Ice Dancing, Black History, Education, Battlefields, The American Revolution, Banks & Financial Institutions, Universities, Business & Finance, Antarctic & Arctic, Caricatures, Cartoon Art & Comic Strips, Childrens Art, Airplanes, Gliders, Helicopters, Zeppelins, Airships & Balloons, Other Terrestrial Life, Royalty, Beaches, Maps & Globes, Magic, Parachutes, Popes, Medicine, Orchids, Tulips, Coffee, Roses, Figure Skating, Tourist Attractions, Aircraft & Aviation, Canoes, Summits & Expositions, Sea Creatures, Industry, Arctic Wildlife, Wildlife, Marine Mammals, American Presidents, Ancient Civilizations, Angels, Archaeology and Anthropology, Architecture, Hot Rods, LGBT Gay Pride, Raising Public Awareness, Art, Artificial Intelligence, Artists, Arts and Entertainment, Astronomy, Athletics, Authors, Automobiles, Aviation, Baseball, Bears, Bicycles, Birds, Eagles, Boats, Bridges, First Responders, Cartoon Characters, Cartoons, Cartoonists, Illustrators, Clothing, Fashion, Museums, British Royal Family, Buddhism, Butterflies, Canals & Waterways, Castles & Fortifications, Cathedrals & Mosques, Cats, Ceramics, Chess, Children on Stamps, Christianity, Christmas, Hispanic Themes, Cinco de Mayo, Day of the Dead, Diwali, Hanukkah, Kwanzaa, Lunar New Year, Ramadan, St. Patrick's Day, Thanksgiving, Cinema, Circus, Non Profits & Charity, The US Civil War, Statue of Liberty, War, Coats of Arms, Coin Collecting, Comics, Communication, Composers, Computers, Costumes and Uniforms, Cycling, Dance, Deer & Antelope, Deserts, Dinosaurs and Prehistoric Animals, Disney, Diseases, NATO, Inventors & Inventions, Dogs, Earth Sciences, Easter, Elephants, Fishing, Endangered Species, Energy, Europa, Sculptors, Explorers, Extreme Sports, Super Bowl, World Cup Soccer, Fairy Tales, Famous Actors & Actresses, Famous People, Famous Writers, Farm Animals, Fauna, Fine Arts, Firefighting, Fish, Flags on Stamps, Flora, Flowers, Folklore, Food and Drink, Forests, Fossils, Fruits, Fungi (Mushrooms), Geology and Meteorology, Golf, Handicrafts, Health, Heraldry and Coats of Arms, Historical Events, History and Society, Hobbies, Holidays, Fireworks, Fables, Flamingos, Horses, Hot Air Balloons, Human Rights, Ice Hockey, Gardens, Indigenous People, Insects and Arachnids, Inventions and Technology, Islands, Joint Issues, Judaica, Kangaroos & Marsupials, Lakes, Landmarks, Libraries & Books, Classic Books, Lighthouses, Lions, Literature, Love & Hearts, Mammals, Boxing, Broadway Shows, Maps on Stamps, Marine Life, Masks, Medicine and Health, Meteorology, Military, Minerals and Gemstones, Monkeys & Primates, Motorsports, Mountains, Mountaineering, Movie Stars, Music, Musical Instruments, Mythology and Folklore, Napoleonic Era, National Parks, Native Americans, Nobel Prize Winners, Nudes in Art, Nurses, Olympics, Opera, Owls, Paintings, Pandas, Peace, Penguins, Performing Arts, Philately, First Ladies, Photography, Physicians, Physics & Chemistry, Police & Law Enforcement, Political Figures, Popular Culture, Post Offices, Pottery and Ceramics, Poets, Polar Regions, Radio, Railways, Red Cross, Religion, Reptiles and Amphibians, Revolutions, Rivers, Rock and Roll, Rotary & Lions Clubs, Sailing & Yachting, Satellites & Probes, Science and Technology, Scientists, Scouting, Sculptures, Shells & Mollusks, Ships, Skiing, Soccer, Social & Political Themes, Space Exploration, Sports and Leisure, Stamp Collecting, Stamps on Stamps, Submarines, Tall Ships, Telephones, Television, Television Shows, Tennis, Cricket (Sport), Textiles & Fabrics, Heraldry & Coats of Arms, Theatre, Tigers, Timekeeping, Toys & Games, Trains and Railways, Transportation, Trees and Forests, Tunnels, UNESCO World Heritage Sites, United Nations, Universal Postal Union (UPU), Vegetables, Vietnam War, Vikings, Volcanoes, Waterfalls, Weather, Weddings, Whales & Dolphins, Windmills, World Cup, World War I, World War II, World Wildlife Fund (WWF), Zodiac & Astrology, USA States, Canadian Provinces
 
 JSON Field Definitions:
 Return a valid JSON object with the following exact keys:
@@ -139,6 +150,10 @@ Return a valid JSON object with the following exact keys:
   "year": "",
   "color": "",
   "design_subject": "",
+  "designers": "",
+  "printer": "",
+  "gum_type": "",
+  "stamp_size_mm": "",
   "format": "",
   "perforation": "",
   "watermark": "",

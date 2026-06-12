@@ -76,6 +76,7 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
     private let onImage: (UIImage) -> Void
     private let onCancel: () -> Void
     private var previewLayer: AVCaptureVideoPreviewLayer?
+    private var videoDevice: AVCaptureDevice?
 
     init(onImage: @escaping (UIImage) -> Void, onCancel: @escaping () -> Void) {
         self.onImage = onImage
@@ -86,6 +87,10 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
 
     required init?(coder: NSCoder) {
         nil
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
     }
 
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
@@ -100,6 +105,7 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
         super.viewDidLoad()
         view.backgroundColor = .black
         configureControls()
+        configureTapToFocus()
         requestCameraAccessAndStart()
     }
 
@@ -141,7 +147,7 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
             session.beginConfiguration()
             session.sessionPreset = .photo
 
-            guard let camera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
+            guard let camera = Self.bestBackCameraForStampCapture(),
                   let input = try? AVCaptureDeviceInput(device: camera),
                   session.canAddInput(input),
                   session.canAddOutput(photoOutput) else {
@@ -152,6 +158,14 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
 
             session.addInput(input)
             session.addOutput(photoOutput)
+            videoDevice = camera
+            configureCameraForStampCapture(camera)
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(subjectAreaDidChange),
+                name: .AVCaptureDeviceSubjectAreaDidChange,
+                object: camera
+            )
             session.commitConfiguration()
 
             DispatchQueue.main.async {
@@ -164,6 +178,80 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
             }
 
             session.startRunning()
+        }
+    }
+
+    private static func bestBackCameraForStampCapture() -> AVCaptureDevice? {
+        let discoverySession = AVCaptureDevice.DiscoverySession(
+            deviceTypes: [.builtInTripleCamera, .builtInDualWideCamera, .builtInWideAngleCamera],
+            mediaType: .video,
+            position: .back
+        )
+        return discoverySession.devices.first
+    }
+
+    private func configureCameraForStampCapture(_ camera: AVCaptureDevice) {
+        do {
+            try camera.lockForConfiguration()
+            defer { camera.unlockForConfiguration() }
+
+            if camera.isFocusModeSupported(.continuousAutoFocus) {
+                camera.focusMode = .continuousAutoFocus
+            } else if camera.isFocusModeSupported(.autoFocus) {
+                camera.focusMode = .autoFocus
+            }
+
+            if camera.isAutoFocusRangeRestrictionSupported {
+                camera.autoFocusRangeRestriction = .near
+            }
+
+            if camera.isSmoothAutoFocusSupported {
+                camera.isSmoothAutoFocusEnabled = true
+            }
+
+            if camera.isExposureModeSupported(.continuousAutoExposure) {
+                camera.exposureMode = .continuousAutoExposure
+            }
+
+            if camera.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) {
+                camera.whiteBalanceMode = .continuousAutoWhiteBalance
+            }
+
+            camera.isSubjectAreaChangeMonitoringEnabled = true
+        } catch {
+            return
+        }
+    }
+
+    private func configureTapToFocus() {
+        let tapGesture = UITapGestureRecognizer(target: self, action: #selector(focusOnTap(_:)))
+        view.addGestureRecognizer(tapGesture)
+    }
+
+    private func focus(at devicePoint: CGPoint) {
+        guard let camera = videoDevice else { return }
+
+        sessionQueue.async {
+            do {
+                try camera.lockForConfiguration()
+                defer { camera.unlockForConfiguration() }
+
+                if camera.isFocusPointOfInterestSupported {
+                    camera.focusPointOfInterest = devicePoint
+                }
+                if camera.isFocusModeSupported(.autoFocus) {
+                    camera.focusMode = .autoFocus
+                }
+
+                if camera.isExposurePointOfInterestSupported {
+                    camera.exposurePointOfInterest = devicePoint
+                }
+                if camera.isExposureModeSupported(.continuousAutoExposure) {
+                    camera.exposureMode = .continuousAutoExposure
+                }
+            } catch {
+                return
+            }
         }
     }
 
@@ -198,6 +286,16 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
             cancelButton.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 20),
             cancelButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 16)
         ])
+    }
+
+    @objc private func focusOnTap(_ gesture: UITapGestureRecognizer) {
+        let location = gesture.location(in: view)
+        guard let previewLayer else { return }
+        focus(at: previewLayer.captureDevicePointConverted(fromLayerPoint: location))
+    }
+
+    @objc private func subjectAreaDidChange() {
+        focus(at: CGPoint(x: 0.5, y: 0.5))
     }
 
     @objc private func capturePhoto() {
