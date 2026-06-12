@@ -33,6 +33,9 @@ struct StampIdentification: Codable, Identifiable, Hashable {
     var rarity: Int
     var historicalNotes: String
     var condition: String
+    var topic1: String
+    var topic2: String
+    var topic3: String
 
     enum CodingKeys: String, CodingKey {
         case isPostalStationery = "is_postal_stationery"
@@ -66,6 +69,9 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         case rarity
         case historicalNotes = "historical_notes"
         case condition
+        case topic1
+        case topic2
+        case topic3
     }
 
     init(
@@ -99,7 +105,10 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         shortDesc: String = "",
         rarity: Int = 0,
         historicalNotes: String = "",
-        condition: String = ""
+        condition: String = "",
+        topic1: String = "",
+        topic2: String = "",
+        topic3: String = ""
     ) {
         self.isPostalStationery = isPostalStationery
         self.isBackOfBook = isBackOfBook
@@ -132,6 +141,9 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         self.rarity = rarity
         self.historicalNotes = historicalNotes
         self.condition = condition
+        self.topic1 = topic1
+        self.topic2 = topic2
+        self.topic3 = topic3
     }
 
     init(from decoder: Decoder) throws {
@@ -167,6 +179,9 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         rarity = try values.decodeFallbackInt(forKey: .rarity)
         historicalNotes = try values.decodeFallbackString(forKey: .historicalNotes)
         condition = try values.decodeFallbackString(forKey: .condition)
+        topic1 = try values.decodeFallbackString(forKey: .topic1)
+        topic2 = try values.decodeFallbackString(forKey: .topic2)
+        topic3 = try values.decodeFallbackString(forKey: .topic3)
     }
 
     static let mock = StampIdentification(
@@ -191,7 +206,8 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         shortDesc: "Canada Queen Elizabeth II definitive issue.",
         rarity: 2,
         historicalNotes: "A common mid-century definitive design from Canada.",
-        condition: "Used-F-VF"
+        condition: "Used-F-VF",
+        topic1: "Royalty"
     )
 }
 
@@ -235,4 +251,3 @@ private extension KeyedDecodingContainer {
         return 0
     }
 }
-

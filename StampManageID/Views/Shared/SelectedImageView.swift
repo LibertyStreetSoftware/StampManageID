@@ -27,7 +27,7 @@ struct SelectedImageView: View {
                     }
                 }
             }
-            .frame(height: 210)
+            .frame(height: 300)
         }
     }
 }

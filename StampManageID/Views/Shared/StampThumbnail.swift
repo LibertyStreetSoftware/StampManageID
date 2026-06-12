@@ -10,7 +10,8 @@ struct StampThumbnail: View {
             if let image {
                 Image(uiImage: image)
                     .resizable()
-                    .scaledToFill()
+                    .scaledToFit()
+                    .padding(4)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             } else {
                 Image(systemName: "postage")
@@ -18,8 +19,7 @@ struct StampThumbnail: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .frame(width: 84, height: 62)
+        .frame(width: 96, height: 96)
         .clipped()
     }
 }
-

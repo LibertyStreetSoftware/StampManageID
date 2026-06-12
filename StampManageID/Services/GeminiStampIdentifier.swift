@@ -72,10 +72,9 @@ final class GeminiStampIdentifier {
             throw StampIdentificationError.invalidResponse
         }
 
-        let cleanedJSON = rawText
-            .replacingOccurrences(of: "```json", with: "")
-            .replacingOccurrences(of: "```", with: "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let cleanedJSON = Self.extractJSONObject(from: rawText) else {
+            throw StampIdentificationError.malformedJSON(rawText)
+        }
 
         guard let jsonData = cleanedJSON.data(using: .utf8) else {
             throw StampIdentificationError.malformedJSON(rawText)
@@ -87,6 +86,59 @@ final class GeminiStampIdentifier {
         } catch {
             throw StampIdentificationError.malformedJSON(rawText)
         }
+    }
+
+    private static func extractJSONObject(from text: String) -> String? {
+        let trimmedText = text
+            .replacingOccurrences(of: "```json", with: "")
+            .replacingOccurrences(of: "```JSON", with: "")
+            .replacingOccurrences(of: "```", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if let data = trimmedText.data(using: .utf8),
+           (try? JSONSerialization.jsonObject(with: data)) is [String: Any] {
+            return trimmedText
+        }
+
+        var objectStart: String.Index?
+        var depth = 0
+        var isInsideString = false
+        var isEscaped = false
+
+        for index in trimmedText.indices {
+            let character = trimmedText[index]
+
+            if isInsideString {
+                if isEscaped {
+                    isEscaped = false
+                } else if character == "\\" {
+                    isEscaped = true
+                } else if character == "\"" {
+                    isInsideString = false
+                }
+                continue
+            }
+
+            if character == "\"" {
+                isInsideString = true
+            } else if character == "{" {
+                if depth == 0 {
+                    objectStart = index
+                }
+                depth += 1
+            } else if character == "}" {
+                depth -= 1
+                if depth == 0, let objectStart {
+                    let objectText = String(trimmedText[objectStart...index])
+                    if let data = objectText.data(using: .utf8),
+                       (try? JSONSerialization.jsonObject(with: data)) is [String: Any] {
+                        return objectText
+                    }
+                }
+            }
+        }
+
+        return nil
     }
 }
 

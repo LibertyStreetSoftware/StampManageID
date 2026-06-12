@@ -31,6 +31,35 @@ struct IdentificationResultView: View {
                     .background(Color(.secondarySystemGroupedBackground))
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
+                    if !result.identification.topics.isEmpty {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Topics")
+                                .font(.headline)
+
+                            LazyVGrid(
+                                columns: [GridItem(.adaptive(minimum: 120), spacing: 8, alignment: .leading)],
+                                alignment: .leading,
+                                spacing: 8
+                            ) {
+                                ForEach(result.identification.topics, id: \.self) { topic in
+                                    Text(topic)
+                                        .font(.subheadline.weight(.semibold))
+                                        .lineLimit(2)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 7)
+                                        .background(Color.stampTeal.opacity(0.18))
+                                        .foregroundStyle(Color.stampTeal)
+                                        .clipShape(Capsule())
+                                        .textSelection(.enabled)
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                        .background(Color(.secondarySystemGroupedBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    }
+
                     let rows = result.identification.fieldRows
                     VStack(spacing: 0) {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in

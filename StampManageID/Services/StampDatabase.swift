@@ -40,6 +40,7 @@ final class StampDatabase {
             throw StampDatabaseError.openFailed
         }
         try createStampsTableIfNeeded()
+        try migrateStampsTableIfNeeded()
     }
 
     func save(identification: StampIdentification, obverse: UIImage?, reverse: UIImage?, rawResponse: String) throws {
@@ -56,8 +57,9 @@ final class StampDatabase {
             design_subject, format, perforation, watermark, printing_method, is_used,
             cancel_type, centering, faults, grading_service, certification_number,
             condition_comments, plate_number, variety, text_on_stamp, asking_price,
-            estimated_value, short_desc, rarity, historical_notes, condition
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            estimated_value, short_desc, rarity, historical_notes, condition,
+            topic1, topic2, topic3
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
         """
 
         var statement: OpaquePointer?
@@ -100,6 +102,9 @@ final class StampDatabase {
         bind(identification.rarity, to: statement, at: &index)
         bind(identification.historicalNotes, to: statement, at: &index)
         bind(identification.condition, to: statement, at: &index)
+        bind(identification.topic1, to: statement, at: &index)
+        bind(identification.topic2, to: statement, at: &index)
+        bind(identification.topic3, to: statement, at: &index)
 
         guard sqlite3_step(statement) == SQLITE_DONE else {
             throw StampDatabaseError.executeFailed(lastError)
@@ -114,7 +119,8 @@ final class StampDatabase {
                design_subject, format, perforation, watermark, printing_method, is_used,
                cancel_type, centering, faults, grading_service, certification_number,
                condition_comments, plate_number, variety, text_on_stamp, asking_price,
-               estimated_value, short_desc, rarity, historical_notes, condition
+               estimated_value, short_desc, rarity, historical_notes, condition,
+               topic1, topic2, topic3
         FROM stamps
         ORDER BY datetime(created_at) DESC;
         """
@@ -155,7 +161,10 @@ final class StampDatabase {
                 shortDesc: text(statement, 30),
                 rarity: Int(sqlite3_column_int(statement, 31)),
                 historicalNotes: text(statement, 32),
-                condition: text(statement, 33)
+                condition: text(statement, 33),
+                topic1: text(statement, 34),
+                topic2: text(statement, 35),
+                topic3: text(statement, 36)
             )
 
             records.append(
@@ -210,13 +219,47 @@ final class StampDatabase {
             short_desc TEXT,
             rarity INTEGER DEFAULT 0,
             historical_notes TEXT,
-            condition TEXT
+            condition TEXT,
+            topic1 TEXT,
+            topic2 TEXT,
+            topic3 TEXT
         );
         """
 
         guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else {
             throw StampDatabaseError.executeFailed(lastError)
         }
+    }
+
+    private func migrateStampsTableIfNeeded() throws {
+        try addColumnIfNeeded(named: "topic1", definition: "TEXT")
+        try addColumnIfNeeded(named: "topic2", definition: "TEXT")
+        try addColumnIfNeeded(named: "topic3", definition: "TEXT")
+    }
+
+    private func addColumnIfNeeded(named columnName: String, definition: String) throws {
+        guard !columnExists(columnName, in: "stamps") else { return }
+        let sql = "ALTER TABLE stamps ADD COLUMN \(columnName) \(definition);"
+        guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
+    }
+
+    private func columnExists(_ columnName: String, in tableName: String) -> Bool {
+        let sql = "PRAGMA table_info(\(tableName));"
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            return false
+        }
+        defer { sqlite3_finalize(statement) }
+
+        while sqlite3_step(statement) == SQLITE_ROW {
+            if text(statement, 1) == columnName {
+                return true
+            }
+        }
+
+        return false
     }
 
     private func ensureOpen() throws {
@@ -256,4 +299,3 @@ final class StampDatabase {
         sqlite3_column_int(statement, column) != 0
     }
 }
-

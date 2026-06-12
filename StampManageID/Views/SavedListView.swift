@@ -4,15 +4,21 @@ struct SavedListView: View {
     @EnvironmentObject private var appState: AppState
     @State private var searchText = ""
     @State private var grouping: StampGrouping = .country
+    @State private var selectedCountry: String?
+    @State private var selectedTopic: String?
 
     private var filteredRecords: [StampRecord] {
-        guard !searchText.isEmpty else { return appState.savedStamps }
-        return appState.savedStamps.filter { record in
+        let selectedFilterRecords = recordsMatchingSelectedFilter
+        guard !searchText.isEmpty else { return selectedFilterRecords }
+        return selectedFilterRecords.filter { record in
             let stamp = record.identification
             return [
                 stamp.country,
                 stamp.category,
                 stamp.designSubject,
+                stamp.topic1,
+                stamp.topic2,
+                stamp.topic3,
                 stamp.shortDesc,
                 stamp.denomination,
                 stamp.year
@@ -20,7 +26,50 @@ struct SavedListView: View {
         }
     }
 
+    private var recordsMatchingSelectedFilter: [StampRecord] {
+        switch grouping {
+        case .country:
+            guard let selectedCountry else { return appState.savedStamps }
+            return appState.savedStamps.filter { record in
+                record.identification.country == selectedCountry
+            }
+        case .topic:
+            guard let selectedTopic else { return appState.savedStamps }
+            return appState.savedStamps.filter { record in
+                record.identification.topics.contains(selectedTopic)
+            }
+        case .countryAndCategory:
+            return appState.savedStamps
+        }
+    }
+
+    private var assignedCountriesWithCounts: [(country: String, count: Int)] {
+        let dictionary = Dictionary(grouping: appState.savedStamps.compactMap { record -> String? in
+            let country = record.identification.country.trimmingCharacters(in: .whitespacesAndNewlines)
+            return country.isEmpty ? nil : country
+        }) { country in
+            country
+        }
+
+        return dictionary.keys.sorted().map { country in
+            (country: country, count: dictionary[country]?.count ?? 0)
+        }
+    }
+
+    private var assignedTopics: [String] {
+        Array(Set(appState.savedStamps.flatMap(\.identification.topics))).sorted()
+    }
+
     private var groupedRecords: [(String, [StampRecord])] {
+        if grouping == .country, let selectedCountry {
+            return [(selectedCountry, filteredRecords)]
+        }
+
+        if grouping == .topic {
+            guard let selectedTopic else { return [] }
+            return [(selectedTopic, filteredRecords)]
+        }
+
         let dictionary = Dictionary(grouping: filteredRecords) { record in
             switch grouping {
             case .country:
@@ -30,7 +79,7 @@ struct SavedListView: View {
                 let category = record.identification.category.isEmpty ? "Uncategorized" : record.identification.category
                 return "\(country) - \(category)"
             case .topic:
-                return record.identification.designSubject.isEmpty ? "Unknown Topic" : record.identification.designSubject
+                return selectedTopic ?? "Topic"
             }
         }
         return dictionary.keys.sorted().map { ($0, dictionary[$0] ?? []) }
@@ -57,13 +106,7 @@ struct SavedListView: View {
                     .clipShape(Capsule())
                     .padding(.horizontal, 20)
 
-                    Picker("Group By", selection: $grouping) {
-                        ForEach(StampGrouping.allCases) { item in
-                            Text(item.rawValue).tag(item)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .padding(.horizontal, 20)
+                    groupingControl
 
                     if groupedRecords.isEmpty {
                         emptyState
@@ -104,7 +147,7 @@ struct SavedListView: View {
                         }
                     }
 
-                    Text("\(filteredRecords.count) stamps - \(grouping.rawValue)")
+                    Text("\(filteredRecords.count) stamps - \(currentGroupingLabel)")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -116,6 +159,104 @@ struct SavedListView: View {
                 appState.refreshSavedStamps()
             }
         }
+    }
+
+    private var currentGroupingLabel: String {
+        if grouping == .country, let selectedCountry {
+            return selectedCountry
+        }
+        if grouping == .topic, let selectedTopic {
+            return selectedTopic
+        }
+        return grouping.rawValue
+    }
+
+    private var groupingControl: some View {
+        HStack(spacing: 0) {
+            Menu {
+                if assignedCountriesWithCounts.isEmpty {
+                    Text("No countries")
+                } else {
+                    ForEach(assignedCountriesWithCounts, id: \.country) { item in
+                        Button {
+                            grouping = .country
+                            selectedCountry = item.country
+                            selectedTopic = nil
+                        } label: {
+                            if selectedCountry == item.country {
+                                Label("\(item.country) (\(item.count))", systemImage: "checkmark")
+                            } else {
+                                Text("\(item.country) (\(item.count))")
+                            }
+                        }
+                    }
+                }
+            } label: {
+                filterLabel(
+                    selectedCountry ?? "Country",
+                    isSelected: grouping == .country
+                )
+            }
+            .disabled(assignedCountriesWithCounts.isEmpty)
+
+            groupingButton("Country & Type", grouping: .countryAndCategory)
+
+            Menu {
+                if assignedTopics.isEmpty {
+                    Text("No topics")
+                } else {
+                    ForEach(assignedTopics, id: \.self) { topic in
+                        Button {
+                            grouping = .topic
+                            selectedCountry = nil
+                            selectedTopic = topic
+                        } label: {
+                            if selectedTopic == topic {
+                                Label(topic, systemImage: "checkmark")
+                            } else {
+                                Text(topic)
+                            }
+                        }
+                    }
+                }
+            } label: {
+                filterLabel(
+                    selectedTopic ?? "Topic",
+                    isSelected: grouping == .topic
+                )
+            }
+            .disabled(assignedTopics.isEmpty)
+        }
+        .foregroundStyle(.white)
+        .padding(3)
+        .background(Color.stampPanel)
+        .clipShape(Capsule())
+        .padding(.horizontal, 20)
+    }
+
+    private func groupingButton(_ title: String, grouping targetGrouping: StampGrouping) -> some View {
+        Button {
+            grouping = targetGrouping
+            selectedCountry = nil
+            selectedTopic = nil
+        } label: {
+            filterLabel(
+                title,
+                isSelected: grouping == targetGrouping
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func filterLabel(_ title: String, isSelected: Bool) -> some View {
+        Text(title)
+            .font(.headline)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .background(isSelected ? Color.white.opacity(0.35) : Color.clear)
+            .clipShape(Capsule())
     }
 
     private var topBar: some View {
@@ -209,4 +350,3 @@ private extension StampIdentification {
         return yearPrefix + (title.isEmpty ? "Unidentified stamp" : title)
     }
 }
-

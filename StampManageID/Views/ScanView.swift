@@ -4,6 +4,7 @@ import UIKit
 struct ScanView: View {
     @State private var obverseImage: UIImage?
     @State private var reverseImage: UIImage?
+    @State private var selectedPickerTarget: PickerTarget = .obverse
     @State private var activePicker: ActiveImagePicker?
     @State private var isIdentifying = false
     @State private var result: IdentificationResult?
@@ -18,14 +19,10 @@ struct ScanView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 22) {
+                VStack(spacing: 14) {
                     scanHero
 
-                    SelectedImageView(title: "Obverse", image: obverseImage)
-                    imageActions(for: .obverse)
-
-                    SelectedImageView(title: "Reverse Optional", image: reverseImage)
-                    imageActions(for: .reverse)
+                    capturePanel
 
                     Button {
                         Task { await identify() }
@@ -73,28 +70,48 @@ struct ScanView: View {
     }
 
     private var scanHero: some View {
-        ZStack {
-            Image("scan-stamp2")
-                .resizable()
-                .scaledToFill()
-                .frame(height: 240)
-                .clipped()
-                .overlay(.black.opacity(0.25))
+        Text("Scan stamp obverse, add the reverse when gum, hinge marks, or faults matter.")
+            .font(.subheadline)
+            .multilineTextAlignment(.center)
+            .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .padding(.horizontal, 12)
+    }
 
-            VStack(spacing: 12) {
-                Image(systemName: "viewfinder")
-                    .font(.system(size: 52, weight: .medium))
-                Text("Scan the stamp front first")
-                    .font(.title2.bold())
-                Text("Add the reverse when gum, hinge marks, or faults matter.")
-                    .font(.subheadline)
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(.white.opacity(0.85))
+    private var capturePanel: some View {
+        VStack(spacing: 14) {
+            Picker("Stamp side", selection: $selectedPickerTarget) {
+                Text("OBVERSE").tag(PickerTarget.obverse)
+                Text("REVERSE").tag(PickerTarget.reverse)
             }
-            .foregroundStyle(.white)
-            .padding(22)
+            .pickerStyle(.segmented)
+
+            SelectedImageView(
+                title: selectedPickerTarget.title,
+                image: selectedImage
+            )
+            .contentShape(Rectangle())
+            .onTapGesture {
+                openCameraForSelectedImageIfEmpty()
+            }
+
+            imageActions(for: selectedPickerTarget)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+
+    private var selectedImage: UIImage? {
+        switch selectedPickerTarget {
+        case .obverse:
+            return obverseImage
+        case .reverse:
+            return reverseImage
+        }
+    }
+
+    private func openCameraForSelectedImageIfEmpty() {
+        guard selectedImage == nil, isCameraAvailable else { return }
+        activePicker = ActiveImagePicker(target: selectedPickerTarget, source: .camera)
     }
 
     private func imageActions(for target: PickerTarget) -> some View {
@@ -140,6 +157,15 @@ private struct ActiveImagePicker: Identifiable {
 private enum PickerTarget: String {
     case obverse
     case reverse
+
+    var title: String {
+        switch self {
+        case .obverse:
+            return "Obverse"
+        case .reverse:
+            return "Reverse"
+        }
+    }
 }
 
 extension ImagePicker.Source {
@@ -156,4 +182,3 @@ extension ImagePicker.Source {
 extension IdentificationResult: Identifiable {
     var id: String { rawResponse + identification.displayTitle }
 }
-

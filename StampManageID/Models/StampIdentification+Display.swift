@@ -16,12 +16,19 @@ extension StampIdentification {
         [country, category, denomination].filter { !$0.isEmpty }.joined(separator: " - ")
     }
 
+    var topics: [String] {
+        [topic1, topic2, topic3].filter { !$0.isEmpty }
+    }
+
     var fieldRows: [StampFieldRow] {
         [
             StampFieldRow(label: "Postal Stationery", value: isPostalStationery ? "Yes" : "No"),
             StampFieldRow(label: "Category", value: category),
             StampFieldRow(label: "Country", value: country),
             StampFieldRow(label: "Issuer Type", value: issuerType),
+            StampFieldRow(label: "Topic 1", value: topic1),
+            StampFieldRow(label: "Topic 2", value: topic2),
+            StampFieldRow(label: "Topic 3", value: topic3),
             StampFieldRow(label: "Denomination", value: denomination),
             StampFieldRow(label: "Year", value: year),
             StampFieldRow(label: "Color", value: color),
@@ -49,4 +56,3 @@ extension StampIdentification {
         ].filter { !$0.value.isEmpty }
     }
 }
-
