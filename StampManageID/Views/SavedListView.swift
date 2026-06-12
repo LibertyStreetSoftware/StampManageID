@@ -435,8 +435,8 @@ private struct SavedStampRow: View {
                     .foregroundStyle(.white.opacity(0.6))
                     .lineLimit(2)
 
-                if !record.identification.color.isEmpty {
-                    Text(record.identification.color)
+                if !record.identification.rowDetail.isEmpty {
+                    Text(record.identification.rowDetail)
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.5))
                         .lineLimit(1)
@@ -460,5 +460,9 @@ private extension StampIdentification {
         let yearPrefix = year.isEmpty ? "" : "\(year) "
         let title = shortDesc.isEmpty ? designSubject : shortDesc
         return yearPrefix + (title.isEmpty ? "Unidentified stamp" : title)
+    }
+
+    var rowDetail: String {
+        [condition, color].filter { !$0.isEmpty }.joined(separator: " - ")
     }
 }

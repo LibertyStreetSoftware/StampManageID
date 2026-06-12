@@ -42,6 +42,7 @@
 		D276EC0948A1E9C3AC13CC12 /* scan-stamp2.png in Resources */ = {isa = PBXBuildFile; fileRef = 518819AA2E158CED5DC985F8 /* scan-stamp2.png */; };
 		D981B4A4BE9ED7152458A3FF /* StampIdentification.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4C68B7F9658DFDBADC710FE /* StampIdentification.swift */; };
 		E21A6730E6EAF0D048A97011 /* IdentificationResultView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10441B62F95C07E7C7C2D05C /* IdentificationResultView.swift */; };
+		E80E39022FDBF30D00CF4C76 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E80E39012FDBF30D00CF4C76 /* Assets.xcassets */; };
 		F70A7C2EFE258D7E5C03B8B0 /* StampRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = D027E2072882B66A0504E135 /* StampRecord.swift */; };
 /* End PBXBuildFile section */
 
@@ -80,6 +81,7 @@
 		DAD62F3C97988FFE0DEF357A /* ScanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanView.swift; sourceTree = "<group>"; };
 		E27C678E41853E7B8283768F /* SelectedImageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectedImageView.swift; sourceTree = "<group>"; };
 		E4C68B7F9658DFDBADC710FE /* StampIdentification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StampIdentification.swift; sourceTree = "<group>"; };
+		E80E39012FDBF30D00CF4C76 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		F780BA2E003A745632851D39 /* SavedListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedListView.swift; sourceTree = "<group>"; };
 		FAE8EDF0D8C14595B9D09816 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
 		FDB3887A55629A5F5A84C416 /* IdentificationResult.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IdentificationResult.swift; sourceTree = "<group>"; };
@@ -146,6 +148,7 @@
 				D29E8EBF4DD8B0A27214D629 /* scan-stamp.png */,
 				518819AA2E158CED5DC985F8 /* scan-stamp2.png */,
 				371B13139641164991263B5C /* coinmng.png */,
+				E80E39012FDBF30D00CF4C76 /* Assets.xcassets */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -275,6 +278,7 @@
 				29F74E996AD765946C3F5F4F /* stampdata.db in Resources */,
 				91BA8FEA1D96E0699E0C37F0 /* onboarding1.png in Resources */,
 				4581E8ECF4517804D57A5CAD /* onboarding2.png in Resources */,
+				E80E39022FDBF30D00CF4C76 /* Assets.xcassets in Resources */,
 				3BE7DE429FD350BBF4C4557A /* onboarding3.png in Resources */,
 				A5ABC53C70FF533F0B243C53 /* onboarding4.png in Resources */,
 				823D55B2FD238692FBC7126A /* scan-stamp.png in Resources */,
