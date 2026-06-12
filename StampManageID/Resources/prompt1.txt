@@ -93,7 +93,10 @@ Common denomination clues:
 - MAGYAR: Hungary
 - CORREOS: Spanish-speaking postal issue
 
-11. Topic Identification:
+11. Estimated Value:
+Provide an estimated market value for the stamp based on its condition, rarity, and demand. Use a numerical value in the appropriate currency when possible.
+
+12. Topic Identification:
 Identify up to 3 of the most accurate thematic topics for the stamp from the Official Topic List below.
 
 Always return topic1, topic2, and topic3.
@@ -150,7 +153,6 @@ Return a valid JSON object with the following exact keys:
   "plate_number": "",
   "variety": "",
   "text_on_stamp": "",
-  "asking_price": "",
   "estimated_value": "",
   "short_desc": "",
   "rarity": 0,

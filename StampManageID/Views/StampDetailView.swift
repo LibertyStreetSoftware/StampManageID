@@ -2,10 +2,18 @@ import SwiftUI
 import SafariServices
 
 struct StampDetailView: View {
+    @EnvironmentObject private var appState: AppState
+
     let record: StampRecord
+    @State private var selectedCountry: String
     @State private var pdfURL: URL?
     @State private var errorMessage: String?
     @State private var googleSearchPage: GoogleSearchPage?
+
+    init(record: StampRecord) {
+        self.record = record
+        _selectedCountry = State(initialValue: record.identification.country)
+    }
 
     private var obverseImage: UIImage? {
         ImageStorage.load(path: record.obverseImagePath)
@@ -28,7 +36,7 @@ struct StampDetailView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(record.identification.displayTitle)
                         .font(.title2.bold())
-                    Text(record.identification.subtitle)
+                    Text(detailSubtitle)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -36,7 +44,11 @@ struct StampDetailView: View {
                 let rows = record.identification.fieldRows
                 VStack(spacing: 0) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                        FieldValueView(row: row)
+                        if row.label == "Country" {
+                            countryDropdownRow
+                        } else {
+                            FieldValueView(row: row)
+                        }
                         if index < rows.count - 1 {
                             Divider()
                         }
@@ -45,6 +57,35 @@ struct StampDetailView: View {
                 .padding(.horizontal)
                 .background(Color(.secondarySystemGroupedBackground))
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+
+                if !record.identification.topics.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Topics")
+                            .font(.headline)
+
+                        LazyVGrid(
+                            columns: [GridItem(.adaptive(minimum: 120), spacing: 8, alignment: .leading)],
+                            alignment: .leading,
+                            spacing: 8
+                        ) {
+                            ForEach(record.identification.topics, id: \.self) { topic in
+                                Text(topic)
+                                    .font(.subheadline.weight(.semibold))
+                                    .lineLimit(2)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 7)
+                                    .background(Color.stampTeal.opacity(0.18))
+                                    .foregroundStyle(Color.stampTeal)
+                                    .clipShape(Capsule())
+                                    .textSelection(.enabled)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+                    .background(Color(.secondarySystemGroupedBackground))
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
             }
             .padding(20)
         }
@@ -80,6 +121,12 @@ struct StampDetailView: View {
             SafariView(url: page.url)
                 .ignoresSafeArea()
         }
+        .onAppear {
+            selectedCountry = record.identification.country
+            if appState.countryNames.isEmpty {
+                appState.refreshCountryNames()
+            }
+        }
         .alert("Could not create PDF", isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
@@ -87,6 +134,71 @@ struct StampDetailView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(errorMessage ?? "")
+        }
+    }
+
+    private var detailSubtitle: String {
+        [selectedCountry, record.identification.category, record.identification.denomination]
+            .filter { !$0.isEmpty }
+            .joined(separator: " - ")
+    }
+
+    private var countryOptions: [String] {
+        let trimmedSelectedCountry = selectedCountry.trimmingCharacters(in: .whitespacesAndNewlines)
+        var countries = appState.countryNames
+        if !trimmedSelectedCountry.isEmpty && !countries.contains(trimmedSelectedCountry) {
+            countries.insert(trimmedSelectedCountry, at: 0)
+        }
+        return countries
+    }
+
+    private var countryDropdownRow: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("Country")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .textCase(.uppercase)
+
+            Menu {
+                if countryOptions.isEmpty {
+                    Text("No countries")
+                } else {
+                    ForEach(countryOptions, id: \.self) { country in
+                        Button {
+                            updateCountry(country)
+                        } label: {
+                            if selectedCountry == country {
+                                Label(country, systemImage: "checkmark")
+                            } else {
+                                Text(country)
+                            }
+                        }
+                    }
+                }
+            } label: {
+                HStack {
+                    Text(selectedCountry.isEmpty ? "Select Country" : selectedCountry)
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.leading)
+                    Spacer()
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .disabled(countryOptions.isEmpty)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 8)
+    }
+
+    private func updateCountry(_ country: String) {
+        selectedCountry = country
+        do {
+            try appState.updateCountry(for: record, to: country)
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 

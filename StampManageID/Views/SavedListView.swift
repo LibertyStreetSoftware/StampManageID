@@ -116,9 +116,9 @@ struct SavedListView: View {
                         emptyState
                     } else {
                         ScrollView {
-                            VStack(alignment: .leading, spacing: 22) {
+                            VStack(alignment: .leading, spacing: 12) {
                                 ForEach(groupedRecords, id: \.0) { title, records in
-                                    VStack(alignment: .leading, spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 8) {
                                         Text(title)
                                             .font(.headline)
                                             .foregroundStyle(.white.opacity(0.8))
@@ -135,14 +135,14 @@ struct SavedListView: View {
                                                 }
                                             }
                                         }
-                                        .padding(.vertical, 14)
+                                        .padding(.vertical, 6)
                                         .background(Color.stampPanel)
                                         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
                                     }
                                 }
                             }
                             .padding(.horizontal, 20)
-                            .padding(.vertical, 18)
+                            .padding(.vertical, 8)
                         }
                     }
 
@@ -415,7 +415,7 @@ private struct SavedStampRow: View {
     var isSelected = false
 
     var body: some View {
-        HStack(spacing: 18) {
+        HStack(spacing: 12) {
             if isSelecting {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.title2.weight(.semibold))
@@ -426,7 +426,7 @@ private struct SavedStampRow: View {
 
             VStack(alignment: .leading, spacing: 7) {
                 Text(record.identification.rowTitle)
-                    .font(.system(size: 23, weight: .semibold))
+                    .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(2)
 
@@ -435,13 +435,14 @@ private struct SavedStampRow: View {
                     .foregroundStyle(.white.opacity(0.6))
                     .lineLimit(2)
 
-                Text(record.identification.condition.isEmpty ? "Qty 1" : "Qty 1 - \(record.identification.condition)")
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.5))
-                    .lineLimit(1)
+                if !record.identification.color.isEmpty {
+                    Text(record.identification.color)
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.5))
+                        .lineLimit(1)
+                }
             }
-
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             if !isSelecting {
                 Image(systemName: "chevron.right")
@@ -449,7 +450,7 @@ private struct SavedStampRow: View {
                     .foregroundStyle(.white.opacity(0.35))
             }
         }
-        .padding(.horizontal, 18)
+        .padding(.horizontal, 12)
         .padding(.vertical, 16)
     }
 }

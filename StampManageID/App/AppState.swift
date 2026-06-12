@@ -3,6 +3,7 @@ import SwiftUI
 @MainActor
 final class AppState: ObservableObject {
     @Published var savedStamps: [StampRecord] = []
+    @Published var countryNames: [String] = []
     @Published var databaseStatus = "Not loaded"
 
     let database = StampDatabase()
@@ -12,6 +13,7 @@ final class AppState: ObservableObject {
             try database.prepare()
             databaseStatus = "Ready"
             refreshSavedStamps()
+            refreshCountryNames()
         } catch {
             databaseStatus = error.localizedDescription
         }
@@ -23,6 +25,19 @@ final class AppState: ObservableObject {
         } catch {
             databaseStatus = error.localizedDescription
         }
+    }
+
+    func refreshCountryNames() {
+        do {
+            countryNames = try database.fetchCountryNames()
+        } catch {
+            databaseStatus = error.localizedDescription
+        }
+    }
+
+    func updateCountry(for record: StampRecord, to country: String) throws {
+        try database.updateStampCountry(id: record.id, country: country)
+        refreshSavedStamps()
     }
 
     func save(identification: StampIdentification, obverse: UIImage?, reverse: UIImage?, rawResponse: String) throws {

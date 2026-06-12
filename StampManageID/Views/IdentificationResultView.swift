@@ -31,6 +31,19 @@ struct IdentificationResultView: View {
                     .background(Color(.secondarySystemGroupedBackground))
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
+                    let rows = result.identification.fieldRows
+                    VStack(spacing: 0) {
+                        ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                            FieldValueView(row: row)
+                            if index < rows.count - 1 {
+                                Divider()
+                            }
+                        }
+                    }
+                    .padding(.horizontal)
+                    .background(Color(.secondarySystemGroupedBackground))
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+
                     if !result.identification.topics.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
                             Text("Topics")
@@ -59,19 +72,6 @@ struct IdentificationResultView: View {
                         .background(Color(.secondarySystemGroupedBackground))
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     }
-
-                    let rows = result.identification.fieldRows
-                    VStack(spacing: 0) {
-                        ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                            FieldValueView(row: row)
-                            if index < rows.count - 1 {
-                                Divider()
-                            }
-                        }
-                    }
-                    .padding(.horizontal)
-                    .background(Color(.secondarySystemGroupedBackground))
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
                     if let saveMessage {
                         Text(saveMessage)

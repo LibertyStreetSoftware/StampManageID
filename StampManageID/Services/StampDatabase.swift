@@ -183,6 +183,49 @@ final class StampDatabase {
         return records
     }
 
+    func fetchCountryNames() throws -> [String] {
+        try ensureOpen()
+        let sql = """
+        SELECT CountryName
+        FROM Countries
+        WHERE CountryName IS NOT NULL AND trim(CountryName) != ''
+        ORDER BY CountryName COLLATE NOCASE;
+        """
+
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        var countries: [String] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            countries.append(text(statement, 0))
+        }
+        return countries
+    }
+
+    func updateStampCountry(id: Int, country: String) throws {
+        try ensureOpen()
+        let now = ISO8601DateFormatter().string(from: Date())
+        let sql = "UPDATE stamps SET country = ?, updated_at = ? WHERE id = ?;"
+
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        var index: Int32 = 1
+        bind(country, to: statement, at: &index)
+        bind(now, to: statement, at: &index)
+        sqlite3_bind_int64(statement, index, sqlite3_int64(id))
+
+        guard sqlite3_step(statement) == SQLITE_DONE else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
+    }
+
     func deleteStamps(ids: Set<Int>) throws {
         try ensureOpen()
         guard !ids.isEmpty else { return }
