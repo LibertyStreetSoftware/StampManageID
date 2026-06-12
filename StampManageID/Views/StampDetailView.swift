@@ -86,6 +86,15 @@ struct StampDetailView: View {
                     .background(Color(.secondarySystemGroupedBackground))
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
+
+                VStack(spacing: 0) {
+                    FieldValueView(row: StampFieldRow(label: "Date Created", value: formattedTimestamp(record.createdAt)))
+                    Divider()
+                    FieldValueView(row: StampFieldRow(label: "Date Modified", value: formattedTimestamp(record.updatedAt)))
+                }
+                .padding(.horizontal)
+                .background(Color(.secondarySystemGroupedBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             }
             .padding(20)
         }
@@ -200,6 +209,16 @@ struct StampDetailView: View {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func formattedTimestamp(_ timestamp: String) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+
+        let date = formatter.date(from: timestamp) ?? ISO8601DateFormatter().date(from: timestamp)
+        guard let date else { return timestamp }
+
+        return date.formatted(date: .abbreviated, time: .shortened)
     }
 
     private func openGoogleSearch() {
