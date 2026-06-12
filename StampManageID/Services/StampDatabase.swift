@@ -234,6 +234,30 @@ final class StampDatabase {
         }
     }
 
+    func updateStampTopics(id: Int, topics: [String]) throws {
+        try ensureOpen()
+        let now = ISO8601DateFormatter().string(from: Date())
+        let compactTopics = Array(topics.prefix(3))
+        let sql = "UPDATE stamps SET topic1 = ?, topic2 = ?, topic3 = ?, updated_at = ? WHERE id = ?;"
+
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        var index: Int32 = 1
+        bind(compactTopics.indices.contains(0) ? compactTopics[0] : "", to: statement, at: &index)
+        bind(compactTopics.indices.contains(1) ? compactTopics[1] : "", to: statement, at: &index)
+        bind(compactTopics.indices.contains(2) ? compactTopics[2] : "", to: statement, at: &index)
+        bind(now, to: statement, at: &index)
+        sqlite3_bind_int64(statement, index, sqlite3_int64(id))
+
+        guard sqlite3_step(statement) == SQLITE_DONE else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
+    }
+
     func deleteAllStamps() throws {
         try ensureOpen()
         let sql = "DELETE FROM stamps;"

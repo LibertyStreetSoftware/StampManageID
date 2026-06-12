@@ -9,10 +9,13 @@ struct StampDetailView: View {
     @State private var pdfURL: URL?
     @State private var errorMessage: String?
     @State private var googleSearchPage: GoogleSearchPage?
+    @State private var topics: [String]
+    @State private var topicPendingDeletion: String?
 
     init(record: StampRecord) {
         self.record = record
         _selectedCountry = State(initialValue: record.identification.country)
+        _topics = State(initialValue: record.identification.topics)
     }
 
     private var obverseImage: UIImage? {
@@ -58,7 +61,7 @@ struct StampDetailView: View {
                 .background(Color(.secondarySystemGroupedBackground))
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
-                if !record.identification.topics.isEmpty {
+                if !topics.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Topics")
                             .font(.headline)
@@ -68,16 +71,17 @@ struct StampDetailView: View {
                             alignment: .leading,
                             spacing: 8
                         ) {
-                            ForEach(record.identification.topics, id: \.self) { topic in
-                                Text(topic)
-                                    .font(.subheadline.weight(.semibold))
-                                    .lineLimit(2)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 7)
-                                    .background(Color.stampTeal.opacity(0.18))
-                                    .foregroundStyle(Color.stampTeal)
-                                    .clipShape(Capsule())
-                                    .textSelection(.enabled)
+                            ForEach(topics, id: \.self) { topic in
+                                TopicChip(
+                                    topic: topic,
+                                    showsDeleteButton: topicPendingDeletion == topic,
+                                    onLongPress: {
+                                        topicPendingDeletion = topic
+                                    },
+                                    onDelete: {
+                                        deleteTopic(topic)
+                                    }
+                                )
                             }
                         }
                     }
@@ -211,6 +215,17 @@ struct StampDetailView: View {
         }
     }
 
+    private func deleteTopic(_ topic: String) {
+        let updatedTopics = topics.filter { $0 != topic }
+        do {
+            try appState.updateTopics(for: record, to: updatedTopics)
+            topics = updatedTopics
+            topicPendingDeletion = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     private func formattedTimestamp(_ timestamp: String) -> String {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -246,6 +261,39 @@ struct StampDetailView: View {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+}
+
+private struct TopicChip: View {
+    let topic: String
+    let showsDeleteButton: Bool
+    let onLongPress: () -> Void
+    let onDelete: () -> Void
+
+    var body: some View {
+        Text(topic)
+            .font(.subheadline.weight(.semibold))
+            .lineLimit(2)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(Color.stampTeal.opacity(0.18))
+            .foregroundStyle(Color.stampTeal)
+            .clipShape(Capsule())
+            .overlay(alignment: .topTrailing) {
+                if showsDeleteButton {
+                    Button(action: onDelete) {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.white, Color.red)
+                    }
+                    .buttonStyle(.plain)
+                    .offset(x: 7, y: -7)
+                    .accessibilityLabel("Delete topic \(topic)")
+                }
+            }
+            .onLongPressGesture(perform: onLongPress)
+            .padding(.top, showsDeleteButton ? 7 : 0)
+            .padding(.trailing, showsDeleteButton ? 7 : 0)
     }
 }
 

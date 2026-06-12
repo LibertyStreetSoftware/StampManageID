@@ -40,6 +40,11 @@ final class AppState: ObservableObject {
         refreshSavedStamps()
     }
 
+    func updateTopics(for record: StampRecord, to topics: [String]) throws {
+        try database.updateStampTopics(id: record.id, topics: topics)
+        refreshSavedStamps()
+    }
+
     func save(identification: StampIdentification, obverse: UIImage?, reverse: UIImage?, rawResponse: String) throws {
         try database.save(identification: identification, obverse: obverse, reverse: reverse, rawResponse: rawResponse)
         refreshSavedStamps()
