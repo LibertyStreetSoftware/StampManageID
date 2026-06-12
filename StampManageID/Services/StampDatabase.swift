@@ -232,6 +232,15 @@ final class StampDatabase {
         }
     }
 
+    func deleteAllStamps() throws {
+        try ensureOpen()
+        let sql = "DELETE FROM stamps;"
+
+        guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
+    }
+
     func deleteStamps(ids: Set<Int>) throws {
         try ensureOpen()
         guard !ids.isEmpty else { return }

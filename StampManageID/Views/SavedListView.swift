@@ -343,11 +343,6 @@ struct SavedListView: View {
                 .font(.headline)
             } else {
                 Button {} label: {
-                    Image(systemName: "chevron.left")
-                }
-                .disabled(true)
-
-                Button {} label: {
                     Image(systemName: "arrow.up.arrow.down")
                 }
                 .disabled(true)

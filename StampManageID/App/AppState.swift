@@ -56,4 +56,16 @@ final class AppState: ObservableObject {
 
         refreshSavedStamps()
     }
+
+    func resetDatabase() throws {
+        let recordsToDelete = savedStamps
+        try database.deleteAllStamps()
+
+        for record in recordsToDelete {
+            ImageStorage.delete(path: record.obverseImagePath)
+            ImageStorage.delete(path: record.reverseImagePath)
+        }
+
+        refreshSavedStamps()
+    }
 }
