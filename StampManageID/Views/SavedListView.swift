@@ -451,11 +451,22 @@ struct SavedListView: View {
                 .disabled(true)
             }
 
-            Text(isSelecting ? "\(selectedRecordIDs.count) Selected" : "Collection")
-                .font(.system(size: 32, weight: .bold))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity)
+            VStack(spacing: 2) {
+                Text(isSelecting ? "\(selectedRecordIDs.count) Selected" : "StampManage Identifer")
+                    .font(.system(size: isSelecting ? 28 : 24, weight: .bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+
+                if !isSelecting {
+                    Text(collectionSummaryText)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
+            }
+            .frame(maxWidth: .infinity)
 
             if isSelecting {
                 Button {
@@ -465,29 +476,81 @@ struct SavedListView: View {
                 }
                 .disabled(selectedRecordIDs.isEmpty)
             } else {
-                Menu {
-                    Button {
-                        beginSelecting()
+                HStack(spacing: 8) {
+                    Menu {
+                        Button {
+                            beginSelecting()
+                        } label: {
+                            Label("Select...", systemImage: "checkmark.circle")
+                        }
                     } label: {
-                        Label("Select...", systemImage: "checkmark.circle")
+                        glassToolbarIcon("ellipsis")
                     }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                }
+                    .buttonStyle(.plain)
 
-                NavigationLink {
-                    ScanView()
-                } label: {
-                    Image(systemName: "plus")
+                    NavigationLink {
+                        ScanView()
+                    } label: {
+                        glassToolbarIcon("plus")
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
         .font(.system(size: 28, weight: .semibold))
         .foregroundStyle(.white)
-        .padding(.horizontal, 20)
+        .padding(.leading, 20)
+        .padding(.trailing, 14)
         .padding(.top, 18)
         .padding(.bottom, 14)
         .background(Color(red: 0.18, green: 0.39, blue: 0.50))
+    }
+
+    @ViewBuilder
+    private func glassToolbarIcon(_ systemName: String) -> some View {
+        let icon = Image(systemName: systemName)
+            .font(.system(size: 22, weight: .semibold))
+            .frame(width: 48, height: 48)
+
+        if #available(iOS 26.0, *) {
+            icon
+                .glassEffect(.regular.interactive(), in: Circle())
+        } else {
+            icon
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay {
+                    Circle()
+                        .stroke(.white.opacity(0.35), lineWidth: 1.5)
+                }
+                .shadow(color: .black.opacity(0.25), radius: 8, x: 0, y: 4)
+        }
+    }
+
+    private var collectionSummaryText: String {
+        "\(appState.savedStamps.count) stamps - \(formattedCollectionValue)"
+    }
+
+    private var formattedCollectionValue: String {
+        let total = appState.savedStamps.reduce(Decimal.zero) { partialResult, record in
+            partialResult + decimalValue(from: record.identification.estimatedValue)
+        }
+
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .currency
+        formatter.locale = .current
+        return formatter.string(from: total as NSDecimalNumber) ?? "\(total)"
+    }
+
+    private func decimalValue(from text: String) -> Decimal {
+        let allowed = CharacterSet(charactersIn: "0123456789.,")
+        let tokens = text.components(separatedBy: allowed.inverted)
+        let numberStrings = tokens
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+
+        guard let firstNumber = numberStrings.first else { return .zero }
+        let normalized = firstNumber.replacingOccurrences(of: ",", with: "")
+        return Decimal(string: normalized) ?? .zero
     }
 
     private var emptyState: some View {
@@ -522,14 +585,14 @@ private struct SavedStampRow: View {
 
             StampThumbnail(image: ImageStorage.load(path: record.obverseImagePath))
 
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(record.identification.rowTitle)
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(2)
 
                 Text(record.identification.subtitle)
-                    .font(.system(size: 18))
+                    .font(.caption)
                     .foregroundStyle(.white.opacity(0.6))
                     .lineLimit(2)
 
@@ -548,8 +611,8 @@ private struct SavedStampRow: View {
                     .foregroundStyle(.white.opacity(0.35))
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 16)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
     }
 }
 

@@ -49,6 +49,344 @@ enum PDFExporter {
 
         return output
     }
+
+    static func exportCountryCategoryReport(records: [StampRecord]) throws -> URL {
+        let pageBounds = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let margins = UIEdgeInsets(top: 36, left: 36, bottom: 36, right: 36)
+        let contentWidth = pageBounds.width - margins.left - margins.right
+        let output = FileManager.default.temporaryDirectory
+            .appendingPathComponent("StampManage-Country-Category-Report-\(UUID().uuidString)")
+            .appendingPathExtension("pdf")
+
+        let titleAttributes = PDFTextAttributes.title
+        let countryAttributes = PDFTextAttributes.country
+        let categoryAttributes = PDFTextAttributes.category
+        let subtotalAttributes = PDFTextAttributes.subtotal
+        let rowTitleAttributes = PDFTextAttributes.rowTitle
+        let rowBodyAttributes = PDFTextAttributes.rowBody
+        let rowDetailAttributes = PDFTextAttributes.rowDetail
+        let renderer = UIGraphicsPDFRenderer(bounds: pageBounds)
+        let groups = countryCategoryGroups(from: records)
+
+        try renderer.writePDF(to: output) { context in
+            var y = margins.top
+            var pageNumber = 0
+
+            func beginPage() {
+                context.beginPage()
+                pageNumber += 1
+                y = margins.top
+                "Stamps by Country and Category".draw(
+                    at: CGPoint(x: margins.left, y: y),
+                    withAttributes: titleAttributes
+                )
+
+                let generated = "Generated \(Date().formatted(date: .abbreviated, time: .shortened))"
+                generated.draw(
+                    in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
+                    withAttributes: rowDetailAttributes
+                )
+
+                "Page \(pageNumber)".draw(
+                    in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
+                    withAttributes: subtotalAttributes.rightAligned
+                )
+
+                y += 58
+            }
+
+            func ensureSpace(_ needed: CGFloat) {
+                if y + needed > pageBounds.height - margins.bottom {
+                    beginPage()
+                }
+            }
+
+            beginPage()
+
+            if groups.isEmpty {
+                "No stamps found.".draw(
+                    in: CGRect(x: margins.left, y: y, width: contentWidth, height: 24),
+                    withAttributes: rowBodyAttributes
+                )
+                return
+            }
+
+            for countryGroup in groups {
+                ensureSpace(46)
+                countryGroup.country.draw(
+                    in: CGRect(x: margins.left, y: y, width: contentWidth * 0.58, height: 24),
+                    withAttributes: countryAttributes
+                )
+                countryGroup.summaryText.draw(
+                    in: CGRect(x: margins.left + contentWidth * 0.58, y: y + 3, width: contentWidth * 0.42, height: 18),
+                    withAttributes: subtotalAttributes.rightAligned
+                )
+                y += 30
+
+                for categoryGroup in countryGroup.categories {
+                    ensureSpace(38)
+                    categoryGroup.category.draw(
+                        in: CGRect(x: margins.left + 12, y: y, width: contentWidth * 0.58, height: 20),
+                        withAttributes: categoryAttributes
+                    )
+                    categoryGroup.summaryText.draw(
+                        in: CGRect(x: margins.left + contentWidth * 0.58, y: y + 2, width: contentWidth * 0.42, height: 16),
+                        withAttributes: subtotalAttributes.rightAligned
+                    )
+                    y += 24
+
+                    for record in categoryGroup.records {
+                        ensureSpace(88)
+                        drawRecordRow(
+                            record,
+                            x: margins.left + 12,
+                            y: y,
+                            width: contentWidth - 12,
+                            titleAttributes: rowTitleAttributes,
+                            bodyAttributes: rowBodyAttributes,
+                            detailAttributes: rowDetailAttributes
+                        )
+                        y += 84
+                    }
+
+                    y += 8
+                }
+
+                y += 8
+            }
+        }
+
+        return output
+    }
+
+    private static func drawRecordRow(
+        _ record: StampRecord,
+        x: CGFloat,
+        y: CGFloat,
+        width: CGFloat,
+        titleAttributes: [NSAttributedString.Key: Any],
+        bodyAttributes: [NSAttributedString.Key: Any],
+        detailAttributes: [NSAttributedString.Key: Any]
+    ) {
+        let thumbnailRect = CGRect(x: x, y: y, width: 72, height: 72)
+        UIColor.systemGray5.setFill()
+        UIBezierPath(roundedRect: thumbnailRect, cornerRadius: 6).fill()
+
+        if let image = ImageStorage.load(path: record.obverseImagePath) {
+            image.drawAspectFit(in: thumbnailRect.insetBy(dx: 3, dy: 3))
+        }
+
+        let textX = x + 84
+        let textWidth = width - 84
+        record.identification.pdfReportTitle.draw(
+            in: CGRect(x: textX, y: y, width: textWidth, height: 15),
+            withAttributes: titleAttributes
+        )
+        record.identification.pdfReportSubtitle.draw(
+            in: CGRect(x: textX, y: y + 16, width: textWidth, height: 14),
+            withAttributes: bodyAttributes
+        )
+        record.identification.pdfReportDetail.draw(
+            in: CGRect(x: textX, y: y + 31, width: textWidth, height: 14),
+            withAttributes: detailAttributes
+        )
+        record.identification.pdfReportGradingDetail.draw(
+            in: CGRect(x: textX, y: y + 46, width: textWidth, height: 14),
+            withAttributes: detailAttributes
+        )
+        record.identification.pdfReportNotes.draw(
+            in: CGRect(x: textX, y: y + 61, width: textWidth, height: 14),
+            withAttributes: detailAttributes
+        )
+    }
+
+    private static func countryCategoryGroups(from records: [StampRecord]) -> [PDFCountryGroup] {
+        let recordsByCountry = Dictionary(grouping: records) { record in
+            let country = record.identification.country.trimmingCharacters(in: .whitespacesAndNewlines)
+            return country.isEmpty ? "Unknown Country" : country
+        }
+
+        return recordsByCountry.keys.sorted().map { country in
+            PDFCountryGroup(country: country, records: recordsByCountry[country] ?? [])
+        }
+    }
+}
+
+private struct PDFCountryGroup {
+    let country: String
+    let categories: [PDFCategoryGroup]
+    let quantity: Int
+    let totalValue: Decimal
+
+    init(country: String, records: [StampRecord]) {
+        self.country = country
+        quantity = records.count
+        totalValue = PDFReportValue.total(for: records)
+
+        let recordsByCategory = Dictionary(grouping: records) { record in
+            let category = record.identification.displayCategory.trimmingCharacters(in: .whitespacesAndNewlines)
+            return category.isEmpty ? "Uncategorized" : category
+        }
+
+        categories = recordsByCategory.keys.sorted().map { category in
+            PDFCategoryGroup(category: category, records: recordsByCategory[category] ?? [])
+        }
+    }
+
+    var summaryText: String {
+        "\(quantity) stamp\(quantity == 1 ? "" : "s") - \(PDFReportValue.formatted(totalValue))"
+    }
+}
+
+private struct PDFCategoryGroup {
+    let category: String
+    let records: [StampRecord]
+    let quantity: Int
+    let totalValue: Decimal
+
+    init(category: String, records: [StampRecord]) {
+        self.category = category
+        self.records = records.sorted { lhs, rhs in
+            lhs.identification.pdfReportTitle.localizedCaseInsensitiveCompare(rhs.identification.pdfReportTitle) == .orderedAscending
+        }
+        quantity = records.count
+        totalValue = PDFReportValue.total(for: records)
+    }
+
+    var summaryText: String {
+        "\(quantity) - \(PDFReportValue.formatted(totalValue))"
+    }
+}
+
+private enum PDFTextAttributes {
+    static let paragraph: NSMutableParagraphStyle = {
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingTail
+        return style
+    }()
+
+    static let rightParagraph: NSMutableParagraphStyle = {
+        let style = NSMutableParagraphStyle()
+        style.alignment = .right
+        style.lineBreakMode = .byTruncatingTail
+        return style
+    }()
+
+    static let title: [NSAttributedString.Key: Any] = [
+        .font: UIFont.boldSystemFont(ofSize: 22),
+        .foregroundColor: UIColor.black
+    ]
+
+    static let country: [NSAttributedString.Key: Any] = [
+        .font: UIFont.boldSystemFont(ofSize: 15),
+        .foregroundColor: UIColor.black,
+        .paragraphStyle: paragraph
+    ]
+
+    static let category: [NSAttributedString.Key: Any] = [
+        .font: UIFont.boldSystemFont(ofSize: 12),
+        .foregroundColor: UIColor.darkGray,
+        .paragraphStyle: paragraph
+    ]
+
+    static let subtotal: [NSAttributedString.Key: Any] = [
+        .font: UIFont.systemFont(ofSize: 9, weight: .semibold),
+        .foregroundColor: UIColor.darkGray,
+        .paragraphStyle: paragraph
+    ]
+
+    static let rowTitle: [NSAttributedString.Key: Any] = [
+        .font: UIFont.boldSystemFont(ofSize: 10),
+        .foregroundColor: UIColor.black,
+        .paragraphStyle: paragraph
+    ]
+
+    static let rowBody: [NSAttributedString.Key: Any] = [
+        .font: UIFont.systemFont(ofSize: 9),
+        .foregroundColor: UIColor.darkGray,
+        .paragraphStyle: paragraph
+    ]
+
+    static let rowDetail: [NSAttributedString.Key: Any] = [
+        .font: UIFont.systemFont(ofSize: 9),
+        .foregroundColor: UIColor.gray,
+        .paragraphStyle: paragraph
+    ]
+}
+
+private extension Dictionary where Key == NSAttributedString.Key, Value == Any {
+    var rightAligned: [NSAttributedString.Key: Any] {
+        var copy = self
+        copy[.paragraphStyle] = PDFTextAttributes.rightParagraph
+        return copy
+    }
+}
+
+private enum PDFReportValue {
+    static func total(for records: [StampRecord]) -> Decimal {
+        records.reduce(Decimal.zero) { partialResult, record in
+            partialResult + decimalValue(from: record.identification.estimatedValue)
+        }
+    }
+
+    static func formatted(_ total: Decimal) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .currency
+        formatter.locale = .current
+        return formatter.string(from: total as NSDecimalNumber) ?? "\(total)"
+    }
+
+    private static func decimalValue(from text: String) -> Decimal {
+        let allowed = CharacterSet(charactersIn: "0123456789.,")
+        let tokens = text.components(separatedBy: allowed.inverted)
+        let numberStrings = tokens
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+
+        guard let firstNumber = numberStrings.first else { return .zero }
+        let normalized = firstNumber.replacingOccurrences(of: ",", with: "")
+        return Decimal(string: normalized) ?? .zero
+    }
+}
+
+private extension StampIdentification {
+    var pdfReportTitle: String {
+        let yearPrefix = year.isEmpty ? "" : "\(year) "
+        let title = shortDesc.isEmpty ? designSubject : shortDesc
+        return yearPrefix + (title.isEmpty ? "Unidentified stamp" : title)
+    }
+
+    var pdfReportSubtitle: String {
+        [country, displayCategory, denomination].filter { !$0.isEmpty }.joined(separator: " - ")
+    }
+
+    var pdfReportDetail: String {
+        [condition, color, estimatedValue].filter { !$0.isEmpty }.joined(separator: " - ")
+    }
+
+    var pdfReportGradingDetail: String {
+        let rarityText = rarity == 0 ? "" : "Rarity \(rarity)/10"
+        return [rarityText, centering, variety].filter { !$0.isEmpty }.joined(separator: " - ")
+    }
+
+    var pdfReportNotes: String {
+        conditionComments.isEmpty ? faults : conditionComments
+    }
+}
+
+private extension UIImage {
+    func drawAspectFit(in rect: CGRect) {
+        guard size.width > 0, size.height > 0 else { return }
+        let scale = min(rect.width / size.width, rect.height / size.height)
+        let drawSize = CGSize(width: size.width * scale, height: size.height * scale)
+        let drawRect = CGRect(
+            x: rect.midX - drawSize.width / 2,
+            y: rect.midY - drawSize.height / 2,
+            width: drawSize.width,
+            height: drawSize.height
+        )
+        draw(in: drawRect)
+    }
 }
 
 private extension String {
