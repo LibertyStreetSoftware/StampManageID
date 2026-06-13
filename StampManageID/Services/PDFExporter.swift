@@ -159,6 +159,99 @@ enum PDFExporter {
         return output
     }
 
+    static func exportTopicReport(records: [StampRecord]) throws -> URL {
+        let pageBounds = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let margins = UIEdgeInsets(top: 36, left: 36, bottom: 36, right: 36)
+        let contentWidth = pageBounds.width - margins.left - margins.right
+        let output = FileManager.default.temporaryDirectory
+            .appendingPathComponent("StampManage-Topic-Report-\(UUID().uuidString)")
+            .appendingPathExtension("pdf")
+
+        let titleAttributes = PDFTextAttributes.title
+        let topicAttributes = PDFTextAttributes.country
+        let subtotalAttributes = PDFTextAttributes.subtotal
+        let rowTitleAttributes = PDFTextAttributes.rowTitle
+        let rowBodyAttributes = PDFTextAttributes.rowBody
+        let rowDetailAttributes = PDFTextAttributes.rowDetail
+        let renderer = UIGraphicsPDFRenderer(bounds: pageBounds)
+        let groups = topicGroups(from: records)
+
+        try renderer.writePDF(to: output) { context in
+            var y = margins.top
+            var pageNumber = 0
+
+            func beginPage() {
+                context.beginPage()
+                pageNumber += 1
+                y = margins.top
+                "Stamps by Topic".draw(
+                    at: CGPoint(x: margins.left, y: y),
+                    withAttributes: titleAttributes
+                )
+
+                let generated = "Generated \(Date().formatted(date: .abbreviated, time: .shortened))"
+                generated.draw(
+                    in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
+                    withAttributes: rowDetailAttributes
+                )
+
+                "Page \(pageNumber)".draw(
+                    in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
+                    withAttributes: subtotalAttributes.rightAligned
+                )
+
+                y += 58
+            }
+
+            func ensureSpace(_ needed: CGFloat) {
+                if y + needed > pageBounds.height - margins.bottom {
+                    beginPage()
+                }
+            }
+
+            beginPage()
+
+            if groups.isEmpty {
+                "No stamps found.".draw(
+                    in: CGRect(x: margins.left, y: y, width: contentWidth, height: 24),
+                    withAttributes: rowBodyAttributes
+                )
+                return
+            }
+
+            for topicGroup in groups {
+                ensureSpace(46)
+                topicGroup.topic.draw(
+                    in: CGRect(x: margins.left, y: y, width: contentWidth * 0.66, height: 24),
+                    withAttributes: topicAttributes
+                )
+                topicGroup.summaryText.draw(
+                    in: CGRect(x: margins.left + contentWidth * 0.66, y: y + 3, width: contentWidth * 0.34, height: 18),
+                    withAttributes: subtotalAttributes.rightAligned
+                )
+                y += 30
+
+                for record in topicGroup.records {
+                    ensureSpace(88)
+                    drawRecordRow(
+                        record,
+                        x: margins.left + 12,
+                        y: y,
+                        width: contentWidth - 12,
+                        titleAttributes: rowTitleAttributes,
+                        bodyAttributes: rowBodyAttributes,
+                        detailAttributes: rowDetailAttributes
+                    )
+                    y += 84
+                }
+
+                y += 16
+            }
+        }
+
+        return output
+    }
+
     private static func drawRecordRow(
         _ record: StampRecord,
         x: CGFloat,
@@ -210,6 +303,28 @@ enum PDFExporter {
             PDFCountryGroup(country: country, records: recordsByCountry[country] ?? [])
         }
     }
+
+    private static func topicGroups(from records: [StampRecord]) -> [PDFTopicGroup] {
+        var recordsByTopic: [String: [StampRecord]] = [:]
+
+        for record in records {
+            let topics = Set(record.identification.topics.map {
+                $0.trimmingCharacters(in: .whitespacesAndNewlines)
+            }.filter { !$0.isEmpty })
+
+            if topics.isEmpty {
+                recordsByTopic["No Topic", default: []].append(record)
+            } else {
+                for topic in topics {
+                    recordsByTopic[topic, default: []].append(record)
+                }
+            }
+        }
+
+        return recordsByTopic.keys.sorted().map { topic in
+            PDFTopicGroup(topic: topic, records: recordsByTopic[topic] ?? [])
+        }
+    }
 }
 
 private struct PDFCountryGroup {
@@ -255,6 +370,24 @@ private struct PDFCategoryGroup {
 
     var summaryText: String {
         "\(quantity) - \(PDFReportValue.formatted(totalValue))"
+    }
+}
+
+private struct PDFTopicGroup {
+    let topic: String
+    let records: [StampRecord]
+    let quantity: Int
+
+    init(topic: String, records: [StampRecord]) {
+        self.topic = topic
+        self.records = records.sorted { lhs, rhs in
+            lhs.identification.pdfReportTitle.localizedCaseInsensitiveCompare(rhs.identification.pdfReportTitle) == .orderedAscending
+        }
+        quantity = records.count
+    }
+
+    var summaryText: String {
+        "\(quantity) stamp\(quantity == 1 ? "" : "s")"
     }
 }
 

@@ -34,6 +34,13 @@ struct ReportsView: View {
                         Label("Stamps by country and category", systemImage: "list.bullet.rectangle")
                     }
                     .disabled(appState.savedStamps.isEmpty)
+
+                    Button {
+                        createTopicReport()
+                    } label: {
+                        Label("Stamps by Topic", systemImage: "tag")
+                    }
+                    .disabled(appState.savedStamps.isEmpty)
                 }
 
                 Section("Coming Later") {
@@ -56,7 +63,7 @@ struct ReportsView: View {
                 Text(errorMessage ?? "")
             }
             .fullScreenCover(item: $reportPDF) { report in
-                PDFReportPreview(url: report.url, title: "Stamps by Country and Category")
+                PDFReportPreview(url: report.url, title: report.title)
             }
         }
     }
@@ -64,7 +71,16 @@ struct ReportsView: View {
     private func createCountryCategoryReport() {
         do {
             let url = try PDFExporter.exportCountryCategoryReport(records: appState.savedStamps)
-            reportPDF = ReportPDF(url: url)
+            reportPDF = ReportPDF(url: url, title: "Stamps by Country and Category")
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func createTopicReport() {
+        do {
+            let url = try PDFExporter.exportTopicReport(records: appState.savedStamps)
+            reportPDF = ReportPDF(url: url, title: "Stamps by Topic")
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -74,6 +90,7 @@ struct ReportsView: View {
 private struct ReportPDF: Identifiable {
     let id = UUID()
     let url: URL
+    let title: String
 }
 
 private struct PDFReportPreview: View {
