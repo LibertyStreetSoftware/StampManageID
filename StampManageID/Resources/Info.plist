@@ -20,6 +20,8 @@
 	<string>StampManage ID uses the camera to capture stamp images for identification.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>StampManage ID lets you select stamp images from your photo library.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>StampManage ID saves captured stamp photos to your photo library.</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>

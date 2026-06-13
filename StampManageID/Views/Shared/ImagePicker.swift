@@ -1,4 +1,5 @@
 import AVFoundation
+import Photos
 import SwiftUI
 import UIKit
 
@@ -19,11 +20,13 @@ struct ImagePicker: UIViewControllerRepresentable {
 
     let source: Source
     @Binding var image: UIImage?
+    let saveCameraCapturesToPhotoLibrary: Bool
     @Environment(\.dismiss) private var dismiss
 
     func makeUIViewController(context: Context) -> UIViewController {
         if source == .camera, UIImagePickerController.isSourceTypeAvailable(.camera) {
             return StampCameraViewController(
+                saveCapturesToPhotoLibrary: saveCameraCapturesToPhotoLibrary,
                 onImage: { pickedImage in
                     image = pickedImage.normalizedForStampCapture()
                     dismiss()
@@ -73,12 +76,14 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
     private let session = AVCaptureSession()
     private let photoOutput = AVCapturePhotoOutput()
     private let sessionQueue = DispatchQueue(label: "StampCameraSessionQueue")
+    private let saveCapturesToPhotoLibrary: Bool
     private let onImage: (UIImage) -> Void
     private let onCancel: () -> Void
     private var previewLayer: AVCaptureVideoPreviewLayer?
     private var videoDevice: AVCaptureDevice?
 
-    init(onImage: @escaping (UIImage) -> Void, onCancel: @escaping () -> Void) {
+    init(saveCapturesToPhotoLibrary: Bool, onImage: @escaping (UIImage) -> Void, onCancel: @escaping () -> Void) {
+        self.saveCapturesToPhotoLibrary = saveCapturesToPhotoLibrary
         self.onImage = onImage
         self.onCancel = onCancel
         super.init(nibName: nil, bundle: nil)
@@ -335,7 +340,17 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
             return
         }
 
+        if saveCapturesToPhotoLibrary {
+            savePhotoToLibrary(data)
+        }
         onImage(image)
+    }
+
+    private func savePhotoToLibrary(_ data: Data) {
+        PHPhotoLibrary.shared().performChanges {
+            let request = PHAssetCreationRequest.forAsset()
+            request.addResource(with: .photo, data: data, options: nil)
+        }
     }
 }
 

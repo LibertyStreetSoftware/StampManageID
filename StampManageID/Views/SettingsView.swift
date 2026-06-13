@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject private var appState: AppState
     @AppStorage("defaultScanReverse") private var defaultScanReverse = false
+    @AppStorage("saveCameraCapturesToPhotoLibrary") private var saveCameraCapturesToPhotoLibrary = false
     @AppStorage("identificationModel") private var identificationModel = "gemini-3.1-pro-preview"
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = true
     @State private var apiKey = KeychainStore.read("gemini_api_key")
@@ -38,6 +39,7 @@ struct SettingsView: View {
 
                 Section("Scanning") {
                     Toggle("Ask for reverse image by default", isOn: $defaultScanReverse)
+                    Toggle("Save camera photos to photo library", isOn: $saveCameraCapturesToPhotoLibrary)
                 }
 
                 Section("App") {
@@ -63,11 +65,6 @@ struct SettingsView: View {
                     .disabled(appState.savedStamps.isEmpty)
                 } footer: {
                     Text("Deletes all saved stamp records from the local stamps table.")
-                }
-
-                Section("About") {
-                    LabeledContent("App", value: "StampManage ID")
-                    LabeledContent("Version", value: "1.0")
                 }
             }
             .navigationTitle("Settings")

@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct ScanView: View {
+    @AppStorage("saveCameraCapturesToPhotoLibrary") private var saveCameraCapturesToPhotoLibrary = false
     @State private var obverseImage: UIImage?
     @State private var reverseImage: UIImage?
     @State private var selectedPickerTarget: PickerTarget = .obverse
@@ -51,7 +52,8 @@ struct ScanView: View {
             .sheet(item: $activePicker) { picker in
                 ImagePicker(
                     source: picker.source,
-                    image: picker.target == .obverse ? $obverseImage : $reverseImage
+                    image: picker.target == .obverse ? $obverseImage : $reverseImage,
+                    saveCameraCapturesToPhotoLibrary: saveCameraCapturesToPhotoLibrary
                 )
             }
             .sheet(item: $result) { result in
