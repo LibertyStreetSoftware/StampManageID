@@ -252,6 +252,99 @@ enum PDFExporter {
         return output
     }
 
+    static func exportStampValueBreakdownReport(records: [StampRecord]) throws -> URL {
+        let pageBounds = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let margins = UIEdgeInsets(top: 36, left: 36, bottom: 36, right: 36)
+        let contentWidth = pageBounds.width - margins.left - margins.right
+        let output = FileManager.default.temporaryDirectory
+            .appendingPathComponent("StampManage-Value-Breakdown-Report-\(UUID().uuidString)")
+            .appendingPathExtension("pdf")
+
+        let titleAttributes = PDFTextAttributes.title
+        let groupAttributes = PDFTextAttributes.country
+        let subtotalAttributes = PDFTextAttributes.subtotal
+        let rowTitleAttributes = PDFTextAttributes.rowTitle
+        let rowBodyAttributes = PDFTextAttributes.rowBody
+        let rowDetailAttributes = PDFTextAttributes.rowDetail
+        let renderer = UIGraphicsPDFRenderer(bounds: pageBounds)
+        let groups = valueBreakdownGroups(from: records)
+
+        try renderer.writePDF(to: output) { context in
+            var y = margins.top
+            var pageNumber = 0
+
+            func beginPage() {
+                context.beginPage()
+                pageNumber += 1
+                y = margins.top
+                "Stamp Value Breakdown".draw(
+                    at: CGPoint(x: margins.left, y: y),
+                    withAttributes: titleAttributes
+                )
+
+                let generated = "Generated \(Date().formatted(date: .abbreviated, time: .shortened))"
+                generated.draw(
+                    in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
+                    withAttributes: rowDetailAttributes
+                )
+
+                "Page \(pageNumber)".draw(
+                    in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
+                    withAttributes: subtotalAttributes.rightAligned
+                )
+
+                y += 58
+            }
+
+            func ensureSpace(_ needed: CGFloat) {
+                if y + needed > pageBounds.height - margins.bottom {
+                    beginPage()
+                }
+            }
+
+            beginPage()
+
+            if groups.allSatisfy(\.records.isEmpty) {
+                "No stamps found.".draw(
+                    in: CGRect(x: margins.left, y: y, width: contentWidth, height: 24),
+                    withAttributes: rowBodyAttributes
+                )
+                return
+            }
+
+            for valueGroup in groups where !valueGroup.records.isEmpty {
+                ensureSpace(46)
+                valueGroup.title.draw(
+                    in: CGRect(x: margins.left, y: y, width: contentWidth * 0.66, height: 24),
+                    withAttributes: groupAttributes
+                )
+                valueGroup.summaryText.draw(
+                    in: CGRect(x: margins.left + contentWidth * 0.66, y: y + 3, width: contentWidth * 0.34, height: 18),
+                    withAttributes: subtotalAttributes.rightAligned
+                )
+                y += 30
+
+                for record in valueGroup.records {
+                    ensureSpace(88)
+                    drawRecordRow(
+                        record,
+                        x: margins.left + 12,
+                        y: y,
+                        width: contentWidth - 12,
+                        titleAttributes: rowTitleAttributes,
+                        bodyAttributes: rowBodyAttributes,
+                        detailAttributes: rowDetailAttributes
+                    )
+                    y += 84
+                }
+
+                y += 16
+            }
+        }
+
+        return output
+    }
+
     private static func drawRecordRow(
         _ record: StampRecord,
         x: CGFloat,
@@ -325,6 +418,28 @@ enum PDFExporter {
             PDFTopicGroup(topic: topic, records: recordsByTopic[topic] ?? [])
         }
     }
+
+    private static func valueBreakdownGroups(from records: [StampRecord]) -> [PDFValueBreakdownGroup] {
+        var groups = PDFValueBreakdownGroup.defaultGroups
+
+        for record in records {
+            let valueText = record.identification.estimatedValue
+            let value = PDFReportValue.decimalValue(from: valueText)
+            let isFaceValue = valueText.localizedCaseInsensitiveContains("face")
+            guard let index = groups.firstIndex(where: { $0.contains(value: value, isFaceValue: isFaceValue) }) else {
+                continue
+            }
+            groups[index].records.append(record)
+        }
+
+        for index in groups.indices {
+            groups[index].records.sort { lhs, rhs in
+                lhs.identification.pdfReportTitle.localizedCaseInsensitiveCompare(rhs.identification.pdfReportTitle) == .orderedAscending
+            }
+        }
+
+        return groups
+    }
 }
 
 private struct PDFCountryGroup {
@@ -388,6 +503,44 @@ private struct PDFTopicGroup {
 
     var summaryText: String {
         "\(quantity) stamp\(quantity == 1 ? "" : "s")"
+    }
+}
+
+private struct PDFValueBreakdownGroup {
+    let title: String
+    let lowerBound: Decimal
+    let upperBound: Decimal?
+    let acceptsFaceValue: Bool
+    var records: [StampRecord] = []
+
+    static var defaultGroups: [PDFValueBreakdownGroup] {
+        [
+            PDFValueBreakdownGroup(title: "Stamps worth $1000 or more", lowerBound: 1000, upperBound: nil, acceptsFaceValue: false),
+            PDFValueBreakdownGroup(title: "Stamps worth $500 or more", lowerBound: 500, upperBound: 1000, acceptsFaceValue: false),
+            PDFValueBreakdownGroup(title: "Stamps worth $100 or more", lowerBound: 100, upperBound: 500, acceptsFaceValue: false),
+            PDFValueBreakdownGroup(title: "Stamps worth $25 or more", lowerBound: 25, upperBound: 100, acceptsFaceValue: false),
+            PDFValueBreakdownGroup(title: "Stamps worth $10 or more", lowerBound: 10, upperBound: 25, acceptsFaceValue: false),
+            PDFValueBreakdownGroup(title: "Stamps worth $5 or more", lowerBound: 5, upperBound: 10, acceptsFaceValue: false),
+            PDFValueBreakdownGroup(title: "Stamps worth $2 or more", lowerBound: 2, upperBound: 5, acceptsFaceValue: false),
+            PDFValueBreakdownGroup(title: "Stamps worth Face Value or less", lowerBound: 0, upperBound: 2, acceptsFaceValue: true)
+        ]
+    }
+
+    var summaryText: String {
+        "\(records.count) stamp\(records.count == 1 ? "" : "s") - \(PDFReportValue.formatted(PDFReportValue.total(for: records)))"
+    }
+
+    func contains(value: Decimal, isFaceValue: Bool) -> Bool {
+        if acceptsFaceValue, isFaceValue {
+            return true
+        }
+        guard value >= lowerBound else {
+            return false
+        }
+        guard let upperBound else {
+            return true
+        }
+        return value < upperBound
     }
 }
 
@@ -469,7 +622,7 @@ private enum PDFReportValue {
         return formatter.string(from: total as NSDecimalNumber) ?? "\(total)"
     }
 
-    private static func decimalValue(from text: String) -> Decimal {
+    static func decimalValue(from text: String) -> Decimal {
         let allowed = CharacterSet(charactersIn: "0123456789.,")
         let tokens = text.components(separatedBy: allowed.inverted)
         let numberStrings = tokens

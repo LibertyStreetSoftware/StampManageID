@@ -18,7 +18,6 @@ struct ReportsView: View {
                 Section("Collection") {
                     LabeledContent("Saved stamps", value: "\(appState.savedStamps.count)")
                     LabeledContent("Countries", value: "\(Set(appState.savedStamps.map { $0.identification.country }.filter { !$0.isEmpty }).count)")
-                    LabeledContent("Categories", value: "\(Set(appState.savedStamps.map { $0.identification.stampCategory }.filter { !$0.isEmpty }).count)")
                 }
 
                 Section("Reports") {
@@ -36,16 +35,18 @@ struct ReportsView: View {
                     .disabled(appState.savedStamps.isEmpty)
 
                     Button {
+                        createValueBreakdownReport()
+                    } label: {
+                        Label("Stamp value breakdown", systemImage: "dollarsign.circle")
+                    }
+                    .disabled(appState.savedStamps.isEmpty)
+
+                    Button {
                         createTopicReport()
                     } label: {
                         Label("Stamps by Topic", systemImage: "tag")
                     }
                     .disabled(appState.savedStamps.isEmpty)
-                }
-
-                Section("Coming Later") {
-                    Label("Country reports", systemImage: "globe.americas")
-                    Label("Export collection", systemImage: "square.and.arrow.up")
                 }
             }
             .navigationTitle("Reports")
@@ -81,6 +82,15 @@ struct ReportsView: View {
         do {
             let url = try PDFExporter.exportTopicReport(records: appState.savedStamps)
             reportPDF = ReportPDF(url: url, title: "Stamps by Topic")
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func createValueBreakdownReport() {
+        do {
+            let url = try PDFExporter.exportStampValueBreakdownReport(records: appState.savedStamps)
+            reportPDF = ReportPDF(url: url, title: "Stamp Value Breakdown")
         } catch {
             errorMessage = error.localizedDescription
         }
