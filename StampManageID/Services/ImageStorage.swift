@@ -34,6 +34,11 @@ enum ImageStorage {
         }
     }
 
+    static func url(for path: String) -> URL? {
+        guard !path.isEmpty else { return nil }
+        return imageURL(for: path)
+    }
+
     private static let imageDirectoryName = "StampImages"
 
     private static func imageURL(for path: String) -> URL {

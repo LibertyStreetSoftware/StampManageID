@@ -9,6 +9,7 @@ struct StampDetailView: View {
     @State private var pdfURL: URL?
     @State private var errorMessage: String?
     @State private var googleSearchPage: GoogleSearchPage?
+    @State private var selectedImage: StampDetailImage?
     @State private var topics: [String]
     @State private var topicPendingDeletion: String?
 
@@ -30,9 +31,9 @@ struct StampDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 14) {
-                    SelectedImageView(title: "Obverse", image: obverseImage)
+                    detailImageButton(title: "Obverse", image: obverseImage, path: record.obverseImagePath)
                     if reverseImage != nil {
-                        SelectedImageView(title: "Reverse", image: reverseImage)
+                        detailImageButton(title: "Reverse", image: reverseImage, path: record.reverseImagePath)
                     }
                 }
 
@@ -134,6 +135,11 @@ struct StampDetailView: View {
             SafariView(url: page.url)
                 .ignoresSafeArea()
         }
+        .fullScreenCover(item: $selectedImage) { item in
+            ZoomableImageView(item: item) {
+                selectedImage = nil
+            }
+        }
         .onAppear {
             selectedCountry = record.identification.country
             if appState.countryNames.isEmpty {
@@ -154,6 +160,21 @@ struct StampDetailView: View {
         [selectedCountry, record.identification.displayCategory, record.identification.denomination]
             .filter { !$0.isEmpty }
             .joined(separator: " - ")
+    }
+
+    private func detailImageButton(title: String, image: UIImage?, path: String) -> some View {
+        Button {
+            guard let image else { return }
+            selectedImage = StampDetailImage(
+                title: title,
+                image: image,
+                shareURL: ImageStorage.url(for: path)
+            )
+        } label: {
+            SelectedImageView(title: title, image: image)
+        }
+        .buttonStyle(.plain)
+        .disabled(image == nil)
     }
 
     private var countryOptions: [String] {
@@ -294,6 +315,95 @@ private struct TopicChip: View {
             .onLongPressGesture(perform: onLongPress)
             .padding(.top, showsDeleteButton ? 7 : 0)
             .padding(.trailing, showsDeleteButton ? 7 : 0)
+    }
+}
+
+private struct StampDetailImage: Identifiable {
+    let id = UUID()
+    let title: String
+    let image: UIImage
+    let shareURL: URL?
+}
+
+private struct ZoomableImageView: View {
+    let item: StampDetailImage
+    let onClose: () -> Void
+
+    @State private var scale: CGFloat = 1
+    @State private var lastScale: CGFloat = 1
+    @State private var offset: CGSize = .zero
+    @State private var lastOffset: CGSize = .zero
+
+    var body: some View {
+        NavigationStack {
+            GeometryReader { proxy in
+                ZStack {
+                    Color.black.ignoresSafeArea()
+
+                    Image(uiImage: item.image)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: proxy.size.width, height: proxy.size.height)
+                        .scaleEffect(scale)
+                        .offset(offset)
+                        .gesture(dragGesture)
+                        .simultaneousGesture(zoomGesture)
+                        .onTapGesture(count: 2) {
+                            resetZoom()
+                        }
+                }
+            }
+            .navigationTitle(item.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Done", action: onClose)
+                }
+
+                ToolbarItem(placement: .topBarTrailing) {
+                    if let shareURL = item.shareURL {
+                        ShareLink(item: shareURL) {
+                            Image(systemName: "square.and.arrow.up")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var zoomGesture: some Gesture {
+        MagnificationGesture()
+            .onChanged { value in
+                scale = min(max(lastScale * value, 1), 6)
+            }
+            .onEnded { _ in
+                lastScale = scale
+                if scale == 1 {
+                    offset = .zero
+                    lastOffset = .zero
+                }
+            }
+    }
+
+    private var dragGesture: some Gesture {
+        DragGesture()
+            .onChanged { value in
+                guard scale > 1 else { return }
+                offset = CGSize(
+                    width: lastOffset.width + value.translation.width,
+                    height: lastOffset.height + value.translation.height
+                )
+            }
+            .onEnded { _ in
+                lastOffset = offset
+            }
+    }
+
+    private func resetZoom() {
+        scale = 1
+        lastScale = 1
+        offset = .zero
+        lastOffset = .zero
     }
 }
 
