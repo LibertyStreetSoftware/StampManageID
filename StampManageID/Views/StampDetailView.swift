@@ -47,15 +47,33 @@ struct StampDetailView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                let rows = record.identification.fieldRows
                 VStack(spacing: 0) {
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                    ForEach(Array(keyFactRows.enumerated()), id: \.element.id) { index, row in
                         if row.label == "Country" {
                             countryDropdownRow
                         } else {
                             FieldValueView(row: row)
                         }
-                        if index < rows.count - 1 {
+                        if index < keyFactRows.count - 1 {
+                            Divider()
+                        }
+                    }
+                }
+                .padding(.horizontal)
+                .background(Color(.secondarySystemGroupedBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+
+                if record.identification.rarity > 0 {
+                    RarityScaleView(value: record.identification.rarity)
+                        .padding(.horizontal)
+                        .background(Color(.secondarySystemGroupedBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+
+                VStack(spacing: 0) {
+                    ForEach(Array(remainingDetailRows.enumerated()), id: \.element.id) { index, row in
+                        FieldValueView(row: row)
+                        if index < remainingDetailRows.count - 1 {
                             Divider()
                         }
                     }
@@ -182,6 +200,21 @@ struct StampDetailView: View {
         [selectedCountry, record.identification.displayCategory, record.identification.denomination]
             .filter { !$0.isEmpty }
             .joined(separator: " - ")
+    }
+
+    private var keyFactRows: [StampFieldRow] {
+        rows(withLabels: ["Country", "Stamp Category", "Denomination", "Year", "Color"])
+    }
+
+    private var remainingDetailRows: [StampFieldRow] {
+        let excludedLabels = Set(["Country", "Stamp Category", "Denomination", "Year", "Color", "Rarity"])
+        return record.identification.fieldRows.filter { !excludedLabels.contains($0.label) }
+    }
+
+    private func rows(withLabels labels: [String]) -> [StampFieldRow] {
+        labels.compactMap { label in
+            record.identification.fieldRows.first { $0.label == label }
+        }
     }
 
     private func detailImageButton(title: String, image: UIImage?, path: String) -> some View {
@@ -313,6 +346,60 @@ struct StampDetailView: View {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+}
+
+private struct RarityScaleView: View {
+    let value: Int
+
+    private var clampedValue: Int {
+        min(max(value, 1), 10)
+    }
+
+    private var progress: CGFloat {
+        CGFloat(clampedValue) / 10
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Rarity")
+                    .font(.headline)
+                Spacer()
+                Text("\(clampedValue)/10")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+
+            HStack {
+                Text("1 Common")
+                Spacer()
+                Text("5")
+                Spacer()
+                Text("10 Very Rare")
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color(.systemGray5))
+
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [.red, .orange, .yellow],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .frame(width: max(12, proxy.size.width * progress))
+                }
+            }
+            .frame(height: 10)
+        }
+        .padding(.vertical, 12)
     }
 }
 
