@@ -11,6 +11,8 @@ struct SavedListView: View {
     @State private var isSelecting = false
     @State private var selectedRecordIDs: Set<Int> = []
     @State private var isShowingDeleteConfirmation = false
+    @State private var isShowingAbout = false
+    @State private var isShowingSettings = false
     @State private var errorMessage: String?
 
     private var filteredRecords: [StampRecord] {
@@ -221,6 +223,15 @@ struct SavedListView: View {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(errorMessage ?? "")
+            }
+            .alert("StampManage Identifier", isPresented: $isShowingAbout) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("StampManage Identifier\nVersion 1.0")
+            }
+            .sheet(isPresented: $isShowingSettings) {
+                SettingsView()
+                    .environmentObject(appState)
             }
         }
     }
@@ -445,10 +456,22 @@ struct SavedListView: View {
                 }
                 .font(.headline)
             } else {
-                Button {} label: {
-                    Image(systemName: "arrow.up.arrow.down")
+                Menu {
+                    Button {
+                        isShowingAbout = true
+                    } label: {
+                        Label("About", systemImage: "info.circle")
+                    }
+
+                    Button {
+                        isShowingSettings = true
+                    } label: {
+                        Label("Settings", systemImage: "gearshape")
+                    }
+                } label: {
+                    appIconMenuLabel
                 }
-                .disabled(true)
+                .buttonStyle(.plain)
             }
 
             VStack(spacing: 2) {
@@ -504,6 +527,16 @@ struct SavedListView: View {
         .padding(.top, 18)
         .padding(.bottom, 14)
         .background(Color(red: 0.18, green: 0.39, blue: 0.50))
+    }
+
+    @ViewBuilder
+    private var appIconMenuLabel: some View {
+        Image("AppIconPreview")
+            .resizable()
+            .scaledToFill()
+            .frame(width: 44, height: 44)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .accessibilityLabel("App menu")
     }
 
     @ViewBuilder
