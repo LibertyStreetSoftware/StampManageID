@@ -1,7 +1,17 @@
 import SwiftUI
 
+enum AppTab: Hashable {
+    case browse
+    case identification
+    case reports
+    case settings
+}
+
 @MainActor
 final class AppState: ObservableObject {
+    @Published var selectedTab: AppTab = .browse
+    @Published var identificationResetRequest = 0
+    @Published var savedStampNavigationRequestID: Int?
     @Published var savedStamps: [StampRecord] = []
     @Published var countryNames: [String] = []
     @Published var databaseStatus = "Not loaded"
@@ -45,9 +55,20 @@ final class AppState: ObservableObject {
         refreshSavedStamps()
     }
 
-    func save(identification: StampIdentification, obverse: UIImage?, reverse: UIImage?, rawResponse: String) throws {
-        try database.save(identification: identification, obverse: obverse, reverse: reverse, rawResponse: rawResponse)
+    @discardableResult
+    func save(identification: StampIdentification, obverse: UIImage?, reverse: UIImage?, rawResponse: String) throws -> Int {
+        let recordID = try database.save(identification: identification, obverse: obverse, reverse: reverse, rawResponse: rawResponse)
         refreshSavedStamps()
+        return recordID
+    }
+
+    func showSavedStamp(id: Int) {
+        selectedTab = .browse
+        savedStampNavigationRequestID = id
+    }
+
+    func resetIdentificationForNewCapture() {
+        identificationResetRequest += 1
     }
 
     func delete(records: [StampRecord]) throws {

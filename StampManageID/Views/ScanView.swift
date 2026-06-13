@@ -2,6 +2,8 @@ import SwiftUI
 import UIKit
 
 struct ScanView: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.dismiss) private var dismiss
     @AppStorage("saveCameraCapturesToPhotoLibrary") private var saveCameraCapturesToPhotoLibrary = false
     @State private var obverseImage: UIImage?
     @State private var reverseImage: UIImage?
@@ -71,7 +73,26 @@ struct ScanView: View {
             } message: {
                 Text(errorMessage ?? "")
             }
+            .onChange(of: appState.savedStampNavigationRequestID) { _, requestID in
+                guard requestID != nil else { return }
+                result = nil
+                activePicker = nil
+                dismiss()
+            }
+            .onChange(of: appState.identificationResetRequest) { _, _ in
+                resetCapture()
+            }
         }
+    }
+
+    private func resetCapture() {
+        obverseImage = nil
+        reverseImage = nil
+        selectedPickerTarget = .obverse
+        activePicker = nil
+        result = nil
+        errorMessage = nil
+        isIdentifying = false
     }
 
     private var scanHero: some View {
@@ -129,8 +150,15 @@ struct ScanView: View {
             Button {
                 activePicker = ActiveImagePicker(target: target, source: .camera)
             } label: {
-                Label("Camera", systemImage: "camera")
+                Label {
+                    Text("Camera")
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                } icon: {
+                    Image(systemName: "camera")
+                }
                     .frame(maxWidth: .infinity)
+                    .frame(height: 44)
             }
             .buttonStyle(.bordered)
             .disabled(!isCameraAvailable)
@@ -138,10 +166,11 @@ struct ScanView: View {
             Button {
                 activePicker = ActiveImagePicker(target: target, source: .photoLibrary)
             } label: {
-                Label("Photos", systemImage: "photo.on.rectangle")
-                    .frame(maxWidth: .infinity)
+                Image(systemName: "photo.on.rectangle")
+                    .frame(width: 44, height: 44)
             }
             .buttonStyle(.bordered)
+            .accessibilityLabel("Photos")
 
             Button {
                 obverseImage = nil

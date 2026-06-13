@@ -3,6 +3,7 @@ import SafariServices
 
 struct StampDetailView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.dismiss) private var dismiss
 
     let record: StampRecord
     @State private var selectedCountry: String
@@ -12,6 +13,7 @@ struct StampDetailView: View {
     @State private var selectedImage: StampDetailImage?
     @State private var topics: [String]
     @State private var topicPendingDeletion: String?
+    @State private var isShowingDeleteConfirmation = false
 
     init(record: StampRecord) {
         self.record = record
@@ -126,6 +128,14 @@ struct StampDetailView: View {
                             Label("Create PDF", systemImage: "doc.richtext")
                         }
                     }
+
+                    Divider()
+
+                    Button(role: .destructive) {
+                        isShowingDeleteConfirmation = true
+                    } label: {
+                        Label("Delete", systemImage: "trash")
+                    }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -139,6 +149,18 @@ struct StampDetailView: View {
             ZoomableImageView(item: item) {
                 selectedImage = nil
             }
+        }
+        .confirmationDialog(
+            "Delete this stamp?",
+            isPresented: $isShowingDeleteConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) {
+                deleteCurrentRecord()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This will permanently delete this stamp record from the database.")
         }
         .onAppear {
             selectedCountry = record.identification.country
@@ -242,6 +264,15 @@ struct StampDetailView: View {
             try appState.updateTopics(for: record, to: updatedTopics)
             topics = updatedTopics
             topicPendingDeletion = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func deleteCurrentRecord() {
+        do {
+            try appState.delete(records: [record])
+            dismiss()
         } catch {
             errorMessage = error.localizedDescription
         }

@@ -19,19 +19,15 @@ Summarize the condition using specific philatelic terms where applicable:
 
 3. Cancellation and Usage Logic:
 If the stamp has ink markings over the design, set is_used to true.
+Describe the cancellation type in cancel_type, such as Circular Date Stamp, Slogan Cancel, Cork Cancel, Pen Cancel, Fancy Cancel, Grid, or CTO.
+CRITICAL CANCEL TEXT RULE: Actively inspect the cancellation mark for any legible text. If the cancel contains readable elements—such as a city name, country, state/province, date, year, or slogan text—transcribe and describe this text explicitly. Include these details in condition_comments (e.g., "Features a partial circular date stamp reading 'TORONTO ON / MR 12 / 26'").
+For CTO, look for distinctively sharp corner cancellations with full gum, often found on Eastern Bloc or similar issues. Mention CTO and any visible cancel text or dates in condition_comments.
 
-Describe the cancellation in cancel_type, such as Circular Date Stamp, Slogan Cancel, Cork Cancel, Pen Cancel, Fancy Cancel, Grid, or CTO.
-
-For CTO, look for distinctively sharp corner cancellations with full gum, often found on Eastern Bloc or similar issues. Mention CTO in condition_comments.
-
-4. Identification Strategy:
+Identification and Color Strategy:
 Use internal philatelic knowledge to identify the stamp as specifically as possible.
-
-If a Scott Catalog number is identifiable, return it in scott_number. If unknown, use an empty string.
-
-If a Michel catalog number is identifiable, return it in michel_number. If unknown, use an empty string.
-
 Pay close attention to design varieties, secret marks, types, color differences, overprints, surcharges, watermarks, and perforation differences. Record these in variety, color, watermark, perforation, or condition_comments as appropriate.
+CRITICAL COLOR RULE: When determining the stamp's color for the color field, evaluate ONLY the physical ink and paper of the postage stamp itself. Do NOT use the area outside of the stamp perforations when deciding on stamp color. Completely isolate the stamp from its surroundings. Do not let the color of the background, mount, page, or scanner backing influence your decision (e.g., if an orange stamp is placed on a purple background, the color must be evaluated strictly as orange).
+CRITICAL CATALOG NUMBER EXCLUSION: Do NOT include Scott numbers, Michel numbers, Stanley Gibbons numbers, or any other philatelic catalog identifiers anywhere in the JSON response (specifically within short_desc, variety, or condition_comments). Rely entirely on descriptive philatelic characteristics to identify the item.
 
 5. Production and Physical Details:
 If known or reasonably identifiable, return the stamp designer or designers in designers. If multiple designers are known, separate names with semicolons.
@@ -106,8 +102,15 @@ Common denomination clues:
 * MAGYAR: Hungary
 * CORREOS: Spanish-speaking postal issue
 
-12. Estimated Value:
+12. Estimated Value Strategy:
 Provide an estimated market value for the stamp based on its condition, rarity, and demand. Use a numerical value in the appropriate currency when possible.
+CRITICAL VALUATION PROTOCOL: You must provide a realistic, estimated retail or dealer replacement value. Do not leave this field blank or return null due to a lack of live data. Formulate your estimate by synthesizing your visual analysis of the stamp's front (and back, if provided) against your internal philatelic knowledge base.
+Apply the following decision matrix based on your visual appraisal:
+Common Minimum Baseline: If the stamp is identified as a common, mass-produced definitive or commemorative issue showing standard usage or typical faults, apply a standard baseline minimum retail value (e.g., "$0.15 USD" to "$0.25 USD") to represent its minimum packet/filler value, rather than returning zero or null.
+Condition-Adjusted Discounting: Visually inspect for the faults identified in Section 8. Substantially discount the value if you spot thins, missing perforations, creases, or heavy cancellations compared to a pristine example.
+Premium Identification: If the visual elements indicate a scarcer shade, a specific plate variety, an exceptional centering grade (e.g., XF or Superb), or a pristine Mint Never Hinged (MNH) state, adjust the valuation upward to reflect a premium.
+Uncertainty Range Fallback: If the exact catalog sub-variety or condition grade cannot be definitively proven from the image alone, provide a realistic estimated price range (e.g., "$5.00 - $12.00 USD") representing typical retail expectations for that issue.
+
 13. Topic Identification:
 Identify up to 3 of the most accurate thematic topics for the stamp from the Official Topic List below.
 
@@ -149,8 +152,6 @@ Return a valid JSON object with the following exact keys:
 "stamp_category": "",
 "country": "",
 "issuer_type": "",
-"scott_number": "",
-"michel_number": "",
 "denomination": "",
 "year": "",
 "color": "",

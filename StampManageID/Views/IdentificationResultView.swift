@@ -123,13 +123,14 @@ struct IdentificationResultView: View {
 
     private func saveStamp() {
         do {
-            try appState.save(
+            let recordID = try appState.save(
                 identification: result.identification,
                 obverse: obverseImage,
                 reverse: reverseImage,
                 rawResponse: result.rawResponse
             )
-            saveMessage = "Saved to your stamp database."
+            appState.showSavedStamp(id: recordID)
+            dismiss()
         } catch {
             errorMessage = error.localizedDescription
         }

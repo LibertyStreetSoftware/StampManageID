@@ -1,29 +1,32 @@
 import SwiftUI
 
 struct MainTabView: View {
+    @EnvironmentObject private var appState: AppState
+
     var body: some View {
-        TabView {
+        TabView(selection: $appState.selectedTab) {
             SavedListView()
                 .tabItem {
                     Label("Browse", systemImage: "rectangle.stack")
                 }
+                .tag(AppTab.browse)
 
             ScanView()
                 .tabItem {
                     Label("Identification", systemImage: "viewfinder")
                 }
+                .tag(AppTab.identification)
 
             ReportsView()
                 .tabItem {
                     Label("Reports", systemImage: "chart.bar")
                 }
-
-            SettingsView()
-                .tabItem {
-                    Label("Settings", systemImage: "gearshape.fill")
-                }
+                .tag(AppTab.reports)
         }
         .tint(.stampBlue)
+        .onChange(of: appState.selectedTab) { _, selectedTab in
+            guard selectedTab == .identification else { return }
+            appState.resetIdentificationForNewCapture()
+        }
     }
 }
-

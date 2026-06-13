@@ -13,6 +13,8 @@ struct SavedListView: View {
     @State private var isShowingDeleteConfirmation = false
     @State private var isShowingAbout = false
     @State private var isShowingSettings = false
+    @State private var selectedRecordForNavigation: StampRecord?
+    @State private var lastHandledSavedStampRequestID: Int?
     @State private var errorMessage: String?
 
     private var filteredRecords: [StampRecord] {
@@ -205,6 +207,16 @@ struct SavedListView: View {
             .toolbar(.hidden, for: .navigationBar)
             .onAppear {
                 appState.refreshSavedStamps()
+                handleSavedStampNavigationRequest(appState.savedStampNavigationRequestID)
+            }
+            .onChange(of: appState.savedStampNavigationRequestID) { _, requestID in
+                handleSavedStampNavigationRequest(requestID)
+            }
+            .onChange(of: appState.savedStamps) { _, _ in
+                handleSavedStampNavigationRequest(appState.savedStampNavigationRequestID)
+            }
+            .navigationDestination(item: $selectedRecordForNavigation) { record in
+                StampDetailView(record: record)
             }
             .confirmationDialog(
                 "Delete selected stamps?",
@@ -446,6 +458,21 @@ struct SavedListView: View {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func handleSavedStampNavigationRequest(_ requestID: Int?) {
+        guard let requestID, requestID != lastHandledSavedStampRequestID else { return }
+        guard let record = appState.savedStamps.first(where: { $0.id == requestID }) else { return }
+
+        lastHandledSavedStampRequestID = requestID
+        searchText = ""
+        grouping = .country
+        selectedCountry = nil
+        selectedCategoryCountry = nil
+        selectedStampCategory = nil
+        selectedTopic = nil
+        endSelecting()
+        selectedRecordForNavigation = record
     }
 
     private var topBar: some View {

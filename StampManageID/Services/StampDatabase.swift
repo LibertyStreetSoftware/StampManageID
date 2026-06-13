@@ -43,7 +43,7 @@ final class StampDatabase {
         try migrateStampsTableIfNeeded()
     }
 
-    func save(identification: StampIdentification, obverse: UIImage?, reverse: UIImage?, rawResponse: String) throws {
+    func save(identification: StampIdentification, obverse: UIImage?, reverse: UIImage?, rawResponse: String) throws -> Int {
         try ensureOpen()
         let recordID = UUID().uuidString
         let obversePath = try ImageStorage.save(obverse, named: "\(recordID)-obverse")
@@ -113,6 +113,8 @@ final class StampDatabase {
         guard sqlite3_step(statement) == SQLITE_DONE else {
             throw StampDatabaseError.executeFailed(lastError)
         }
+
+        return Int(sqlite3_last_insert_rowid(db))
     }
 
     func fetchStamps() throws -> [StampRecord] {
