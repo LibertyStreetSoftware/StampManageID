@@ -12,9 +12,8 @@ struct StampRecord: Identifiable, Hashable {
 
 enum StampGrouping: String, CaseIterable, Identifiable {
     case country = "Country"
-    case countryAndCategory = "Categories"
+    case countryAndCategory = "Category"
     case topic = "Topic"
 
     var id: String { rawValue }
 }
-

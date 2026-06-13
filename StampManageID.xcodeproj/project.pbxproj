@@ -43,6 +43,7 @@
 		D981B4A4BE9ED7152458A3FF /* StampIdentification.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4C68B7F9658DFDBADC710FE /* StampIdentification.swift */; };
 		E21A6730E6EAF0D048A97011 /* IdentificationResultView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10441B62F95C07E7C7C2D05C /* IdentificationResultView.swift */; };
 		E80E39022FDBF30D00CF4C76 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E80E39012FDBF30D00CF4C76 /* Assets.xcassets */; };
+		E84EBBCB2FDD1D0400830D73 /* BulkIdentificationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E84EBBCA2FDD1D0400830D73 /* BulkIdentificationView.swift */; };
 		F70A7C2EFE258D7E5C03B8B0 /* StampRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = D027E2072882B66A0504E135 /* StampRecord.swift */; };
 /* End PBXBuildFile section */
 
@@ -82,6 +83,7 @@
 		E27C678E41853E7B8283768F /* SelectedImageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectedImageView.swift; sourceTree = "<group>"; };
 		E4C68B7F9658DFDBADC710FE /* StampIdentification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StampIdentification.swift; sourceTree = "<group>"; };
 		E80E39012FDBF30D00CF4C76 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		E84EBBCA2FDD1D0400830D73 /* BulkIdentificationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BulkIdentificationView.swift; sourceTree = "<group>"; };
 		F780BA2E003A745632851D39 /* SavedListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedListView.swift; sourceTree = "<group>"; };
 		FAE8EDF0D8C14595B9D09816 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
 		FDB3887A55629A5F5A84C416 /* IdentificationResult.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IdentificationResult.swift; sourceTree = "<group>"; };
@@ -132,6 +134,7 @@
 				A1DB4AB7C4875486253C85D4 /* SettingsView.swift */,
 				B440D5E928D3F52C485CD281 /* StampDetailView.swift */,
 				456B9DB47F6F2BD3E6B98E76 /* Shared */,
+				E84EBBCA2FDD1D0400830D73 /* BulkIdentificationView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -316,6 +319,7 @@
 				67CCCB47D91AF618F4F2628A /* SettingsView.swift in Sources */,
 				6A71D1E85DC16545736C197A /* FieldValueView.swift in Sources */,
 				8C96FB3F99FA96E56BCA94B3 /* ImagePicker.swift in Sources */,
+				E84EBBCB2FDD1D0400830D73 /* BulkIdentificationView.swift in Sources */,
 				1A66E8F02166741B8BF9CDF3 /* SelectedImageView.swift in Sources */,
 				8F7F0A1C1EB1EC5312A5FD8F /* StampThumbnail.swift in Sources */,
 				3F7E1ACAF7B7C01D3336C771 /* StampDetailView.swift in Sources */,

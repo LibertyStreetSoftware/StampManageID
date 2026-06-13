@@ -17,6 +17,12 @@ struct MainTabView: View {
                 }
                 .tag(AppTab.identification)
 
+            BulkIdentificationView()
+                .tabItem {
+                    Label("Bulk Id", systemImage: "rectangle.stack.badge.plus")
+                }
+                .tag(AppTab.bulkIdentification)
+
             ReportsView()
                 .tabItem {
                     Label("Reports", systemImage: "chart.bar")

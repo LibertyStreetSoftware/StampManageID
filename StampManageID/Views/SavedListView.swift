@@ -335,7 +335,7 @@ struct SavedListView: View {
                 }
             } label: {
                 filterLabel(
-                    "Categories",
+                    "Category",
                     isSelected: grouping == .countryAndCategory
                 )
             }

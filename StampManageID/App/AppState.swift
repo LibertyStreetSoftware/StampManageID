@@ -3,6 +3,7 @@ import SwiftUI
 enum AppTab: Hashable {
     case browse
     case identification
+    case bulkIdentification
     case reports
     case settings
 }

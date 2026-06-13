@@ -7,6 +7,7 @@ struct IdentificationResultView: View {
     let result: IdentificationResult
     let obverseImage: UIImage?
     let reverseImage: UIImage?
+    var onSave: ((Int) -> Void)?
 
     @State private var saveMessage: String?
     @State private var pdfURL: URL?
@@ -129,7 +130,11 @@ struct IdentificationResultView: View {
                 reverse: reverseImage,
                 rawResponse: result.rawResponse
             )
-            appState.showSavedStamp(id: recordID)
+            if let onSave {
+                onSave(recordID)
+            } else {
+                appState.showSavedStamp(id: recordID)
+            }
             dismiss()
         } catch {
             errorMessage = error.localizedDescription
