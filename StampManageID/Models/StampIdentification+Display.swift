@@ -55,6 +55,7 @@ extension StampIdentification {
             StampFieldRow(label: "Short Description", value: shortDesc),
             StampFieldRow(label: "Rarity", value: rarity == 0 ? "" : "\(rarity)/10"),
             StampFieldRow(label: "Historical Notes", value: historicalNotes),
+            StampFieldRow(label: "Interesting Facts", value: interestingFacts),
             StampFieldRow(label: "Condition", value: condition),
             StampFieldRow(label: "Postal Stationery", value: isPostalStationery ? "Yes" : "No"),
             StampFieldRow(label: "Issuer Type", value: issuerType)

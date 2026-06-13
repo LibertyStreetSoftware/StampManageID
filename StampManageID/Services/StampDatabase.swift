@@ -57,9 +57,9 @@ final class StampDatabase {
             design_subject, format, perforation, watermark, printing_method, is_used,
             cancel_type, centering, faults, grading_service, certification_number,
             condition_comments, plate_number, variety, text_on_stamp, asking_price,
-            estimated_value, short_desc, rarity, historical_notes, condition,
+            estimated_value, short_desc, rarity, historical_notes, interesting_facts, condition,
             designers, stamp_size_mm, gum_type, topic1, topic2, topic3
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
         """
 
         var statement: OpaquePointer?
@@ -102,6 +102,7 @@ final class StampDatabase {
         bind(identification.shortDesc, to: statement, at: &index)
         bind(identification.rarity, to: statement, at: &index)
         bind(identification.historicalNotes, to: statement, at: &index)
+        bind(identification.interestingFacts, to: statement, at: &index)
         bind(identification.condition, to: statement, at: &index)
         bind(identification.designers, to: statement, at: &index)
         bind(identification.stampSizeMM, to: statement, at: &index)
@@ -125,7 +126,7 @@ final class StampDatabase {
                design_subject, format, perforation, watermark, printing_method, is_used,
                cancel_type, centering, faults, grading_service, certification_number,
                condition_comments, plate_number, variety, text_on_stamp, asking_price,
-               estimated_value, short_desc, rarity, historical_notes, condition,
+               estimated_value, short_desc, rarity, historical_notes, interesting_facts, condition,
                designers, stamp_size_mm, gum_type, topic1, topic2, topic3
         FROM stamps
         ORDER BY datetime(created_at) DESC;
@@ -168,13 +169,14 @@ final class StampDatabase {
                 shortDesc: text(statement, 31),
                 rarity: Int(sqlite3_column_int(statement, 32)),
                 historicalNotes: text(statement, 33),
-                condition: text(statement, 34),
-                designers: text(statement, 35),
-                stampSizeMM: text(statement, 36),
-                gumType: text(statement, 37),
-                topic1: text(statement, 38),
-                topic2: text(statement, 39),
-                topic3: text(statement, 40)
+                interestingFacts: text(statement, 34),
+                condition: text(statement, 35),
+                designers: text(statement, 36),
+                stampSizeMM: text(statement, 37),
+                gumType: text(statement, 38),
+                topic1: text(statement, 39),
+                topic2: text(statement, 40),
+                topic3: text(statement, 41)
             )
 
             records.append(
@@ -328,6 +330,7 @@ final class StampDatabase {
             short_desc TEXT,
             rarity INTEGER DEFAULT 0,
             historical_notes TEXT,
+            interesting_facts TEXT,
             condition TEXT,
             designers TEXT,
             stamp_size_mm TEXT,
@@ -351,6 +354,7 @@ final class StampDatabase {
         try addColumnIfNeeded(named: "designers", definition: "TEXT")
         try addColumnIfNeeded(named: "stamp_size_mm", definition: "TEXT")
         try addColumnIfNeeded(named: "gum_type", definition: "TEXT")
+        try addColumnIfNeeded(named: "interesting_facts", definition: "TEXT")
     }
 
     private func addColumnIfNeeded(named columnName: String, definition: String) throws {

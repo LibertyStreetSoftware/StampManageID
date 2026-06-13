@@ -82,6 +82,20 @@ struct StampDetailView: View {
                 .background(Color(.secondarySystemGroupedBackground))
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
+                if !record.identification.historicalNotes.isEmpty {
+                    FieldValueView(row: StampFieldRow(label: "Historical Notes", value: record.identification.historicalNotes))
+                        .padding(.horizontal)
+                        .background(Color(.secondarySystemGroupedBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+
+                if !record.identification.interestingFacts.isEmpty {
+                    FieldValueView(row: StampFieldRow(label: "Interesting Facts", value: record.identification.interestingFacts))
+                        .padding(.horizontal)
+                        .background(Color(.secondarySystemGroupedBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+
                 if !topics.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Topics")
@@ -113,9 +127,9 @@ struct StampDetailView: View {
                 }
 
                 VStack(spacing: 0) {
-                    FieldValueView(row: StampFieldRow(label: "Date Created", value: formattedTimestamp(record.createdAt)))
+                    TimestampFieldView(label: "Date Created", value: formattedTimestamp(record.createdAt))
                     Divider()
-                    FieldValueView(row: StampFieldRow(label: "Date Modified", value: formattedTimestamp(record.updatedAt)))
+                    TimestampFieldView(label: "Date Modified", value: formattedTimestamp(record.updatedAt))
                 }
                 .padding(.horizontal)
                 .background(Color(.secondarySystemGroupedBackground))
@@ -207,7 +221,16 @@ struct StampDetailView: View {
     }
 
     private var remainingDetailRows: [StampFieldRow] {
-        let excludedLabels = Set(["Country", "Stamp Category", "Denomination", "Year", "Color", "Rarity"])
+        let excludedLabels = Set([
+            "Country",
+            "Stamp Category",
+            "Denomination",
+            "Year",
+            "Color",
+            "Rarity",
+            "Historical Notes",
+            "Interesting Facts"
+        ])
         return record.identification.fieldRows.filter { !excludedLabels.contains($0.label) }
     }
 
@@ -346,6 +369,27 @@ struct StampDetailView: View {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+}
+
+private struct TimestampFieldView: View {
+    let label: String
+    let value: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .textCase(.uppercase)
+
+            Text(value)
+                .font(.footnote)
+                .foregroundStyle(.primary)
+                .textSelection(.enabled)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 8)
     }
 }
 

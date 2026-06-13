@@ -31,6 +31,7 @@ struct SavedListView: View {
                 stamp.topic2,
                 stamp.topic3,
                 stamp.shortDesc,
+                stamp.interestingFacts,
                 stamp.denomination,
                 stamp.year
             ].joined(separator: " ").localizedCaseInsensitiveContains(searchText)

@@ -33,6 +33,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
     var shortDesc: String
     var rarity: Int
     var historicalNotes: String
+    var interestingFacts: String
     var condition: String
     var designers: String
     var stampSizeMM: String
@@ -73,6 +74,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         case shortDesc = "short_desc"
         case rarity
         case historicalNotes = "historical_notes"
+        case interestingFacts = "interesting_facts"
         case condition
         case designers
         case stampSizeMM = "stamp_size_mm"
@@ -114,6 +116,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         shortDesc: String = "",
         rarity: Int = 0,
         historicalNotes: String = "",
+        interestingFacts: String = "",
         condition: String = "",
         designers: String = "",
         stampSizeMM: String = "",
@@ -153,6 +156,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         self.shortDesc = shortDesc
         self.rarity = rarity
         self.historicalNotes = historicalNotes
+        self.interestingFacts = interestingFacts
         self.condition = condition
         self.designers = designers
         self.stampSizeMM = stampSizeMM
@@ -195,6 +199,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         shortDesc = try values.decodeFallbackString(forKey: .shortDesc)
         rarity = try values.decodeFallbackInt(forKey: .rarity)
         historicalNotes = try values.decodeFallbackString(forKey: .historicalNotes)
+        interestingFacts = try values.decodeFallbackString(forKey: .interestingFacts)
         condition = try values.decodeFallbackString(forKey: .condition)
         designers = try values.decodeFallbackString(forKey: .designers)
         stampSizeMM = try values.decodeFallbackString(forKey: .stampSizeMM)
@@ -226,6 +231,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         shortDesc: "Canada Queen Elizabeth II definitive issue.",
         rarity: 2,
         historicalNotes: "A common mid-century definitive design from Canada.",
+        interestingFacts: "This issue belongs to a long-running definitive series that collectors often study by shade and perforation differences.",
         condition: "Used-F-VF",
         topic1: "Royalty"
     )
