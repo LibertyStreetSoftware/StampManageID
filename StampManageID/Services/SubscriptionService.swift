@@ -73,6 +73,14 @@ struct SubscriptionService {
         try await Purchases.shared.customerInfo()
     }
 
+    func currentOffering() async throws -> Offering? {
+        try await Purchases.shared.offerings().current
+    }
+
+    func purchase(package: Package) async throws -> PurchaseResultData {
+        try await Purchases.shared.purchase(package: package)
+    }
+
     func restorePurchases() async throws -> CustomerInfo {
         try await Purchases.shared.restorePurchases()
     }

@@ -46,6 +46,8 @@
 		E84EBBCB2FDD1D0400830D73 /* BulkIdentificationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E84EBBCA2FDD1D0400830D73 /* BulkIdentificationView.swift */; };
 		E84EBBCE2FDE2D7F00830D73 /* RevenueCat in Frameworks */ = {isa = PBXBuildFile; productRef = E84EBBCD2FDE2D7F00830D73 /* RevenueCat */; };
 		E84EBBD02FDF4DFC00830D73 /* SubscriptionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E84EBBCF2FDF4DFC00830D73 /* SubscriptionService.swift */; };
+		E84EBBD22FDF583A00830D73 /* SubscriptionPaywallView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E84EBBD12FDF583A00830D73 /* SubscriptionPaywallView.swift */; };
+		E84EBBD52FDF5A9A00830D73 /* RevenueCatUI in Frameworks */ = {isa = PBXBuildFile; productRef = E84EBBD42FDF5A9A00830D73 /* RevenueCatUI */; };
 		F70A7C2EFE258D7E5C03B8B0 /* StampRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = D027E2072882B66A0504E135 /* StampRecord.swift */; };
 /* End PBXBuildFile section */
 
@@ -87,6 +89,7 @@
 		E80E39012FDBF30D00CF4C76 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		E84EBBCA2FDD1D0400830D73 /* BulkIdentificationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BulkIdentificationView.swift; sourceTree = "<group>"; };
 		E84EBBCF2FDF4DFC00830D73 /* SubscriptionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionService.swift; sourceTree = "<group>"; };
+		E84EBBD12FDF583A00830D73 /* SubscriptionPaywallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionPaywallView.swift; sourceTree = "<group>"; };
 		F780BA2E003A745632851D39 /* SavedListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedListView.swift; sourceTree = "<group>"; };
 		FAE8EDF0D8C14595B9D09816 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
 		FDB3887A55629A5F5A84C416 /* IdentificationResult.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IdentificationResult.swift; sourceTree = "<group>"; };
@@ -97,6 +100,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E84EBBD52FDF5A9A00830D73 /* RevenueCatUI in Frameworks */,
 				968D2DD56567F36EBD1E22C8 /* Security.framework in Frameworks */,
 				7C770B45E3DB291B564B5453 /* libsqlite3.tbd in Frameworks */,
 				E84EBBCE2FDE2D7F00830D73 /* RevenueCat in Frameworks */,
@@ -123,6 +127,7 @@
 				D2553A7ED56BB6FA7D4ED2BF /* StampManageID */,
 				56EB916B211D26E8E0D37E62 /* Security.framework */,
 				7B0E2F3B23839783F3311ADA /* libsqlite3.tbd */,
+				E84EBBD32FDF5A9A00830D73 /* Frameworks */,
 				BF7A2D27A78D590BDEF15AF2 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -139,6 +144,7 @@
 				B440D5E928D3F52C485CD281 /* StampDetailView.swift */,
 				456B9DB47F6F2BD3E6B98E76 /* Shared */,
 				E84EBBCA2FDD1D0400830D73 /* BulkIdentificationView.swift */,
+				E84EBBD12FDF583A00830D73 /* SubscriptionPaywallView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -222,6 +228,13 @@
 				D027E2072882B66A0504E135 /* StampRecord.swift */,
 			);
 			path = Models;
+			sourceTree = "<group>";
+		};
+		E84EBBD32FDF5A9A00830D73 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			name = Frameworks;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -315,6 +328,7 @@
 				F70A7C2EFE258D7E5C03B8B0 /* StampRecord.swift in Sources */,
 				E84EBBD02FDF4DFC00830D73 /* SubscriptionService.swift in Sources */,
 				6DF174BABF303F9B32EE7023 /* GeminiStampIdentifier.swift in Sources */,
+				E84EBBD22FDF583A00830D73 /* SubscriptionPaywallView.swift in Sources */,
 				5306B369776861048ED52E97 /* ImageStorage.swift in Sources */,
 				4FC00B1918D7D786EB878E9E /* KeychainStore.swift in Sources */,
 				AB3E350190ABA58697D90021 /* PDFExporter.swift in Sources */,
@@ -542,6 +556,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = E84EBBCC2FDE2D7F00830D73 /* XCRemoteSwiftPackageReference "purchases-ios" */;
 			productName = RevenueCat;
+		};
+		E84EBBD42FDF5A9A00830D73 /* RevenueCatUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = E84EBBCC2FDE2D7F00830D73 /* XCRemoteSwiftPackageReference "purchases-ios" */;
+			productName = RevenueCatUI;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

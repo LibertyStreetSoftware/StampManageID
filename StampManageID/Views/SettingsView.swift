@@ -16,7 +16,6 @@ struct SettingsView: View {
     @State private var resetErrorMessage: String?
     @State private var isRestoringPurchases = false
     @State private var isShowingPaywall = false
-    @State private var paywallMessage: String?
 
     var body: some View {
         NavigationStack {
@@ -59,11 +58,7 @@ struct SettingsView: View {
 
                     if !appState.hasActiveSubscription {
                         Button {
-                            #if canImport(RevenueCatUI)
                             isShowingPaywall = true
-                            #else
-                            paywallMessage = "RevenueCatUI is not linked to the StampManage ID app target. In Xcode, add the RevenueCatUI package product to the app target, then this button will open the RevenueCat paywall."
-                            #endif
                         } label: {
                             Label("Subscribe", systemImage: "crown")
                         }
@@ -141,23 +136,18 @@ struct SettingsView: View {
             } message: {
                 Text(resetErrorMessage ?? "")
             }
-            .alert("Paywall Unavailable", isPresented: Binding(
-                get: { paywallMessage != nil },
-                set: { if !$0 { paywallMessage = nil } }
-            )) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(paywallMessage ?? "")
-            }
-            #if canImport(RevenueCatUI)
             .sheet(isPresented: $isShowingPaywall, onDismiss: {
                 Task {
                     await appState.refreshSubscriptionStatus()
                 }
             }) {
+                #if canImport(RevenueCatUI)
                 PaywallView(displayCloseButton: true)
+                #else
+                SubscriptionPaywallView()
+                    .environmentObject(appState)
+                #endif
             }
-            #endif
         }
     }
 
