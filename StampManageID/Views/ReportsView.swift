@@ -47,6 +47,13 @@ struct ReportsView: View {
                         Label("Stamps by Topic", systemImage: "tag")
                     }
                     .disabled(appState.savedStamps.isEmpty)
+
+                    Button {
+                        createEraReport()
+                    } label: {
+                        Label("Stamps by Era", systemImage: "calendar")
+                    }
+                    .disabled(appState.savedStamps.isEmpty)
                 }
             }
             .navigationTitle("Reports")
@@ -91,6 +98,15 @@ struct ReportsView: View {
         do {
             let url = try PDFExporter.exportStampValueBreakdownReport(records: appState.savedStamps)
             reportPDF = ReportPDF(url: url, title: "Stamp Value Breakdown")
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func createEraReport() {
+        do {
+            let url = try PDFExporter.exportEraReport(records: appState.savedStamps)
+            reportPDF = ReportPDF(url: url, title: "Stamps by Era")
         } catch {
             errorMessage = error.localizedDescription
         }

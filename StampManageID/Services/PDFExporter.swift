@@ -252,6 +252,113 @@ enum PDFExporter {
         return output
     }
 
+    static func exportEraReport(records: [StampRecord]) throws -> URL {
+        let pageBounds = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let margins = UIEdgeInsets(top: 36, left: 36, bottom: 36, right: 36)
+        let contentWidth = pageBounds.width - margins.left - margins.right
+        let output = FileManager.default.temporaryDirectory
+            .appendingPathComponent("StampManage-Era-Report-\(UUID().uuidString)")
+            .appendingPathExtension("pdf")
+
+        let titleAttributes = PDFTextAttributes.title
+        let eraAttributes = PDFTextAttributes.country
+        let rangeAttributes = PDFTextAttributes.category
+        let subtotalAttributes = PDFTextAttributes.subtotal
+        let rowTitleAttributes = PDFTextAttributes.rowTitle
+        let rowBodyAttributes = PDFTextAttributes.rowBody
+        let rowDetailAttributes = PDFTextAttributes.rowDetail
+        let renderer = UIGraphicsPDFRenderer(bounds: pageBounds)
+        let groups = eraGroups(from: records)
+
+        try renderer.writePDF(to: output) { context in
+            var y = margins.top
+            var pageNumber = 0
+
+            func beginPage() {
+                context.beginPage()
+                pageNumber += 1
+                y = margins.top
+                "Stamps by Era".draw(
+                    at: CGPoint(x: margins.left, y: y),
+                    withAttributes: titleAttributes
+                )
+
+                let generated = "Generated \(Date().formatted(date: .abbreviated, time: .shortened))"
+                generated.draw(
+                    in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
+                    withAttributes: rowDetailAttributes
+                )
+
+                "Page \(pageNumber)".draw(
+                    in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
+                    withAttributes: subtotalAttributes.rightAligned
+                )
+
+                y += 58
+            }
+
+            func ensureSpace(_ needed: CGFloat) {
+                if y + needed > pageBounds.height - margins.bottom {
+                    beginPage()
+                }
+            }
+
+            beginPage()
+
+            if groups.allSatisfy(\.records.isEmpty) {
+                "No stamps found.".draw(
+                    in: CGRect(x: margins.left, y: y, width: contentWidth, height: 24),
+                    withAttributes: rowBodyAttributes
+                )
+                return
+            }
+
+            for eraGroup in groups where !eraGroup.records.isEmpty {
+                let descriptionHeight = eraGroup.reason.height(constrainedTo: contentWidth, attributes: rowDetailAttributes)
+                ensureSpace(62 + descriptionHeight)
+                eraGroup.title.draw(
+                    in: CGRect(x: margins.left, y: y, width: contentWidth * 0.58, height: 24),
+                    withAttributes: eraAttributes
+                )
+                eraGroup.summaryText.draw(
+                    in: CGRect(x: margins.left + contentWidth * 0.58, y: y + 3, width: contentWidth * 0.42, height: 18),
+                    withAttributes: subtotalAttributes.rightAligned
+                )
+                y += 22
+
+                eraGroup.rangeText.draw(
+                    in: CGRect(x: margins.left, y: y, width: contentWidth, height: 18),
+                    withAttributes: rangeAttributes
+                )
+                y += 18
+
+                eraGroup.reason.draw(
+                    in: CGRect(x: margins.left, y: y, width: contentWidth, height: descriptionHeight + 4),
+                    withAttributes: rowDetailAttributes
+                )
+                y += descriptionHeight + 14
+
+                for record in eraGroup.records {
+                    ensureSpace(88)
+                    drawRecordRow(
+                        record,
+                        x: margins.left + 12,
+                        y: y,
+                        width: contentWidth - 12,
+                        titleAttributes: rowTitleAttributes,
+                        bodyAttributes: rowBodyAttributes,
+                        detailAttributes: rowDetailAttributes
+                    )
+                    y += 84
+                }
+
+                y += 16
+            }
+        }
+
+        return output
+    }
+
     static func exportStampValueBreakdownReport(records: [StampRecord]) throws -> URL {
         let pageBounds = CGRect(x: 0, y: 0, width: 612, height: 792)
         let margins = UIEdgeInsets(top: 36, left: 36, bottom: 36, right: 36)
@@ -440,6 +547,55 @@ enum PDFExporter {
 
         return groups
     }
+
+    private static func eraGroups(from records: [StampRecord]) -> [PDFEraGroup] {
+        var groups = PDFEraGroup.defaultGroups
+        var unknownRecords: [StampRecord] = []
+
+        for record in records {
+            guard let year = issuedYear(from: record.identification.year),
+                  let index = groups.firstIndex(where: { $0.contains(year: year) }) else {
+                unknownRecords.append(record)
+                continue
+            }
+            groups[index].records.append(record)
+        }
+
+        for index in groups.indices {
+            groups[index].records.sort(by: eraRecordSort)
+        }
+
+        if !unknownRecords.isEmpty {
+            groups.append(PDFEraGroup.unknown(records: unknownRecords.sorted(by: eraRecordSort)))
+        }
+
+        return groups
+    }
+
+    private static func issuedYear(from text: String) -> Int? {
+        let yearCandidates = text
+            .components(separatedBy: CharacterSet.decimalDigits.inverted)
+            .filter { $0.count >= 4 }
+
+        for candidate in yearCandidates {
+            let prefix = String(candidate.prefix(4))
+            guard let year = Int(prefix), (1840...2100).contains(year) else {
+                continue
+            }
+            return year
+        }
+
+        return nil
+    }
+
+    private static func eraRecordSort(_ lhs: StampRecord, _ rhs: StampRecord) -> Bool {
+        let lhsYear = issuedYear(from: lhs.identification.year) ?? Int.max
+        let rhsYear = issuedYear(from: rhs.identification.year) ?? Int.max
+        if lhsYear != rhsYear {
+            return lhsYear < rhsYear
+        }
+        return lhs.identification.pdfReportTitle.localizedCaseInsensitiveCompare(rhs.identification.pdfReportTitle) == .orderedAscending
+    }
 }
 
 private struct PDFCountryGroup {
@@ -503,6 +659,80 @@ private struct PDFTopicGroup {
 
     var summaryText: String {
         "\(quantity) stamp\(quantity == 1 ? "" : "s")"
+    }
+}
+
+private struct PDFEraGroup {
+    let title: String
+    let rangeText: String
+    let lowerYear: Int?
+    let upperYear: Int?
+    let reason: String
+    var records: [StampRecord] = []
+
+    static var defaultGroups: [PDFEraGroup] {
+        [
+            PDFEraGroup(
+                title: "The 19th Century / Early Classic",
+                rangeText: "1840 - 1899",
+                lowerYear: 1840,
+                upperYear: 1899,
+                reason: "From the Penny Black in 1840 to the turn of the century. These are almost exclusively line-engraved or typographed stamps, mostly imperforate early on, and highly valuable."
+            ),
+            PDFEraGroup(
+                title: "The Late Classic Era",
+                rangeText: "1900 - 1940",
+                lowerYear: 1900,
+                upperYear: 1940,
+                reason: "The golden age of beautifully engraved stamps and the rise of the first commemoratives. 1940 is the universal cutoff used by major worldwide classic catalogs."
+            ),
+            PDFEraGroup(
+                title: "The Semi-Modern / Post-War Era",
+                rangeText: "1941 - 1960",
+                lowerYear: 1941,
+                upperYear: 1960,
+                reason: "Covers WWII overprints, major geopolitical border shifts, and the transition from traditional steel engraving to high-volume photogravure printing."
+            ),
+            PDFEraGroup(
+                title: "The Modern Era",
+                rangeText: "1961 - 1999",
+                lowerYear: 1961,
+                upperYear: 1999,
+                reason: "Characterized by a large increase in commemorative issues, colorful topical stamps including animals, space, and sports, and the introduction of greeting-card style stamps."
+            ),
+            PDFEraGroup(
+                title: "The Contemporary / 21st Century",
+                rangeText: "2000 - Present",
+                lowerYear: 2000,
+                upperYear: nil,
+                reason: "The era of self-adhesive stamps, die-cut perforations, hidden security features, and digital barcodes."
+            )
+        ]
+    }
+
+    static func unknown(records: [StampRecord]) -> PDFEraGroup {
+        PDFEraGroup(
+            title: "Unknown Era",
+            rangeText: "No parseable issue year",
+            lowerYear: nil,
+            upperYear: nil,
+            reason: "These stamps do not have a recognized four-digit issue year in the saved identification data.",
+            records: records
+        )
+    }
+
+    var summaryText: String {
+        "\(records.count) stamp\(records.count == 1 ? "" : "s") - \(PDFReportValue.formatted(PDFReportValue.total(for: records)))"
+    }
+
+    func contains(year: Int) -> Bool {
+        guard let lowerYear, year >= lowerYear else {
+            return false
+        }
+        guard let upperYear else {
+            return true
+        }
+        return year <= upperYear
     }
 }
 

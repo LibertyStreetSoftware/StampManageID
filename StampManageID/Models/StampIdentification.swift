@@ -239,42 +239,42 @@ struct StampIdentification: Codable, Identifiable, Hashable {
 
 private extension KeyedDecodingContainer {
     func decodeFallbackString(forKey key: Key) throws -> String {
-        if let value = try decodeIfPresent(String.self, forKey: key) {
+        if let value = try? decodeIfPresent(String.self, forKey: key) {
             return value
         }
-        if let value = try decodeIfPresent(Int.self, forKey: key) {
+        if let value = try? decodeIfPresent(Int.self, forKey: key) {
             return String(value)
         }
-        if let value = try decodeIfPresent(Double.self, forKey: key) {
+        if let value = try? decodeIfPresent(Double.self, forKey: key) {
             return String(value)
         }
-        if let value = try decodeIfPresent(Bool.self, forKey: key) {
+        if let value = try? decodeIfPresent(Bool.self, forKey: key) {
             return value ? "true" : "false"
         }
-        if let value = try decodeIfPresent([String].self, forKey: key) {
+        if let value = try? decodeIfPresent([String].self, forKey: key) {
             return value.joined(separator: ", ")
         }
         return ""
     }
 
     func decodeFallbackBool(forKey key: Key) throws -> Bool {
-        if let value = try decodeIfPresent(Bool.self, forKey: key) {
+        if let value = try? decodeIfPresent(Bool.self, forKey: key) {
             return value
         }
-        if let value = try decodeIfPresent(String.self, forKey: key) {
+        if let value = try? decodeIfPresent(String.self, forKey: key) {
             return ["true", "yes", "1"].contains(value.lowercased())
         }
-        if let value = try decodeIfPresent(Int.self, forKey: key) {
+        if let value = try? decodeIfPresent(Int.self, forKey: key) {
             return value != 0
         }
         return false
     }
 
     func decodeFallbackInt(forKey key: Key) throws -> Int {
-        if let value = try decodeIfPresent(Int.self, forKey: key) {
+        if let value = try? decodeIfPresent(Int.self, forKey: key) {
             return value
         }
-        if let value = try decodeIfPresent(String.self, forKey: key), let number = Int(value) {
+        if let value = try? decodeIfPresent(String.self, forKey: key), let number = Int(value) {
             return number
         }
         return 0

@@ -12,6 +12,7 @@ struct BulkIdentificationView: View {
     @State private var identifyingID: UUID?
     @State private var activeResult: BulkIdentificationResult?
     @State private var errorMessage: String?
+    @State private var failedAIResponse: FailedAIResponse?
 
     private let identifier = GeminiStampIdentifier()
 
@@ -22,7 +23,7 @@ struct BulkIdentificationView: View {
                     ContentUnavailableView(
                         "No Images Selected",
                         systemImage: "photo.on.rectangle",
-                        description: Text("Select multiple obverse stamp images to identify them one at a time.")
+                        description: Text("Select the front image of all the stamps you want to identify.")
                     )
                 } else {
                     List {
@@ -39,6 +40,13 @@ struct BulkIdentificationView: View {
                     Button("Done") {
                         appState.selectedTab = .browse
                     }
+                }
+
+                ToolbarItem(placement: .principal) {
+                    Button("Reset") {
+                        resetBulkList()
+                    }
+                    .disabled(stampImages.isEmpty && pickerItems.isEmpty)
                 }
 
                 ToolbarItem(placement: .topBarTrailing) {
@@ -66,10 +74,13 @@ struct BulkIdentificationView: View {
             .onChange(of: pickerItems) { _, newItems in
                 Task { await loadSelectedImages(from: newItems) }
             }
+            .onChange(of: appState.bulkPhotoSelectionRequest) { _, _ in
+                presentPhotoPickerIfNeeded()
+            }
             .onAppear {
                 guard !hasPresentedInitialPicker else { return }
                 hasPresentedInitialPicker = true
-                isShowingPhotoPicker = true
+                presentPhotoPickerIfNeeded()
             }
             .sheet(item: $activeResult) { activeResult in
                 IdentificationResultView(
@@ -81,6 +92,9 @@ struct BulkIdentificationView: View {
                     }
                 )
             }
+            .sheet(item: $failedAIResponse) { failedAIResponse in
+                FailedAIResponseView(response: failedAIResponse.response)
+            }
             .alert("Bulk Identification Error", isPresented: Binding(
                 get: { errorMessage != nil },
                 set: { if !$0 { errorMessage = nil } }
@@ -90,6 +104,26 @@ struct BulkIdentificationView: View {
                 Text(errorMessage ?? "")
             }
         }
+    }
+
+    private func presentPhotoPickerIfNeeded() {
+        guard stampImages.isEmpty, !isLoadingSelection, identifyingID == nil, activeResult == nil else { return }
+
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard stampImages.isEmpty, !isLoadingSelection, identifyingID == nil, activeResult == nil else { return }
+            isShowingPhotoPicker = true
+        }
+    }
+
+    private func resetBulkList() {
+        pickerItems = []
+        stampImages = []
+        identifyingID = nil
+        activeResult = nil
+        errorMessage = nil
+        failedAIResponse = nil
+        isLoadingSelection = false
     }
 
     private func bulkRow(for item: BulkStampImage) -> some View {
@@ -105,7 +139,7 @@ struct BulkIdentificationView: View {
                 }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(item.title)
+                Text(item.displayTitle)
                     .font(.headline)
                     .lineLimit(1)
 
@@ -127,18 +161,34 @@ struct BulkIdentificationView: View {
 
             Spacer(minLength: 8)
 
-            Button {
-                Task { await identify(item) }
-            } label: {
-                if identifyingID == item.id {
-                    ProgressView()
-                } else {
-                    Text("Identify")
-                        .lineLimit(1)
+            if item.resultTitle != nil {
+                VStack(alignment: .trailing, spacing: 3) {
+                    Text("Identified")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+
+                    if let estimatedValue = item.estimatedValue, !estimatedValue.isEmpty {
+                        Text(estimatedValue)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.trailing)
+                    }
                 }
+            } else {
+                Button {
+                    Task { await identify(item) }
+                } label: {
+                    if identifyingID == item.id {
+                        ProgressView()
+                    } else {
+                        Text("Identify")
+                            .lineLimit(1)
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(identifyingID != nil || isLoadingSelection)
             }
-            .buttonStyle(.borderedProminent)
-            .disabled(identifyingID != nil || isLoadingSelection)
         }
         .padding(.vertical, 6)
     }
@@ -170,16 +220,28 @@ struct BulkIdentificationView: View {
 
         do {
             let result = try await identifier.identify(obverse: item.image, reverse: nil)
-            updateResultTitle(imageID: item.id, resultTitle: result.identification.displayTitle)
+            updateIdentificationSummary(
+                imageID: item.id,
+                resultTitle: result.identification.displayTitle,
+                estimatedValue: result.identification.estimatedValue,
+                rarity: result.identification.rarity
+            )
             activeResult = BulkIdentificationResult(imageID: item.id, image: item.image, result: result)
         } catch {
-            errorMessage = error.localizedDescription
+            if case StampIdentificationError.malformedJSON(let response) = error {
+                errorMessage = "Gemini returned text that was not valid JSON. The raw response will open for review."
+                failedAIResponse = FailedAIResponse(response: response)
+            } else {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 
-    private func updateResultTitle(imageID: UUID, resultTitle: String) {
+    private func updateIdentificationSummary(imageID: UUID, resultTitle: String, estimatedValue: String, rarity: Int) {
         guard let index = stampImages.firstIndex(where: { $0.id == imageID }) else { return }
         stampImages[index].resultTitle = resultTitle
+        stampImages[index].estimatedValue = estimatedValue
+        stampImages[index].rarity = rarity
     }
 
     private func markSaved(imageID: UUID, recordID: Int) {
@@ -193,7 +255,14 @@ private struct BulkStampImage: Identifiable {
     let title: String
     let image: UIImage
     var resultTitle: String?
+    var estimatedValue: String?
+    var rarity: Int?
     var savedRecordID: Int?
+
+    var displayTitle: String {
+        guard let rarity else { return title }
+        return "Rarity \(min(max(rarity, 1), 10))/10"
+    }
 }
 
 private struct BulkIdentificationResult: Identifiable {
@@ -201,6 +270,37 @@ private struct BulkIdentificationResult: Identifiable {
     let imageID: UUID
     let image: UIImage
     let result: IdentificationResult
+}
+
+private struct FailedAIResponse: Identifiable {
+    let id = UUID()
+    let response: String
+}
+
+private struct FailedAIResponseView: View {
+    @Environment(\.dismiss) private var dismiss
+    let response: String
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                Text(response)
+                    .font(.system(.footnote, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+            }
+            .navigationTitle("AI Response")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                }
+            }
+        }
+    }
 }
 
 private extension UIImage {

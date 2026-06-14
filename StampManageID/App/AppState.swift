@@ -12,6 +12,7 @@ enum AppTab: Hashable {
 final class AppState: ObservableObject {
     @Published var selectedTab: AppTab = .browse
     @Published var identificationResetRequest = 0
+    @Published var bulkPhotoSelectionRequest = 0
     @Published var savedStampNavigationRequestID: Int?
     @Published var savedStamps: [StampRecord] = []
     @Published var countryNames: [String] = []
@@ -70,6 +71,10 @@ final class AppState: ObservableObject {
 
     func resetIdentificationForNewCapture() {
         identificationResetRequest += 1
+    }
+
+    func requestBulkPhotoSelection() {
+        bulkPhotoSelectionRequest += 1
     }
 
     func delete(records: [StampRecord]) throws {

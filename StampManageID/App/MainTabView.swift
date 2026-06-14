@@ -31,8 +31,14 @@ struct MainTabView: View {
         }
         .tint(.stampBlue)
         .onChange(of: appState.selectedTab) { _, selectedTab in
-            guard selectedTab == .identification else { return }
-            appState.resetIdentificationForNewCapture()
+            switch selectedTab {
+            case .identification:
+                appState.resetIdentificationForNewCapture()
+            case .bulkIdentification:
+                appState.requestBulkPhotoSelection()
+            default:
+                break
+            }
         }
     }
 }

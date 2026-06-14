@@ -503,7 +503,7 @@ struct SavedListView: View {
             }
 
             VStack(spacing: 2) {
-                Text(isSelecting ? "\(selectedRecordIDs.count) Selected" : "StampManage Identifer")
+                Text(isSelecting ? "\(selectedRecordIDs.count) Selected" : "StampManage ID")
                     .font(.system(size: isSelecting ? 28 : 24, weight: .bold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
