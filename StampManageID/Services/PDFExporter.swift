@@ -267,6 +267,7 @@ enum PDFExporter {
         let rowTitleAttributes = PDFTextAttributes.rowTitle
         let rowBodyAttributes = PDFTextAttributes.rowBody
         let rowDetailAttributes = PDFTextAttributes.rowDetail
+        let descriptionAttributes = PDFTextAttributes.wrappingDetail
         let renderer = UIGraphicsPDFRenderer(bounds: pageBounds)
         let groups = eraGroups(from: records)
 
@@ -314,7 +315,11 @@ enum PDFExporter {
             }
 
             for eraGroup in groups where !eraGroup.records.isEmpty {
-                let descriptionHeight = eraGroup.reason.height(constrainedTo: contentWidth, attributes: rowDetailAttributes)
+                let lineHeight = UIFont.systemFont(ofSize: 9).lineHeight
+                let descriptionHeight = min(
+                    eraGroup.reason.height(constrainedTo: contentWidth, attributes: descriptionAttributes),
+                    lineHeight * 2
+                )
                 ensureSpace(62 + descriptionHeight)
                 eraGroup.title.draw(
                     in: CGRect(x: margins.left, y: y, width: contentWidth * 0.58, height: 24),
@@ -334,11 +339,104 @@ enum PDFExporter {
 
                 eraGroup.reason.draw(
                     in: CGRect(x: margins.left, y: y, width: contentWidth, height: descriptionHeight + 4),
-                    withAttributes: rowDetailAttributes
+                    withAttributes: descriptionAttributes
                 )
                 y += descriptionHeight + 14
 
                 for record in eraGroup.records {
+                    ensureSpace(88)
+                    drawRecordRow(
+                        record,
+                        x: margins.left + 12,
+                        y: y,
+                        width: contentWidth - 12,
+                        titleAttributes: rowTitleAttributes,
+                        bodyAttributes: rowBodyAttributes,
+                        detailAttributes: rowDetailAttributes
+                    )
+                    y += 84
+                }
+
+                y += 16
+            }
+        }
+
+        return output
+    }
+
+    static func exportDecadeReport(records: [StampRecord]) throws -> URL {
+        let pageBounds = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let margins = UIEdgeInsets(top: 36, left: 36, bottom: 36, right: 36)
+        let contentWidth = pageBounds.width - margins.left - margins.right
+        let output = FileManager.default.temporaryDirectory
+            .appendingPathComponent("StampManage-Decade-Report-\(UUID().uuidString)")
+            .appendingPathExtension("pdf")
+
+        let titleAttributes = PDFTextAttributes.title
+        let decadeAttributes = PDFTextAttributes.country
+        let subtotalAttributes = PDFTextAttributes.subtotal
+        let rowTitleAttributes = PDFTextAttributes.rowTitle
+        let rowBodyAttributes = PDFTextAttributes.rowBody
+        let rowDetailAttributes = PDFTextAttributes.rowDetail
+        let renderer = UIGraphicsPDFRenderer(bounds: pageBounds)
+        let groups = decadeGroups(from: records)
+
+        try renderer.writePDF(to: output) { context in
+            var y = margins.top
+            var pageNumber = 0
+
+            func beginPage() {
+                context.beginPage()
+                pageNumber += 1
+                y = margins.top
+                "Stamps by Decade".draw(
+                    at: CGPoint(x: margins.left, y: y),
+                    withAttributes: titleAttributes
+                )
+
+                let generated = "Generated \(Date().formatted(date: .abbreviated, time: .shortened))"
+                generated.draw(
+                    in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
+                    withAttributes: rowDetailAttributes
+                )
+
+                "Page \(pageNumber)".draw(
+                    in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
+                    withAttributes: subtotalAttributes.rightAligned
+                )
+
+                y += 58
+            }
+
+            func ensureSpace(_ needed: CGFloat) {
+                if y + needed > pageBounds.height - margins.bottom {
+                    beginPage()
+                }
+            }
+
+            beginPage()
+
+            if groups.isEmpty {
+                "No stamps with parseable issue years from 1840 onward were found.".draw(
+                    in: CGRect(x: margins.left, y: y, width: contentWidth, height: 24),
+                    withAttributes: rowBodyAttributes
+                )
+                return
+            }
+
+            for decadeGroup in groups {
+                ensureSpace(46)
+                decadeGroup.title.draw(
+                    in: CGRect(x: margins.left, y: y, width: contentWidth * 0.58, height: 24),
+                    withAttributes: decadeAttributes
+                )
+                decadeGroup.summaryText.draw(
+                    in: CGRect(x: margins.left + contentWidth * 0.58, y: y + 3, width: contentWidth * 0.42, height: 18),
+                    withAttributes: subtotalAttributes.rightAligned
+                )
+                y += 30
+
+                for record in decadeGroup.records {
                     ensureSpace(88)
                     drawRecordRow(
                         record,
@@ -572,6 +670,22 @@ enum PDFExporter {
         return groups
     }
 
+    private static func decadeGroups(from records: [StampRecord]) -> [PDFDecadeGroup] {
+        var recordsByDecade: [Int: [StampRecord]] = [:]
+
+        for record in records {
+            guard let year = issuedYear(from: record.identification.year), year >= 1840 else {
+                continue
+            }
+            let decade = (year / 10) * 10
+            recordsByDecade[decade, default: []].append(record)
+        }
+
+        return recordsByDecade.keys.sorted().map { decade in
+            PDFDecadeGroup(decade: decade, records: recordsByDecade[decade] ?? [])
+        }
+    }
+
     private static func issuedYear(from text: String) -> Int? {
         let yearCandidates = text
             .components(separatedBy: CharacterSet.decimalDigits.inverted)
@@ -588,7 +702,7 @@ enum PDFExporter {
         return nil
     }
 
-    private static func eraRecordSort(_ lhs: StampRecord, _ rhs: StampRecord) -> Bool {
+    fileprivate static func eraRecordSort(_ lhs: StampRecord, _ rhs: StampRecord) -> Bool {
         let lhsYear = issuedYear(from: lhs.identification.year) ?? Int.max
         let rhsYear = issuedYear(from: rhs.identification.year) ?? Int.max
         if lhsYear != rhsYear {
@@ -736,6 +850,28 @@ private struct PDFEraGroup {
     }
 }
 
+private struct PDFDecadeGroup {
+    let decade: Int
+    let records: [StampRecord]
+    let quantity: Int
+    let totalValue: Decimal
+
+    init(decade: Int, records: [StampRecord]) {
+        self.decade = decade
+        self.records = records.sorted(by: PDFExporter.eraRecordSort)
+        quantity = records.count
+        totalValue = PDFReportValue.total(for: records)
+    }
+
+    var title: String {
+        "\(decade) - \(decade + 9)"
+    }
+
+    var summaryText: String {
+        "\(quantity) stamp\(quantity == 1 ? "" : "s") - \(PDFReportValue.formatted(totalValue))"
+    }
+}
+
 private struct PDFValueBreakdownGroup {
     let title: String
     let lowerBound: Decimal
@@ -788,6 +924,12 @@ private enum PDFTextAttributes {
         return style
     }()
 
+    static let wrappingParagraph: NSMutableParagraphStyle = {
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byWordWrapping
+        return style
+    }()
+
     static let title: [NSAttributedString.Key: Any] = [
         .font: UIFont.boldSystemFont(ofSize: 22),
         .foregroundColor: UIColor.black
@@ -827,6 +969,12 @@ private enum PDFTextAttributes {
         .font: UIFont.systemFont(ofSize: 9),
         .foregroundColor: UIColor.gray,
         .paragraphStyle: paragraph
+    ]
+
+    static let wrappingDetail: [NSAttributedString.Key: Any] = [
+        .font: UIFont.systemFont(ofSize: 9),
+        .foregroundColor: UIColor.gray,
+        .paragraphStyle: wrappingParagraph
     ]
 }
 

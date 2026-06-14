@@ -54,6 +54,13 @@ struct ReportsView: View {
                         Label("Stamps by Era", systemImage: "calendar")
                     }
                     .disabled(appState.savedStamps.isEmpty)
+
+                    Button {
+                        createDecadeReport()
+                    } label: {
+                        Label("Stamps by Decade", systemImage: "calendar.badge.clock")
+                    }
+                    .disabled(appState.savedStamps.isEmpty)
                 }
             }
             .navigationTitle("Reports")
@@ -107,6 +114,15 @@ struct ReportsView: View {
         do {
             let url = try PDFExporter.exportEraReport(records: appState.savedStamps)
             reportPDF = ReportPDF(url: url, title: "Stamps by Era")
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func createDecadeReport() {
+        do {
+            let url = try PDFExporter.exportDecadeReport(records: appState.savedStamps)
+            reportPDF = ReportPDF(url: url, title: "Stamps by Decade")
         } catch {
             errorMessage = error.localizedDescription
         }
