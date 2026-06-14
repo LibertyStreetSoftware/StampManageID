@@ -45,6 +45,7 @@
 		E80E39022FDBF30D00CF4C76 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E80E39012FDBF30D00CF4C76 /* Assets.xcassets */; };
 		E84EBBCB2FDD1D0400830D73 /* BulkIdentificationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E84EBBCA2FDD1D0400830D73 /* BulkIdentificationView.swift */; };
 		E84EBBCE2FDE2D7F00830D73 /* RevenueCat in Frameworks */ = {isa = PBXBuildFile; productRef = E84EBBCD2FDE2D7F00830D73 /* RevenueCat */; };
+		E84EBBD02FDF4DFC00830D73 /* SubscriptionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E84EBBCF2FDF4DFC00830D73 /* SubscriptionService.swift */; };
 		F70A7C2EFE258D7E5C03B8B0 /* StampRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = D027E2072882B66A0504E135 /* StampRecord.swift */; };
 /* End PBXBuildFile section */
 
@@ -85,6 +86,7 @@
 		E4C68B7F9658DFDBADC710FE /* StampIdentification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StampIdentification.swift; sourceTree = "<group>"; };
 		E80E39012FDBF30D00CF4C76 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		E84EBBCA2FDD1D0400830D73 /* BulkIdentificationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BulkIdentificationView.swift; sourceTree = "<group>"; };
+		E84EBBCF2FDF4DFC00830D73 /* SubscriptionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionService.swift; sourceTree = "<group>"; };
 		F780BA2E003A745632851D39 /* SavedListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedListView.swift; sourceTree = "<group>"; };
 		FAE8EDF0D8C14595B9D09816 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
 		FDB3887A55629A5F5A84C416 /* IdentificationResult.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IdentificationResult.swift; sourceTree = "<group>"; };
@@ -185,6 +187,7 @@
 				B47857DBEEC6A2CDC4716FB9 /* KeychainStore.swift */,
 				B57CA9561D965620329C7029 /* PDFExporter.swift */,
 				19B5D64B3E96A6BCA238EA3D /* StampDatabase.swift */,
+				E84EBBCF2FDF4DFC00830D73 /* SubscriptionService.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -310,6 +313,7 @@
 				4EA8F0FDC3BD59FE784516A0 /* StampIdentification+Display.swift in Sources */,
 				D981B4A4BE9ED7152458A3FF /* StampIdentification.swift in Sources */,
 				F70A7C2EFE258D7E5C03B8B0 /* StampRecord.swift in Sources */,
+				E84EBBD02FDF4DFC00830D73 /* SubscriptionService.swift in Sources */,
 				6DF174BABF303F9B32EE7023 /* GeminiStampIdentifier.swift in Sources */,
 				5306B369776861048ED52E97 /* ImageStorage.swift in Sources */,
 				4FC00B1918D7D786EB878E9E /* KeychainStore.swift in Sources */,

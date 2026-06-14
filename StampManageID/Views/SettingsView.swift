@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(RevenueCatUI)
+import RevenueCatUI
+#endif
 
 struct SettingsView: View {
     @EnvironmentObject private var appState: AppState
@@ -11,6 +14,9 @@ struct SettingsView: View {
     @State private var isAPIKeyStored = !KeychainStore.read("gemini_api_key").isEmpty
     @State private var isShowingResetConfirmation = false
     @State private var resetErrorMessage: String?
+    @State private var isRestoringPurchases = false
+    @State private var isShowingPaywall = false
+    @State private var paywallMessage: String?
 
     var body: some View {
         NavigationStack {
@@ -40,6 +46,49 @@ struct SettingsView: View {
                 Section("Scanning") {
                     Toggle("Ask for reverse image by default", isOn: $defaultScanReverse)
                     Toggle("Save camera photos to photo library", isOn: $saveCameraCapturesToPhotoLibrary)
+                }
+
+                Section("Subscription") {
+                    LabeledContent("Status", value: appState.subscriptionState.displayValue)
+
+                    if let message = appState.subscriptionState.message {
+                        Text(message)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    if !appState.hasActiveSubscription {
+                        Button {
+                            #if canImport(RevenueCatUI)
+                            isShowingPaywall = true
+                            #else
+                            paywallMessage = "RevenueCatUI is not linked to the StampManage ID app target. In Xcode, add the RevenueCatUI package product to the app target, then this button will open the RevenueCat paywall."
+                            #endif
+                        } label: {
+                            Label("Subscribe", systemImage: "crown")
+                        }
+                        .disabled(appState.subscriptionState == .notConfigured)
+                    }
+
+                    Button {
+                        Task {
+                            await appState.refreshSubscriptionStatus()
+                        }
+                    } label: {
+                        Label("Refresh Subscription Status", systemImage: "arrow.clockwise")
+                    }
+                    .disabled(appState.subscriptionState == .checking)
+
+                    Button {
+                        restorePurchases()
+                    } label: {
+                        if isRestoringPurchases {
+                            Label("Restoring...", systemImage: "hourglass")
+                        } else {
+                            Label("Restore Purchases", systemImage: "arrow.triangle.2.circlepath")
+                        }
+                    }
+                    .disabled(isRestoringPurchases || appState.subscriptionState == .notConfigured)
                 }
 
                 Section("App") {
@@ -92,6 +141,23 @@ struct SettingsView: View {
             } message: {
                 Text(resetErrorMessage ?? "")
             }
+            .alert("Paywall Unavailable", isPresented: Binding(
+                get: { paywallMessage != nil },
+                set: { if !$0 { paywallMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(paywallMessage ?? "")
+            }
+            #if canImport(RevenueCatUI)
+            .sheet(isPresented: $isShowingPaywall, onDismiss: {
+                Task {
+                    await appState.refreshSubscriptionStatus()
+                }
+            }) {
+                PaywallView(displayCloseButton: true)
+            }
+            #endif
         }
     }
 
@@ -100,6 +166,14 @@ struct SettingsView: View {
             try appState.resetDatabase()
         } catch {
             resetErrorMessage = error.localizedDescription
+        }
+    }
+
+    private func restorePurchases() {
+        isRestoringPurchases = true
+        Task {
+            await appState.restorePurchases()
+            isRestoringPurchases = false
         }
     }
 

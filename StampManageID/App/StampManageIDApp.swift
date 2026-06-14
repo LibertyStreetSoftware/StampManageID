@@ -10,6 +10,7 @@ struct StampManageIDApp: App {
                 .environmentObject(appState)
                 .task {
                     appState.prepareDatabase()
+                    appState.prepareSubscriptions()
                 }
         }
     }

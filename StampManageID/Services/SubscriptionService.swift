@@ -1,0 +1,83 @@
+import Foundation
+import RevenueCat
+
+enum SubscriptionConfiguration {
+    //static let revenueCatAPIKey = "test_yxAxnqUkppBKWraWCqjERrzkvLX"
+#if DEBUG
+static let revenueCatAPIKey = "test_yxAxnqUkppBKWraWCqjERrzkvLX"
+#else
+static let revenueCatAPIKey = "appl_GvgswAsSsqgXFtmIrGmesByMetx"
+#endif
+    //static let entitlementIdentifier = "premium"
+    static let entitlementIdentifier = "StampManage ID Pro"
+
+    static var isConfigured: Bool {
+        !revenueCatAPIKey.isEmpty && !revenueCatAPIKey.contains("REPLACE_WITH")
+    }
+}
+
+enum SubscriptionState: Equatable {
+    case notConfigured
+    case checking
+    case active
+    case inactive
+    case failed(String)
+
+    var displayValue: String {
+        switch self {
+        case .notConfigured:
+            return "Not configured"
+        case .checking:
+            return "Checking..."
+        case .active:
+            return "Active"
+        case .inactive:
+            return "Inactive"
+        case .failed:
+            return "Error"
+        }
+    }
+
+    var message: String? {
+        switch self {
+        case .notConfigured:
+            return "Add your RevenueCat public SDK key and entitlement identifier in SubscriptionService.swift."
+        case .failed(let message):
+            return message
+        default:
+            return nil
+        }
+    }
+}
+
+struct SubscriptionService {
+    private static var hasConfiguredPurchases = false
+
+    var isConfigured: Bool {
+        SubscriptionConfiguration.isConfigured
+    }
+
+    func configure() {
+        guard isConfigured, !Self.hasConfiguredPurchases else { return }
+
+        Purchases.logLevel = .debug
+        Purchases.configure(
+            with: Configuration.Builder(withAPIKey: SubscriptionConfiguration.revenueCatAPIKey)
+                .with(storeKitVersion: .storeKit2)
+                .build()
+        )
+        Self.hasConfiguredPurchases = true
+    }
+
+    func customerInfo() async throws -> CustomerInfo {
+        try await Purchases.shared.customerInfo()
+    }
+
+    func restorePurchases() async throws -> CustomerInfo {
+        try await Purchases.shared.restorePurchases()
+    }
+
+    func hasActiveEntitlement(in customerInfo: CustomerInfo) -> Bool {
+        customerInfo.entitlements[SubscriptionConfiguration.entitlementIdentifier]?.isActive == true
+    }
+}

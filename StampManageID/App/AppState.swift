@@ -17,8 +17,11 @@ final class AppState: ObservableObject {
     @Published var savedStamps: [StampRecord] = []
     @Published var countryNames: [String] = []
     @Published var databaseStatus = "Not loaded"
+    @Published var subscriptionState: SubscriptionState = .notConfigured
+    @Published var hasActiveSubscription = false
 
     let database = StampDatabase()
+    private let subscriptionService = SubscriptionService()
 
     func prepareDatabase() {
         do {
@@ -28,6 +31,55 @@ final class AppState: ObservableObject {
             refreshCountryNames()
         } catch {
             databaseStatus = error.localizedDescription
+        }
+    }
+
+    func prepareSubscriptions() {
+        guard subscriptionService.isConfigured else {
+            subscriptionState = .notConfigured
+            hasActiveSubscription = false
+            return
+        }
+
+        subscriptionService.configure()
+        Task {
+            await refreshSubscriptionStatus()
+        }
+    }
+
+    func refreshSubscriptionStatus() async {
+        guard subscriptionService.isConfigured else {
+            subscriptionState = .notConfigured
+            hasActiveSubscription = false
+            return
+        }
+
+        subscriptionState = .checking
+        do {
+            let customerInfo = try await subscriptionService.customerInfo()
+            hasActiveSubscription = subscriptionService.hasActiveEntitlement(in: customerInfo)
+            subscriptionState = hasActiveSubscription ? .active : .inactive
+        } catch {
+            hasActiveSubscription = false
+            subscriptionState = .failed(error.localizedDescription)
+        }
+    }
+
+    func restorePurchases() async {
+        guard subscriptionService.isConfigured else {
+            subscriptionState = .notConfigured
+            hasActiveSubscription = false
+            return
+        }
+
+        subscriptionState = .checking
+        do {
+            let customerInfo = try await subscriptionService.restorePurchases()
+            hasActiveSubscription = subscriptionService.hasActiveEntitlement(in: customerInfo)
+            subscriptionState = hasActiveSubscription ? .active : .inactive
+        } catch {
+            hasActiveSubscription = false
+            subscriptionState = .failed(error.localizedDescription)
         }
     }
 
