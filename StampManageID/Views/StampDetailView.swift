@@ -229,7 +229,8 @@ struct StampDetailView: View {
             "Color",
             "Rarity",
             "Historical Notes",
-            "Interesting Facts"
+            "Interesting Facts",
+            "Stamp Size"
         ])
         return record.identification.fieldRows.filter { !excludedLabels.contains($0.label) }
     }
