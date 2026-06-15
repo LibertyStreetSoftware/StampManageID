@@ -237,10 +237,8 @@ struct SavedListView: View {
             } message: {
                 Text(errorMessage ?? "")
             }
-            .alert("StampManage Identifier", isPresented: $isShowingAbout) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("StampManage Identifier\nVersion 1.0")
+            .sheet(isPresented: $isShowingAbout) {
+                AboutView()
             }
             .sheet(isPresented: $isShowingSettings) {
                 SettingsView()
@@ -674,6 +672,37 @@ private struct SavedStampRow: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
+    }
+}
+
+private struct AboutView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    private let youtubeURL = URL(string: "https://www.youtube.com/@StampManageIdentifier")!
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("App") {
+                    LabeledContent("Name", value: "StampManage ID")
+                    LabeledContent("Version", value: "1.0")
+                }
+
+                Section("Videos") {
+                    Link(destination: youtubeURL) {
+                        Label("StampManage Identifier on YouTube", systemImage: "play.rectangle.fill")
+                    }
+                }
+            }
+            .navigationTitle("About")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                }
+            }
+        }
     }
 }
 

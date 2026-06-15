@@ -10,11 +10,21 @@ struct BulkIdentificationView: View {
     @State private var isShowingPhotoPicker = false
     @State private var hasPresentedInitialPicker = false
     @State private var identifyingID: UUID?
+    @State private var isBatchAdding = false
     @State private var activeResult: BulkIdentificationResult?
     @State private var errorMessage: String?
     @State private var failedAIResponse: FailedAIResponse?
+    @State private var isShowingPaywall = false
 
     private let identifier = GeminiStampIdentifier()
+
+    private var unidentifiedImages: [BulkStampImage] {
+        stampImages.filter { $0.resultTitle == nil && $0.savedRecordID == nil }
+    }
+
+    private var canBatchAdd: Bool {
+        unidentifiedImages.count >= 2 && identifyingID == nil && !isBatchAdding && !isLoadingSelection
+    }
 
     var body: some View {
         NavigationStack {
@@ -49,13 +59,26 @@ struct BulkIdentificationView: View {
                     .disabled(stampImages.isEmpty && pickerItems.isEmpty)
                 }
 
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {
+                        if appState.hasActiveSubscription {
+                            Task { await batchAddUnidentifiedStamps() }
+                        } else {
+                            isShowingPaywall = true
+                        }
+                    } label: {
+                        Text(appState.hasActiveSubscription ? "📥 Batch Add" : "🔒 Batch Add")
+                    }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .disabled(!canBatchAdd)
+
                     Button {
                         isShowingPhotoPicker = true
                     } label: {
                         Label(stampImages.isEmpty ? "Select Photos" : "Add Photos", systemImage: "photo.badge.plus")
                     }
-                    .disabled(isLoadingSelection || identifyingID != nil)
+                    .disabled(isLoadingSelection || identifyingID != nil || isBatchAdding)
                 }
             }
             .photosPicker(
@@ -67,6 +90,10 @@ struct BulkIdentificationView: View {
             .overlay {
                 if isLoadingSelection {
                     ProgressView("Loading images...")
+                        .padding()
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                } else if isBatchAdding {
+                    ProgressView("Batch adding stamps...")
                         .padding()
                         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
@@ -103,6 +130,7 @@ struct BulkIdentificationView: View {
             } message: {
                 Text(errorMessage ?? "")
             }
+            .subscriptionPaywall(isPresented: $isShowingPaywall)
         }
     }
 
@@ -120,6 +148,7 @@ struct BulkIdentificationView: View {
         pickerItems = []
         stampImages = []
         identifyingID = nil
+        isBatchAdding = false
         activeResult = nil
         errorMessage = nil
         failedAIResponse = nil
@@ -187,7 +216,7 @@ struct BulkIdentificationView: View {
                     }
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(identifyingID != nil || isLoadingSelection)
+                .disabled(identifyingID != nil || isLoadingSelection || isBatchAdding)
             }
         }
         .padding(.vertical, 6)
@@ -228,11 +257,45 @@ struct BulkIdentificationView: View {
             )
             activeResult = BulkIdentificationResult(imageID: item.id, image: item.image, result: result)
         } catch {
-            if case StampIdentificationError.malformedJSON(let response) = error {
-                errorMessage = "Gemini returned text that was not valid JSON. The raw response will open for review."
-                failedAIResponse = FailedAIResponse(response: response)
-            } else {
-                errorMessage = error.localizedDescription
+            handleIdentificationError(error)
+        }
+    }
+
+    private func batchAddUnidentifiedStamps() async {
+        let itemsToAdd = unidentifiedImages
+        guard itemsToAdd.count >= 2 else { return }
+
+        isBatchAdding = true
+        defer {
+            isBatchAdding = false
+            identifyingID = nil
+        }
+
+        for item in itemsToAdd {
+            guard stampImages.contains(where: { $0.id == item.id && $0.resultTitle == nil && $0.savedRecordID == nil }) else {
+                continue
+            }
+
+            identifyingID = item.id
+
+            do {
+                let result = try await identifier.identify(obverse: item.image, reverse: nil)
+                let recordID = try appState.save(
+                    identification: result.identification,
+                    obverse: item.image,
+                    reverse: nil,
+                    rawResponse: result.rawResponse
+                )
+                updateIdentificationSummary(
+                    imageID: item.id,
+                    resultTitle: result.identification.displayTitle,
+                    estimatedValue: result.identification.estimatedValue,
+                    rarity: result.identification.rarity
+                )
+                markSaved(imageID: item.id, recordID: recordID)
+            } catch {
+                handleIdentificationError(error)
+                break
             }
         }
     }
@@ -247,6 +310,15 @@ struct BulkIdentificationView: View {
     private func markSaved(imageID: UUID, recordID: Int) {
         guard let index = stampImages.firstIndex(where: { $0.id == imageID }) else { return }
         stampImages[index].savedRecordID = recordID
+    }
+
+    private func handleIdentificationError(_ error: Error) {
+        if case StampIdentificationError.malformedJSON(let response) = error {
+            errorMessage = "Gemini returned text that was not valid JSON. The raw response will open for review."
+            failedAIResponse = FailedAIResponse(response: response)
+        } else {
+            errorMessage = error.localizedDescription
+        }
     }
 }
 
