@@ -7,9 +7,14 @@ struct ReportsView: View {
     @State private var isShowingValueSummary = false
     @State private var reportPDF: ReportPDF?
     @State private var errorMessage: String?
+    @State private var generatingReportTitle: String?
 
     private var valueSummary: ValueSummary {
         ValueSummary(records: appState.savedStamps)
+    }
+
+    private var isGeneratingReport: Bool {
+        generatingReportTitle != nil
     }
 
     var body: some View {
@@ -26,44 +31,50 @@ struct ReportsView: View {
                     } label: {
                         Label("Value summaries", systemImage: "chart.line.uptrend.xyaxis")
                     }
+                    .disabled(isGeneratingReport)
 
                     Button {
-                        createCountryCategoryReport()
+                        createReport(.countryCategory)
                     } label: {
                         Label("Stamps by country and category", systemImage: "list.bullet.rectangle")
                     }
-                    .disabled(appState.savedStamps.isEmpty)
+                    .disabled(appState.savedStamps.isEmpty || isGeneratingReport)
 
                     Button {
-                        createValueBreakdownReport()
+                        createReport(.valueBreakdown)
                     } label: {
                         Label("Stamp value breakdown", systemImage: "dollarsign.circle")
                     }
-                    .disabled(appState.savedStamps.isEmpty)
+                    .disabled(appState.savedStamps.isEmpty || isGeneratingReport)
 
                     Button {
-                        createTopicReport()
+                        createReport(.topic)
                     } label: {
                         Label("Stamps by Topic", systemImage: "tag")
                     }
-                    .disabled(appState.savedStamps.isEmpty)
+                    .disabled(appState.savedStamps.isEmpty || isGeneratingReport)
 
                     Button {
-                        createEraReport()
+                        createReport(.era)
                     } label: {
                         Label("Stamps by Era", systemImage: "calendar")
                     }
-                    .disabled(appState.savedStamps.isEmpty)
+                    .disabled(appState.savedStamps.isEmpty || isGeneratingReport)
 
                     Button {
-                        createDecadeReport()
+                        createReport(.decade)
                     } label: {
                         Label("Stamps by Decade", systemImage: "calendar.badge.clock")
                     }
-                    .disabled(appState.savedStamps.isEmpty)
+                    .disabled(appState.savedStamps.isEmpty || isGeneratingReport)
                 }
             }
             .navigationTitle("Reports")
+            .overlay {
+                if let generatingReportTitle {
+                    ReportGenerationOverlay(title: generatingReportTitle)
+                }
+            }
             .alert("Value Summary", isPresented: $isShowingValueSummary) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -83,49 +94,88 @@ struct ReportsView: View {
         }
     }
 
-    private func createCountryCategoryReport() {
-        do {
-            let url = try PDFExporter.exportCountryCategoryReport(records: appState.savedStamps)
-            reportPDF = ReportPDF(url: url, title: "Stamps by Country and Category")
-        } catch {
-            errorMessage = error.localizedDescription
+    private func createReport(_ kind: ReportKind) {
+        guard generatingReportTitle == nil else { return }
+        generatingReportTitle = kind.title
+        let records = appState.savedStamps
+
+        Task {
+            do {
+                try await Task.sleep(nanoseconds: 80_000_000)
+                let url = try kind.export(records: records)
+                reportPDF = ReportPDF(url: url, title: kind.title)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+            generatingReportTitle = nil
+        }
+    }
+}
+
+private enum ReportKind {
+    case countryCategory
+    case valueBreakdown
+    case topic
+    case era
+    case decade
+
+    var title: String {
+        switch self {
+        case .countryCategory:
+            return "Stamps by Country and Category"
+        case .valueBreakdown:
+            return "Stamp Value Breakdown"
+        case .topic:
+            return "Stamps by Topic"
+        case .era:
+            return "Stamps by Era"
+        case .decade:
+            return "Stamps by Decade"
         }
     }
 
-    private func createTopicReport() {
-        do {
-            let url = try PDFExporter.exportTopicReport(records: appState.savedStamps)
-            reportPDF = ReportPDF(url: url, title: "Stamps by Topic")
-        } catch {
-            errorMessage = error.localizedDescription
+    func export(records: [StampRecord]) throws -> URL {
+        switch self {
+        case .countryCategory:
+            return try PDFExporter.exportCountryCategoryReport(records: records)
+        case .valueBreakdown:
+            return try PDFExporter.exportStampValueBreakdownReport(records: records)
+        case .topic:
+            return try PDFExporter.exportTopicReport(records: records)
+        case .era:
+            return try PDFExporter.exportEraReport(records: records)
+        case .decade:
+            return try PDFExporter.exportDecadeReport(records: records)
         }
     }
+}
 
-    private func createValueBreakdownReport() {
-        do {
-            let url = try PDFExporter.exportStampValueBreakdownReport(records: appState.savedStamps)
-            reportPDF = ReportPDF(url: url, title: "Stamp Value Breakdown")
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
+private struct ReportGenerationOverlay: View {
+    let title: String
 
-    private func createEraReport() {
-        do {
-            let url = try PDFExporter.exportEraReport(records: appState.savedStamps)
-            reportPDF = ReportPDF(url: url, title: "Stamps by Era")
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.28)
+                .ignoresSafeArea()
 
-    private func createDecadeReport() {
-        do {
-            let url = try PDFExporter.exportDecadeReport(records: appState.savedStamps)
-            reportPDF = ReportPDF(url: url, title: "Stamps by Decade")
-        } catch {
-            errorMessage = error.localizedDescription
+            VStack(spacing: 14) {
+                ProgressView(value: nil)
+                    .controlSize(.large)
+                Text("Generating Report")
+                    .font(.headline)
+                Text(title)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(24)
+            .frame(maxWidth: 280)
+            .background(.regularMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .shadow(radius: 18)
+            .padding()
         }
+        .transition(.opacity)
     }
 }
 
