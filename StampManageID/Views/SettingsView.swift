@@ -2,13 +2,9 @@ import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject private var appState: AppState
-    @AppStorage("defaultScanReverse") private var defaultScanReverse = false
+    @Environment(\.dismiss) private var dismiss
     @AppStorage("saveCameraCapturesToPhotoLibrary") private var saveCameraCapturesToPhotoLibrary = false
-    @AppStorage("identificationModel") private var identificationModel = "gemini-3.1-pro-preview"
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = true
-    @State private var apiKey = KeychainStore.read("gemini_api_key")
-    @State private var savedKeyMessage = ""
-    @State private var isAPIKeyStored = !KeychainStore.read("gemini_api_key").isEmpty
     @State private var isShowingResetConfirmation = false
     @State private var resetErrorMessage: String?
     @State private var isRestoringPurchases = false
@@ -17,49 +13,42 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Gemini") {
-                    SecureField("API Key", text: $apiKey)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-
-                    TextField("Identification model", text: $identificationModel)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-
-                    LabeledContent("API key", value: isAPIKeyStored ? "Stored" : "Missing")
-
-                    Button("Save API Key") {
-                        saveAPIKey()
+                if !appState.hasActiveSubscription {
+                    Section {
+                        Button {
+                            isShowingPaywall = true
+                        } label: {
+                            HStack {
+                                Spacer()
+                                Text("👑 Subscribe")
+                                    .font(.headline.weight(.bold))
+                                Spacer()
+                            }
+                            .foregroundStyle(.white)
+                            .padding(.vertical, 12)
+                            .background(Color.red, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(appState.subscriptionState == .notConfigured)
                     }
-
-                    if !savedKeyMessage.isEmpty {
-                        Text(savedKeyMessage)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                    .listRowBackground(Color.clear)
                 }
 
                 Section("Scanning") {
-                    Toggle("Ask for reverse image by default", isOn: $defaultScanReverse)
                     Toggle("Save camera photos to photo library", isOn: $saveCameraCapturesToPhotoLibrary)
                 }
 
                 Section("Subscription") {
                     LabeledContent("Status", value: appState.subscriptionState.displayValue)
 
+                    if appState.hasActiveSubscription {
+                        LabeledContent("Time left", value: subscriptionTimeLeftText)
+                    }
+
                     if let message = appState.subscriptionState.message {
                         Text(message)
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                    }
-
-                    if !appState.hasActiveSubscription {
-                        Button {
-                            isShowingPaywall = true
-                        } label: {
-                            Label("Subscribe", systemImage: "crown")
-                        }
-                        .disabled(appState.subscriptionState == .notConfigured)
                     }
 
                     Button {
@@ -109,9 +98,12 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
-            .onAppear {
-                apiKey = KeychainStore.read("gemini_api_key")
-                isAPIKeyStored = !apiKey.isEmpty
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                }
             }
             .confirmationDialog(
                 "Reset database?",
@@ -137,6 +129,28 @@ struct SettingsView: View {
         }
     }
 
+    private var subscriptionTimeLeftText: String {
+        guard let expirationDate = appState.subscriptionExpirationDate else {
+            return "No expiration"
+        }
+
+        let secondsRemaining = expirationDate.timeIntervalSinceNow
+        guard secondsRemaining > 0 else {
+            return "Expired"
+        }
+
+        let calendar = Calendar.current
+        let startOfToday = calendar.startOfDay(for: Date())
+        let startOfExpirationDay = calendar.startOfDay(for: expirationDate)
+        let days = calendar.dateComponents([.day], from: startOfToday, to: startOfExpirationDay).day ?? 0
+
+        if days <= 0 {
+            return "Less than 1 day"
+        }
+
+        return "\(days) day\(days == 1 ? "" : "s")"
+    }
+
     private func resetDatabase() {
         do {
             try appState.resetDatabase()
@@ -151,20 +165,5 @@ struct SettingsView: View {
             await appState.restorePurchases()
             isRestoringPurchases = false
         }
-    }
-
-    private func saveAPIKey() {
-        let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        apiKey = trimmedKey
-
-        guard KeychainStore.save(trimmedKey, for: "gemini_api_key") else {
-            isAPIKeyStored = false
-            savedKeyMessage = "API key could not be saved."
-            return
-        }
-
-        let storedKey = KeychainStore.read("gemini_api_key")
-        isAPIKeyStored = !storedKey.isEmpty
-        savedKeyMessage = isAPIKeyStored ? "API key saved." : "API key removed."
     }
 }

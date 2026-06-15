@@ -19,6 +19,7 @@ final class AppState: ObservableObject {
     @Published var databaseStatus = "Not loaded"
     @Published var subscriptionState: SubscriptionState = .notConfigured
     @Published var hasActiveSubscription = false
+    @Published var subscriptionExpirationDate: Date?
 
     let database = StampDatabase()
     private let subscriptionService = SubscriptionService()
@@ -38,6 +39,7 @@ final class AppState: ObservableObject {
         guard subscriptionService.isConfigured else {
             subscriptionState = .notConfigured
             hasActiveSubscription = false
+            subscriptionExpirationDate = nil
             return
         }
 
@@ -51,6 +53,7 @@ final class AppState: ObservableObject {
         guard subscriptionService.isConfigured else {
             subscriptionState = .notConfigured
             hasActiveSubscription = false
+            subscriptionExpirationDate = nil
             return
         }
 
@@ -58,9 +61,11 @@ final class AppState: ObservableObject {
         do {
             let customerInfo = try await subscriptionService.customerInfo()
             hasActiveSubscription = subscriptionService.hasActiveEntitlement(in: customerInfo)
+            subscriptionExpirationDate = hasActiveSubscription ? subscriptionService.expirationDate(in: customerInfo) : nil
             subscriptionState = hasActiveSubscription ? .active : .inactive
         } catch {
             hasActiveSubscription = false
+            subscriptionExpirationDate = nil
             subscriptionState = .failed(error.localizedDescription)
         }
     }
@@ -69,6 +74,7 @@ final class AppState: ObservableObject {
         guard subscriptionService.isConfigured else {
             subscriptionState = .notConfigured
             hasActiveSubscription = false
+            subscriptionExpirationDate = nil
             return
         }
 
@@ -76,9 +82,11 @@ final class AppState: ObservableObject {
         do {
             let customerInfo = try await subscriptionService.restorePurchases()
             hasActiveSubscription = subscriptionService.hasActiveEntitlement(in: customerInfo)
+            subscriptionExpirationDate = hasActiveSubscription ? subscriptionService.expirationDate(in: customerInfo) : nil
             subscriptionState = hasActiveSubscription ? .active : .inactive
         } catch {
             hasActiveSubscription = false
+            subscriptionExpirationDate = nil
             subscriptionState = .failed(error.localizedDescription)
         }
     }

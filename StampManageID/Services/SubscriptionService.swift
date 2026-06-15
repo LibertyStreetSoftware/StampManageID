@@ -88,4 +88,8 @@ struct SubscriptionService {
     func hasActiveEntitlement(in customerInfo: CustomerInfo) -> Bool {
         customerInfo.entitlements[SubscriptionConfiguration.entitlementIdentifier]?.isActive == true
     }
+
+    func expirationDate(in customerInfo: CustomerInfo) -> Date? {
+        customerInfo.entitlements[SubscriptionConfiguration.entitlementIdentifier]?.expirationDate
+    }
 }

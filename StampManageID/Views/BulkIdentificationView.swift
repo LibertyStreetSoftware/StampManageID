@@ -53,9 +53,12 @@ struct BulkIdentificationView: View {
                 }
 
                 ToolbarItem(placement: .principal) {
-                    Button("Reset") {
+                    Button {
                         resetBulkList()
+                    } label: {
+                        Text("🔄")
                     }
+                    .accessibilityLabel("Reset")
                     .disabled(stampImages.isEmpty && pickerItems.isEmpty)
                 }
 
@@ -67,7 +70,7 @@ struct BulkIdentificationView: View {
                             isShowingPaywall = true
                         }
                     } label: {
-                        Text(appState.hasActiveSubscription ? "📥 Batch Add" : "🔒 Batch Add")
+                        Text(appState.hasActiveSubscription ? "📥 Batch" : "🔒 Batch")
                     }
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.capsule)

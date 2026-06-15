@@ -32,7 +32,7 @@ struct IdentificationResultView: View {
                     .background(Color(.secondarySystemGroupedBackground))
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
-                    let rows = result.identification.fieldRows
+                    let rows = result.identification.fieldRows.filter { $0.label != "Stamp Size" }
                     VStack(spacing: 0) {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                             FieldValueView(row: row)
@@ -93,7 +93,10 @@ struct IdentificationResultView: View {
                     Button {
                         saveStamp()
                     } label: {
-                        Label("Save", systemImage: "tray.and.arrow.down")
+                        HStack(spacing: 6) {
+                            Image(systemName: "tray.and.arrow.down")
+                            Text("Save")
+                        }
                     }
 
                     Spacer()
