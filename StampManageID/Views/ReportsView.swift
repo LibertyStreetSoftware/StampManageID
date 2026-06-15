@@ -159,7 +159,7 @@ private struct ReportGenerationOverlay: View {
                 .ignoresSafeArea()
 
             VStack(spacing: 14) {
-                ProgressView(value: nil)
+                ProgressView()
                     .controlSize(.large)
                 Text("Generating Report")
                     .font(.headline)
