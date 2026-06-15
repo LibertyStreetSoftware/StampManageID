@@ -1,7 +1,4 @@
 import SwiftUI
-#if canImport(RevenueCatUI)
-import RevenueCatUI
-#endif
 
 struct SettingsView: View {
     @EnvironmentObject private var appState: AppState
@@ -136,18 +133,7 @@ struct SettingsView: View {
             } message: {
                 Text(resetErrorMessage ?? "")
             }
-            .sheet(isPresented: $isShowingPaywall, onDismiss: {
-                Task {
-                    await appState.refreshSubscriptionStatus()
-                }
-            }) {
-                #if canImport(RevenueCatUI)
-                PaywallView(displayCloseButton: true)
-                #else
-                SubscriptionPaywallView()
-                    .environmentObject(appState)
-                #endif
-            }
+            .subscriptionPaywall(isPresented: $isShowingPaywall)
         }
     }
 
