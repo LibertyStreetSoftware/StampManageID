@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct IdentificationResultView: View {
     @EnvironmentObject private var appState: AppState
@@ -10,9 +11,11 @@ struct IdentificationResultView: View {
     var onSave: ((Int) -> Void)?
 
     @State private var selectedIdentificationIndex = 0
+    @State private var selectedPreviewImage: UIImage?
     @State private var saveMessage: String?
     @State private var pdfURL: URL?
     @State private var errorMessage: String?
+    @State private var isSaving = false
 
     private var selectedIdentification: StampIdentification {
         guard result.identifications.indices.contains(selectedIdentificationIndex) else {
@@ -23,6 +26,10 @@ struct IdentificationResultView: View {
 
     private var selectedRows: [StampFieldRow] {
         selectedIdentification.fieldRows.filter { $0.label != "Stamp Size" }
+    }
+
+    private var saveButtonTitle: String {
+        result.hasMultipleIdentifications ? "Save All" : "Save"
     }
 
     var body: some View {
@@ -38,11 +45,12 @@ struct IdentificationResultView: View {
                         .pickerStyle(.segmented)
                         .onChange(of: selectedIdentificationIndex) { _, _ in
                             pdfURL = nil
+                            loadSelectedPreviewImage()
                         }
                     }
 
                     HStack(spacing: 12) {
-                        StampThumbnail(image: obverseImage)
+                        StampThumbnail(image: selectedPreviewImage)
                         VStack(alignment: .leading, spacing: 6) {
                             Text(selectedIdentification.displayTitle)
                                 .font(.title3.bold())
@@ -117,10 +125,15 @@ struct IdentificationResultView: View {
                         saveStamp()
                     } label: {
                         HStack(spacing: 6) {
-                            Image(systemName: "tray.and.arrow.down")
-                            Text("Save")
+                            if isSaving {
+                                ProgressView()
+                            } else {
+                                Image(systemName: "tray.and.arrow.down")
+                            }
+                            Text(isSaving ? "Saving..." : saveButtonTitle)
                         }
                     }
+                    .disabled(isSaving)
 
                     Spacer()
 
@@ -146,22 +159,36 @@ struct IdentificationResultView: View {
                 Text(errorMessage ?? "")
             }
         }
+        .onAppear {
+            loadSelectedPreviewImage()
+        }
+        .onDisappear {
+            cleanupTemporarySegmentFiles()
+        }
     }
 
     private func saveStamp() {
+        isSaving = true
+        selectedPreviewImage = nil
+        pdfURL = nil
+
         do {
             var savedRecordIDs: [Int] = []
 
-            for identification in result.identifications {
+            for (index, identification) in result.identifications.enumerated() {
+                let obverseImageURL = result.obverseImageURL(at: index)
                 let recordID = try appState.save(
                     identification: identification,
-                    obverse: obverseImage,
-                    reverse: reverseImage,
-                    rawResponse: result.rawResponse
+                    obverse: obverseImageURL == nil ? obverseImage : nil,
+                    obverseImageURL: obverseImageURL,
+                    reverse: obverseImageURL == nil ? reverseImage : nil,
+                    rawResponse: result.rawResponse,
+                    refreshAfterSave: false
                 )
                 savedRecordIDs.append(recordID)
             }
 
+            appState.refreshSavedStamps()
             if let firstRecordID = savedRecordIDs.first {
                 if let onSave {
                     onSave(firstRecordID)
@@ -171,6 +198,8 @@ struct IdentificationResultView: View {
             }
             dismiss()
         } catch {
+            isSaving = false
+            loadSelectedPreviewImage()
             errorMessage = error.localizedDescription
         }
     }
@@ -179,11 +208,26 @@ struct IdentificationResultView: View {
         do {
             pdfURL = try PDFExporter.export(
                 identification: selectedIdentification,
-                obverse: obverseImage,
+                obverse: selectedPreviewImage,
                 reverse: reverseImage
             )
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    private func loadSelectedPreviewImage() {
+        if let url = result.obverseImageURL(at: selectedIdentificationIndex) {
+            selectedPreviewImage = ImageStorage.previewImage(from: url, maxDimension: 360)
+        } else {
+            selectedPreviewImage = obverseImage
+        }
+    }
+
+    private func cleanupTemporarySegmentFiles() {
+        selectedPreviewImage = nil
+        Set(result.obverseImageURLs.compactMap { $0 }).forEach { url in
+            ImageStorage.deleteTemporaryFile(at: url)
         }
     }
 }

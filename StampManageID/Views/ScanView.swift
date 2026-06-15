@@ -191,10 +191,44 @@ struct ScanView: View {
         defer { isIdentifying = false }
 
         do {
-            result = try await identifier.identify(obverse: obverseImage, reverse: reverseImage)
+            guard let obverseImage else { throw StampIdentificationError.missingImage }
+            ImageStorage.clearTemporarySegmentFiles()
+
+            let segments = try StampImageSegmenter.segments(from: obverseImage)
+            if segments.count >= 2 {
+                let segmentedResult = try await identifySegments(segments)
+                self.obverseImage = nil
+                self.reverseImage = nil
+                result = segmentedResult
+            } else {
+                result = try await identifier.identify(obverse: obverseImage, reverse: reverseImage)
+            }
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func identifySegments(_ segments: [StampImageSegment]) async throws -> IdentificationResult {
+        var identifications: [StampIdentification] = []
+        var obverseImageURLs: [URL?] = []
+        var rawResponses: [String] = []
+
+        for segment in segments {
+            let segmentResult = try await identifier.identify(obverseImageURL: segment.temporaryImageURL)
+            rawResponses.append(segmentResult.rawResponse)
+
+            for identification in segmentResult.identifications {
+                identifications.append(identification)
+                obverseImageURLs.append(segment.temporaryImageURL)
+            }
+        }
+
+        guard !identifications.isEmpty else { throw StampIdentificationError.invalidResponse }
+        return IdentificationResult(
+            identifications: identifications,
+            rawResponse: rawResponses.joined(separator: "\n\n"),
+            obverseImageURLs: obverseImageURLs
+        )
     }
 }
 

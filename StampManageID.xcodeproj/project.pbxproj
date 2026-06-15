@@ -43,6 +43,7 @@
 		E84EBBD22FDF583A00830D73 /* SubscriptionPaywallView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E84EBBD12FDF583A00830D73 /* SubscriptionPaywallView.swift */; };
 		E84EBBD52FDF5A9A00830D73 /* RevenueCatUI in Frameworks */ = {isa = PBXBuildFile; productRef = E84EBBD42FDF5A9A00830D73 /* RevenueCatUI */; };
 		E84EBBD72FDF737D00830D73 /* SubscriptionPaywallPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E84EBBD62FDF737D00830D73 /* SubscriptionPaywallPresenter.swift */; };
+		E8B592C62FE03216009FE538 /* StampImageSegmenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8B592C52FE03216009FE538 /* StampImageSegmenter.swift */; };
 		F70A7C2EFE258D7E5C03B8B0 /* StampRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = D027E2072882B66A0504E135 /* StampRecord.swift */; };
 /* End PBXBuildFile section */
 
@@ -80,6 +81,7 @@
 		E84EBBCF2FDF4DFC00830D73 /* SubscriptionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionService.swift; sourceTree = "<group>"; };
 		E84EBBD12FDF583A00830D73 /* SubscriptionPaywallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionPaywallView.swift; sourceTree = "<group>"; };
 		E84EBBD62FDF737D00830D73 /* SubscriptionPaywallPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionPaywallPresenter.swift; sourceTree = "<group>"; };
+		E8B592C52FE03216009FE538 /* StampImageSegmenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StampImageSegmenter.swift; sourceTree = "<group>"; };
 		F780BA2E003A745632851D39 /* SavedListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedListView.swift; sourceTree = "<group>"; };
 		FAE8EDF0D8C14595B9D09816 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
 		FDB3887A55629A5F5A84C416 /* IdentificationResult.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IdentificationResult.swift; sourceTree = "<group>"; };
@@ -179,6 +181,7 @@
 				B57CA9561D965620329C7029 /* PDFExporter.swift */,
 				19B5D64B3E96A6BCA238EA3D /* StampDatabase.swift */,
 				E84EBBCF2FDF4DFC00830D73 /* SubscriptionService.swift */,
+				E8B592C52FE03216009FE538 /* StampImageSegmenter.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -313,6 +316,7 @@
 				AB3E350190ABA58697D90021 /* PDFExporter.swift in Sources */,
 				E84EBBD72FDF737D00830D73 /* SubscriptionPaywallPresenter.swift in Sources */,
 				542CF4BA6E08AECE8397C60E /* StampDatabase.swift in Sources */,
+				E8B592C62FE03216009FE538 /* StampImageSegmenter.swift in Sources */,
 				0C34014408807FCAB99F0A10 /* Theme.swift in Sources */,
 				E21A6730E6EAF0D048A97011 /* IdentificationResultView.swift in Sources */,
 				CC7F128F4E1F36679D8D0955 /* OnboardingView.swift in Sources */,

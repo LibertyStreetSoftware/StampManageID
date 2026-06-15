@@ -1,0 +1,129 @@
+import CoreGraphics
+import UIKit
+import Vision
+
+struct StampImageSegment {
+    let temporaryImageURL: URL
+    let bounds: CGRect
+    let confidence: VNConfidence
+}
+
+enum StampImageSegmenter {
+    static func segments(from image: UIImage) throws -> [StampImageSegment] {
+        guard let cgImage = image.normalizedForSegmentation().cgImage else { return [] }
+
+        let request = VNDetectRectanglesRequest()
+        request.minimumConfidence = 0.45
+        request.minimumAspectRatio = 0.35
+        request.maximumAspectRatio = 2.8
+        request.minimumSize = 0.08
+        request.maximumObservations = 12
+        request.quadratureTolerance = 25
+
+        let handler = VNImageRequestHandler(cgImage: cgImage, orientation: .up)
+        try handler.perform([request])
+
+        let imageSize = CGSize(width: cgImage.width, height: cgImage.height)
+        let rectangleObservations = request.results ?? []
+        var candidates = rectangleObservations.map { observation in
+            candidate(from: observation, imageSize: imageSize)
+        }
+        candidates = candidates.filter { candidate in
+            candidate.pixelRect.width >= 120
+                && candidate.pixelRect.height >= 120
+                && candidate.normalizedArea >= 0.015
+                && candidate.normalizedArea <= 0.8
+        }
+        candidates.sort { $0.confidence > $1.confidence }
+
+        let selectedCandidates = Array(removeOverlappingCandidates(candidates).prefix(6))
+        guard selectedCandidates.count >= 2 else { return [] }
+
+        return try selectedCandidates.map { candidate in
+            let cropRect = candidate.pixelRect.integral.clamped(to: imageSize)
+            guard let croppedImage = cgImage.cropping(to: cropRect) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+
+            let cropUIImage = UIImage(cgImage: croppedImage, scale: 1, orientation: .up)
+            let url = try ImageStorage.saveTemporaryJPEG(cropUIImage)
+            return StampImageSegment(temporaryImageURL: url, bounds: candidate.pixelRect, confidence: candidate.confidence)
+        }
+    }
+
+    private static func candidate(from observation: VNRectangleObservation, imageSize: CGSize) -> SegmentCandidate {
+        let boundingBox = observation.boundingBox
+        let width = boundingBox.width * imageSize.width
+        let height = boundingBox.height * imageSize.height
+        let x = boundingBox.minX * imageSize.width
+        let y = (1 - boundingBox.maxY) * imageSize.height
+        let padding = max(min(width, height) * 0.08, 12)
+        let pixelRect = CGRect(x: x, y: y, width: width, height: height).insetBy(dx: -padding, dy: -padding)
+
+        return SegmentCandidate(
+            pixelRect: pixelRect,
+            normalizedArea: boundingBox.width * boundingBox.height,
+            confidence: observation.confidence
+        )
+    }
+
+    private static func removeOverlappingCandidates(_ candidates: [SegmentCandidate]) -> [SegmentCandidate] {
+        var selected: [SegmentCandidate] = []
+
+        for candidate in candidates {
+            let overlapsExisting = selected.contains { existing in
+                intersectionRatio(candidate.pixelRect, existing.pixelRect) > 0.35
+            }
+            if !overlapsExisting {
+                selected.append(candidate)
+            }
+        }
+
+        return selected.sorted {
+            if abs($0.pixelRect.minY - $1.pixelRect.minY) > 30 {
+                return $0.pixelRect.minY < $1.pixelRect.minY
+            }
+            return $0.pixelRect.minX < $1.pixelRect.minX
+        }
+    }
+
+    private static func intersectionRatio(_ lhs: CGRect, _ rhs: CGRect) -> CGFloat {
+        let intersection = lhs.intersection(rhs)
+        guard !intersection.isNull else { return 0 }
+        let smallerArea = min(lhs.width * lhs.height, rhs.width * rhs.height)
+        guard smallerArea > 0 else { return 0 }
+        return (intersection.width * intersection.height) / smallerArea
+    }
+}
+
+private struct SegmentCandidate {
+    let pixelRect: CGRect
+    let normalizedArea: CGFloat
+    let confidence: VNConfidence
+}
+
+private extension CGRect {
+    func clamped(to size: CGSize) -> CGRect {
+        let clampedX = max(0, min(origin.x, size.width))
+        let clampedY = max(0, min(origin.y, size.height))
+        let maxWidth = max(0, size.width - clampedX)
+        let maxHeight = max(0, size.height - clampedY)
+        return CGRect(
+            x: clampedX,
+            y: clampedY,
+            width: max(1, min(width, maxWidth)),
+            height: max(1, min(height, maxHeight))
+        )
+    }
+}
+
+private extension UIImage {
+    func normalizedForSegmentation() -> UIImage {
+        guard imageOrientation != .up else { return self }
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = scale
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+}

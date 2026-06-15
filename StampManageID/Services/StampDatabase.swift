@@ -43,10 +43,21 @@ final class StampDatabase {
         try migrateStampsTableIfNeeded()
     }
 
-    func save(identification: StampIdentification, obverse: UIImage?, reverse: UIImage?, rawResponse: String) throws -> Int {
+    func save(
+        identification: StampIdentification,
+        obverse: UIImage?,
+        obverseImageURL: URL? = nil,
+        reverse: UIImage?,
+        rawResponse: String
+    ) throws -> Int {
         try ensureOpen()
         let recordID = UUID().uuidString
-        let obversePath = try ImageStorage.save(obverse, named: "\(recordID)-obverse")
+        let obversePath: String
+        if let obverseImageURL {
+            obversePath = try ImageStorage.saveExistingImageFile(at: obverseImageURL, named: "\(recordID)-obverse")
+        } else {
+            obversePath = try ImageStorage.save(obverse, named: "\(recordID)-obverse")
+        }
         let reversePath = try ImageStorage.save(reverse, named: "\(recordID)-reverse")
         let now = ISO8601DateFormatter().string(from: Date())
 

@@ -118,9 +118,24 @@ final class AppState: ObservableObject {
     }
 
     @discardableResult
-    func save(identification: StampIdentification, obverse: UIImage?, reverse: UIImage?, rawResponse: String) throws -> Int {
-        let recordID = try database.save(identification: identification, obverse: obverse, reverse: reverse, rawResponse: rawResponse)
-        refreshSavedStamps()
+    func save(
+        identification: StampIdentification,
+        obverse: UIImage?,
+        obverseImageURL: URL? = nil,
+        reverse: UIImage?,
+        rawResponse: String,
+        refreshAfterSave: Bool = true
+    ) throws -> Int {
+        let recordID = try database.save(
+            identification: identification,
+            obverse: obverse,
+            obverseImageURL: obverseImageURL,
+            reverse: reverse,
+            rawResponse: rawResponse
+        )
+        if refreshAfterSave {
+            refreshSavedStamps()
+        }
         return recordID
     }
 

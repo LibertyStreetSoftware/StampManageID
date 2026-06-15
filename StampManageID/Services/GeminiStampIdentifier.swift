@@ -33,33 +33,43 @@ final class GeminiStampIdentifier {
 
     func identify(obverse: UIImage?, reverse: UIImage?) async throws -> IdentificationResult {
         guard let obverse else { throw StampIdentificationError.missingImage }
+        let prompt = try loadPrompt()
+        let obverseData = try ImageStorage.jpegData(for: obverse, maxDimension: Self.geminiImageMaxDimension, compressionQuality: Self.geminiJPEGQuality)
+        let reverseData = try reverse.map {
+            try ImageStorage.jpegData(for: $0, maxDimension: Self.geminiImageMaxDimension, compressionQuality: Self.geminiJPEGQuality)
+        }
+        return try await identify(prompt: prompt, obverseJPEGData: obverseData, reverseJPEGData: reverseData)
+    }
 
+    func identify(obverseImageURL: URL, reverseImageURL: URL? = nil) async throws -> IdentificationResult {
+        let prompt = try loadPrompt()
+        let obverseData = try ImageStorage.jpegData(from: obverseImageURL, maxDimension: Self.geminiImageMaxDimension, compressionQuality: Self.geminiJPEGQuality)
+        let reverseData = try reverseImageURL.map {
+            try ImageStorage.jpegData(from: $0, maxDimension: Self.geminiImageMaxDimension, compressionQuality: Self.geminiJPEGQuality)
+        }
+        return try await identify(prompt: prompt, obverseJPEGData: obverseData, reverseJPEGData: reverseData)
+    }
+
+    private func identify(prompt: String, obverseJPEGData: Data, reverseJPEGData: Data?) async throws -> IdentificationResult {
         let apiKey = "REDACTED_GEMINI_API_KEY"
         //let apiKey = apiKeyProvider().trimmingCharacters(in: .whitespacesAndNewlines)
         //guard !apiKey.isEmpty else {
         //    throw StampIdentificationError.missingAPIKey
         //}
 
-        guard let promptURL = Bundle.main.url(forResource: "prompt1", withExtension: "txt"),
-              let prompt = try? String(contentsOf: promptURL) else {
-            throw StampIdentificationError.missingPrompt
-        }
-
-        let payload = try GeminiRequest(
+        let bodyFileURL = try GeminiRequestBodyFile.make(
             prompt: prompt,
-            obverse: obverse,
-            reverse: reverse
+            obverseJPEGData: obverseJPEGData,
+            reverseJPEGData: reverseJPEGData
         )
+        defer { try? FileManager.default.removeItem(at: bodyFileURL) }
 
-        let gemini_apiKey = apiKey
-        //let gemini_apiKey = "REDACTED_GEMINI_API_KEY"
-        let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-pro-preview:generateContent?key=\(gemini_apiKey)")!
+        let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-pro-preview:generateContent?key=\(apiKey)")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONEncoder().encode(payload)
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await URLSession.shared.upload(for: request, fromFile: bodyFileURL)
         guard let httpResponse = response as? HTTPURLResponse,
               (200..<300).contains(httpResponse.statusCode) else {
             let body = String(data: data, encoding: .utf8) ?? ""
@@ -87,6 +97,17 @@ final class GeminiStampIdentifier {
             throw StampIdentificationError.malformedJSON(rawText)
         }
     }
+
+    private func loadPrompt() throws -> String {
+        guard let promptURL = Bundle.main.url(forResource: "prompt1", withExtension: "txt"),
+              let prompt = try? String(contentsOf: promptURL) else {
+            throw StampIdentificationError.missingPrompt
+        }
+        return prompt
+    }
+
+    private static let geminiImageMaxDimension: CGFloat = 1200
+    private static let geminiJPEGQuality: CGFloat = 0.68
 
     private static func decodeIdentifications(from data: Data) throws -> [StampIdentification] {
         let decoder = JSONDecoder()
@@ -174,71 +195,60 @@ final class GeminiStampIdentifier {
     }
 }
 
-private struct GeminiRequest: Encodable {
-    let contents: [GeminiContent]
-    let generationConfig: GeminiGenerationConfig
+private enum GeminiRequestBodyFile {
+    static func make(prompt: String, obverseJPEGData: Data, reverseJPEGData: Data?) throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("gemini-request-\(UUID().uuidString).json")
+        FileManager.default.createFile(atPath: url.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: url)
+        defer { try? handle.close() }
 
-    init(prompt: String, obverse: UIImage, reverse: UIImage?) throws {
-        var parts = [
-            GeminiPart(text: prompt),
-            GeminiPart(text: "Analyze the obverse/front stamp image first."),
-            try GeminiPart(image: obverse)
-        ]
+        try write("{\"contents\":[{\"role\":\"user\",\"parts\":[", to: handle)
+        try writeTextPart(prompt, to: handle)
+        try write(",", to: handle)
+        try writeTextPart("Analyze the obverse/front stamp image first.", to: handle)
+        try write(",", to: handle)
+        try writeImagePart(obverseJPEGData, to: handle)
 
-        if let reverse {
-            parts.append(GeminiPart(text: "Also analyze this reverse/back image for gum, hinge marks, faults, or postal stationery evidence."))
-            parts.append(try GeminiPart(image: reverse))
+        if let reverseJPEGData {
+            try write(",", to: handle)
+            try writeTextPart("Also analyze this reverse/back image for gum, hinge marks, faults, or postal stationery evidence.", to: handle)
+            try write(",", to: handle)
+            try writeImagePart(reverseJPEGData, to: handle)
         }
 
-        contents = [GeminiContent(role: "user", parts: parts)]
-        generationConfig = GeminiGenerationConfig(responseMimeType: "application/json")
+        try write("]}],\"generationConfig\":{\"responseMimeType\":\"application/json\"}}", to: handle)
+        return url
+    }
+
+    private static func writeTextPart(_ text: String, to handle: FileHandle) throws {
+        try write("{\"text\":", to: handle)
+        let encodedText = try JSONEncoder().encode(text)
+        try handle.write(contentsOf: encodedText)
+        try write("}", to: handle)
+    }
+
+    private static func writeImagePart(_ jpegData: Data, to handle: FileHandle) throws {
+        try write("{\"inlineData\":{\"mimeType\":\"image/jpeg\",\"data\":\"", to: handle)
+        try autoreleasepool {
+            let base64Data = jpegData.base64EncodedData()
+            try handle.write(contentsOf: base64Data)
+        }
+        try write("\"}}", to: handle)
+    }
+
+    private static func write(_ string: String, to handle: FileHandle) throws {
+        guard let data = string.data(using: .utf8) else { return }
+        try handle.write(contentsOf: data)
     }
 }
 
-private struct GeminiContent: Encodable, Decodable {
-    let role: String?
+private struct GeminiContent: Decodable {
     let parts: [GeminiPart]
 }
 
-private struct GeminiPart: Encodable, Decodable {
+private struct GeminiPart: Decodable {
     var text: String?
-    var inlineData: GeminiInlineData?
-
-    enum CodingKeys: String, CodingKey {
-        case text
-        case inlineData
-    }
-
-    init(text: String) {
-        self.text = text
-        self.inlineData = nil
-    }
-
-    init(image: UIImage) throws {
-        guard let data = image.jpegData(compressionQuality: 0.86) else {
-            throw StampIdentificationError.missingImage
-        }
-        text = nil
-        inlineData = GeminiInlineData(mimeType: "image/jpeg", data: data.base64EncodedString())
-    }
-}
-
-private struct GeminiInlineData: Encodable, Decodable {
-    let mimeType: String
-    let data: String
-
-    enum CodingKeys: String, CodingKey {
-        case mimeType
-        case data
-    }
-}
-
-private struct GeminiGenerationConfig: Encodable {
-    let responseMimeType: String
-
-    enum CodingKeys: String, CodingKey {
-        case responseMimeType
-    }
 }
 
 private struct GeminiResponse: Decodable {
