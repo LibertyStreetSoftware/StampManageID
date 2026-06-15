@@ -56,10 +56,15 @@ struct BulkIdentificationView: View {
                     Button {
                         resetBulkList()
                     } label: {
-                        Text("🔄")
+                        Text("Reset")
+                            .font(.headline)
+                            .foregroundStyle(.red)
+                            .frame(minWidth: 72)
                     }
+                    .buttonStyle(.plain)
                     .accessibilityLabel("Reset")
                     .disabled(stampImages.isEmpty && pickerItems.isEmpty)
+                    .offset(x: 18)
                 }
 
                 ToolbarItemGroup(placement: .topBarTrailing) {
