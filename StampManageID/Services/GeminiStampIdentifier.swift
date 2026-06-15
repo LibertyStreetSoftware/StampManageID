@@ -72,7 +72,7 @@ final class GeminiStampIdentifier {
             throw StampIdentificationError.invalidResponse
         }
 
-        guard let cleanedJSON = Self.extractJSONObject(from: rawText) else {
+        guard let cleanedJSON = Self.extractJSONPayload(from: rawText) else {
             throw StampIdentificationError.malformedJSON(rawText)
         }
 
@@ -81,14 +81,34 @@ final class GeminiStampIdentifier {
         }
 
         do {
-            let identification = try JSONDecoder().decode(StampIdentification.self, from: jsonData)
-            return IdentificationResult(identification: identification, rawResponse: rawText)
+            let identifications = try Self.decodeIdentifications(from: jsonData)
+            return IdentificationResult(identifications: identifications, rawResponse: rawText)
         } catch {
             throw StampIdentificationError.malformedJSON(rawText)
         }
     }
 
-    private static func extractJSONObject(from text: String) -> String? {
+    private static func decodeIdentifications(from data: Data) throws -> [StampIdentification] {
+        let decoder = JSONDecoder()
+        let jsonObject = try JSONSerialization.jsonObject(with: data)
+
+        if jsonObject is [[String: Any]] {
+            return try decoder.decode([StampIdentification].self, from: data)
+        }
+
+        if let dictionary = jsonObject as? [String: Any] {
+            for key in ["stamps", "identifications", "results", "items"] {
+                if let stampObjects = dictionary[key] as? [[String: Any]] {
+                    let stampData = try JSONSerialization.data(withJSONObject: stampObjects)
+                    return try decoder.decode([StampIdentification].self, from: stampData)
+                }
+            }
+        }
+
+        return [try decoder.decode(StampIdentification.self, from: data)]
+    }
+
+    private static func extractJSONPayload(from text: String) -> String? {
         let trimmedText = text
             .replacingOccurrences(of: "```json", with: "")
             .replacingOccurrences(of: "```JSON", with: "")
@@ -96,17 +116,28 @@ final class GeminiStampIdentifier {
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
         if let data = trimmedText.data(using: .utf8),
-           (try? JSONSerialization.jsonObject(with: data)) is [String: Any] {
+           let jsonObject = try? JSONSerialization.jsonObject(with: data),
+           jsonObject is [String: Any] || jsonObject is [[String: Any]] {
             return trimmedText
         }
 
-        var objectStart: String.Index?
+        for delimiter in [(open: Character("{"), close: Character("}")), (open: Character("["), close: Character("]"))] {
+            if let payload = extractBalancedJSON(from: trimmedText, openingDelimiter: delimiter.open, closingDelimiter: delimiter.close) {
+                return payload
+            }
+        }
+
+        return nil
+    }
+
+    private static func extractBalancedJSON(from text: String, openingDelimiter: Character, closingDelimiter: Character) -> String? {
+        var payloadStart: String.Index?
         var depth = 0
         var isInsideString = false
         var isEscaped = false
 
-        for index in trimmedText.indices {
-            let character = trimmedText[index]
+        for index in text.indices {
+            let character = text[index]
 
             if isInsideString {
                 if isEscaped {
@@ -121,18 +152,19 @@ final class GeminiStampIdentifier {
 
             if character == "\"" {
                 isInsideString = true
-            } else if character == "{" {
+            } else if character == openingDelimiter {
                 if depth == 0 {
-                    objectStart = index
+                    payloadStart = index
                 }
                 depth += 1
-            } else if character == "}" {
+            } else if character == closingDelimiter {
                 depth -= 1
-                if depth == 0, let objectStart {
-                    let objectText = String(trimmedText[objectStart...index])
-                    if let data = objectText.data(using: .utf8),
-                       (try? JSONSerialization.jsonObject(with: data)) is [String: Any] {
-                        return objectText
+                if depth == 0, let payloadStart {
+                    let payloadText = String(text[payloadStart...index])
+                    if let data = payloadText.data(using: .utf8),
+                       let jsonObject = try? JSONSerialization.jsonObject(with: data),
+                       jsonObject is [String: Any] || jsonObject is [[String: Any]] {
+                        return payloadText
                     }
                 }
             }

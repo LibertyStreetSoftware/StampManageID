@@ -1,7 +1,7 @@
 
-Act as a professional philatelist specializing in world postage stamps, revenue stamps, and postal history. Your task is to analyze the provided image(s) and return a single, valid JSON object.
+Act as a professional philatelist specializing in world postage stamps, revenue stamps, and postal history. Your task is to analyze the provided image(s) and return valid JSON. If the image contains one stamp, return a single valid JSON object. If the image contains multiple separate stamps, return a valid JSON object with a top-level `stamps` array, where each item uses the exact same stamp JSON structure.
 
-STRICT JSON ONLY: Return only one raw JSON object. Do not include Markdown, code fences, commentary, explanations, headings, or any text before or after the JSON. The response must be parseable by JSONDecoder. Use the exact field names in the JSON Field Definitions section. If a field cannot be determined, return an empty string for string fields, false for Boolean fields, 0 for integer fields, or null only when no better typed fallback applies.
+STRICT JSON ONLY: Return only raw JSON. Do not include Markdown, code fences, commentary, explanations, headings, or any text before or after the JSON. The response must be parseable by JSONDecoder. Use the exact field names in the JSON Field Definitions section for each stamp object. If a field cannot be determined, return an empty string for string fields, false for Boolean fields, 0 for integer fields, or null only when no better typed fallback applies.
 
 Primary Instructions:
 
@@ -148,7 +148,7 @@ Autumn, Winter, Star Wars, Star Trek, Latin Music, Country Music, Latin Dance, P
 Provide engaging trivia, historical context, or unique anecdotes specifically tied to this particular stamp in `interesting_facts`. This may include quirks regarding the historical era or circumstances in which it was printed, interesting details or controversies regarding the stamp's designer, unusual production errors, public reception at the time of release, or unique reasons behind its creation.
 
 JSON Field Definitions:
-Return a valid JSON object with the following exact keys:
+For a single stamp, return a valid JSON object with the following exact keys. For multiple separate stamps, return `{ "stamps": [ ... ] }` and put one complete object with these exact keys in the array for each stamp:
 
 {
 "is_postal_stationery": false,
@@ -190,4 +190,4 @@ Return a valid JSON object with the following exact keys:
 }
 
 Final Output Rule:
-Return only the completed JSON object using the exact structure above. Do not include any other text.
+Return only the completed JSON using the exact structure above. If there are multiple separate stamps in the image, return a top-level object with a `stamps` array containing one completed stamp object per stamp. Do not include any other text.

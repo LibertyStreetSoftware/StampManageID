@@ -9,20 +9,44 @@ struct IdentificationResultView: View {
     let reverseImage: UIImage?
     var onSave: ((Int) -> Void)?
 
+    @State private var selectedIdentificationIndex = 0
     @State private var saveMessage: String?
     @State private var pdfURL: URL?
     @State private var errorMessage: String?
+
+    private var selectedIdentification: StampIdentification {
+        guard result.identifications.indices.contains(selectedIdentificationIndex) else {
+            return result.identification
+        }
+        return result.identifications[selectedIdentificationIndex]
+    }
+
+    private var selectedRows: [StampFieldRow] {
+        selectedIdentification.fieldRows.filter { $0.label != "Stamp Size" }
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
+                    if result.hasMultipleIdentifications {
+                        Picker("Stamp", selection: $selectedIdentificationIndex) {
+                            ForEach(result.identifications.indices, id: \.self) { index in
+                                Text("Stamp \(index + 1)").tag(index)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .onChange(of: selectedIdentificationIndex) { _, _ in
+                            pdfURL = nil
+                        }
+                    }
+
                     HStack(spacing: 12) {
                         StampThumbnail(image: obverseImage)
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(result.identification.displayTitle)
+                            Text(selectedIdentification.displayTitle)
                                 .font(.title3.bold())
-                            Text(result.identification.subtitle)
+                            Text(selectedIdentification.subtitle)
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
@@ -32,11 +56,10 @@ struct IdentificationResultView: View {
                     .background(Color(.secondarySystemGroupedBackground))
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
-                    let rows = result.identification.fieldRows.filter { $0.label != "Stamp Size" }
                     VStack(spacing: 0) {
-                        ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                        ForEach(Array(selectedRows.enumerated()), id: \.element.id) { index, row in
                             FieldValueView(row: row)
-                            if index < rows.count - 1 {
+                            if index < selectedRows.count - 1 {
                                 Divider()
                             }
                         }
@@ -45,7 +68,7 @@ struct IdentificationResultView: View {
                     .background(Color(.secondarySystemGroupedBackground))
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
-                    if !result.identification.topics.isEmpty {
+                    if !selectedIdentification.topics.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
                             Text("Topics")
                                 .font(.headline)
@@ -55,7 +78,7 @@ struct IdentificationResultView: View {
                                 alignment: .leading,
                                 spacing: 8
                             ) {
-                                ForEach(result.identification.topics, id: \.self) { topic in
+                                ForEach(selectedIdentification.topics, id: \.self) { topic in
                                     Text(topic)
                                         .font(.subheadline.weight(.semibold))
                                         .lineLimit(2)
@@ -127,16 +150,24 @@ struct IdentificationResultView: View {
 
     private func saveStamp() {
         do {
-            let recordID = try appState.save(
-                identification: result.identification,
-                obverse: obverseImage,
-                reverse: reverseImage,
-                rawResponse: result.rawResponse
-            )
-            if let onSave {
-                onSave(recordID)
-            } else {
-                appState.showSavedStamp(id: recordID)
+            var savedRecordIDs: [Int] = []
+
+            for identification in result.identifications {
+                let recordID = try appState.save(
+                    identification: identification,
+                    obverse: obverseImage,
+                    reverse: reverseImage,
+                    rawResponse: result.rawResponse
+                )
+                savedRecordIDs.append(recordID)
+            }
+
+            if let firstRecordID = savedRecordIDs.first {
+                if let onSave {
+                    onSave(firstRecordID)
+                } else {
+                    appState.showSavedStamp(id: firstRecordID)
+                }
             }
             dismiss()
         } catch {
@@ -147,7 +178,7 @@ struct IdentificationResultView: View {
     private func createPDF() {
         do {
             pdfURL = try PDFExporter.export(
-                identification: result.identification,
+                identification: selectedIdentification,
                 obverse: obverseImage,
                 reverse: reverseImage
             )
