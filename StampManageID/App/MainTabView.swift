@@ -46,7 +46,7 @@ private struct StampTabBar: View {
 
     private let tabs: [StampTabItem] = [
         StampTabItem(tab: .browse, title: "Browse", systemImage: "rectangle.stack", selectedWidth: 126),
-        StampTabItem(tab: .identification, title: "Identification", systemImage: "viewfinder", selectedWidth: 146, requiresIdentificationAccess: true),
+        StampTabItem(tab: .identification, title: "Identify", systemImage: "viewfinder", selectedWidth: 126, requiresIdentificationAccess: true),
         StampTabItem(tab: .bulkIdentification, title: "Bulk Id", systemImage: "rectangle.stack.badge.plus", selectedWidth: 126, requiresIdentificationAccess: true),
         StampTabItem(tab: .reports, title: "Reports", systemImage: "chart.bar", selectedWidth: 118)
     ]

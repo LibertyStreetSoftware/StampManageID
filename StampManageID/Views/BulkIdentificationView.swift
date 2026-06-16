@@ -26,66 +26,100 @@ struct BulkIdentificationView: View {
         unidentifiedImages.count >= 2 && identifyingID == nil && !isBatchAdding && !isLoadingSelection
     }
 
+    private var bulkHeader: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 6) {
+                Button {
+                    appState.selectedTab = .browse
+                } label: {
+                    Text("Done")
+                        .lineLimit(1)
+                        .frame(width: 58)
+                }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+
+                Button {
+                    resetBulkList()
+                } label: {
+                    Text("Reset")
+                        .font(.headline)
+                        .foregroundStyle(.red)
+                        .lineLimit(1)
+                        .frame(width: 64)
+                }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .accessibilityLabel("Reset")
+                .disabled(stampImages.isEmpty && pickerItems.isEmpty)
+
+                Spacer(minLength: 4)
+
+                Button {
+                    if appState.hasActiveSubscription {
+                        Task { await batchAddUnidentifiedStamps() }
+                    } else {
+                        isShowingPaywall = true
+                    }
+                } label: {
+                    Text(appState.hasActiveSubscription ? "📥 Batch" : "🔒 Batch")
+                        .font(.headline)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .frame(width: 104)
+                }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .disabled(!canBatchAdd)
+
+                Button {
+                    isShowingPhotoPicker = true
+                } label: {
+                    Image(systemName: "photo.badge.plus")
+                        .font(.title2)
+                        .frame(width: 42, height: 34)
+                }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .disabled(isLoadingSelection || identifyingID != nil || isBatchAdding)
+            }
+
+            Text("Bulk Stamp ID")
+                .font(.largeTitle.bold())
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+
+            Divider()
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
+        .padding(.bottom, 8)
+        .background(Color(.systemBackground))
+    }
+
     var body: some View {
         NavigationStack {
-            Group {
-                if stampImages.isEmpty {
-                    ContentUnavailableView(
-                        "No Images Selected",
-                        systemImage: "photo.on.rectangle",
-                        description: Text("Select the front image of all the stamps you want to identify.")
-                    )
-                } else {
-                    List {
-                        ForEach(stampImages) { item in
-                            bulkRow(for: item)
+            VStack(spacing: 0) {
+                bulkHeader
+
+                Group {
+                    if stampImages.isEmpty {
+                        ContentUnavailableView(
+                            "No Images Selected",
+                            systemImage: "photo.on.rectangle",
+                            description: Text("Select the front image of all the stamps you want to identify.")
+                        )
+                    } else {
+                        List {
+                            ForEach(stampImages) { item in
+                                bulkRow(for: item)
+                            }
                         }
+                        .listStyle(.plain)
                     }
-                    .listStyle(.plain)
                 }
             }
-            .navigationTitle("Bulk Stamp ID")
-            .toolbar {
-                ToolbarItemGroup(placement: .topBarLeading) {
-                    Button("Done") {
-                        appState.selectedTab = .browse
-                    }
-
-                    Button {
-                        resetBulkList()
-                    } label: {
-                        Text("Reset")
-                            .font(.headline)
-                            .foregroundStyle(.red)
-                            .fixedSize()
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Reset")
-                    .disabled(stampImages.isEmpty && pickerItems.isEmpty)
-                }
-
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button {
-                        if appState.hasActiveSubscription {
-                            Task { await batchAddUnidentifiedStamps() }
-                        } else {
-                            isShowingPaywall = true
-                        }
-                    } label: {
-                        Text(appState.hasActiveSubscription ? "📥 Batch" : "🔒 Batch")
-                    }
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.capsule)
-                    .disabled(!canBatchAdd)
-
-                    Button {
-                        isShowingPhotoPicker = true
-                    } label: {
-                        Label(stampImages.isEmpty ? "Select Photos" : "Add Photos", systemImage: "photo.badge.plus")
-                    }
-                    .disabled(isLoadingSelection || identifyingID != nil || isBatchAdding)
-                }
-            }
+            .navigationBarHidden(true)
             .photosPicker(
                 isPresented: $isShowingPhotoPicker,
                 selection: $pickerItems,
