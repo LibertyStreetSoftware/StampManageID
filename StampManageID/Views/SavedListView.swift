@@ -27,6 +27,7 @@ struct SavedListView: View {
                 stamp.category,
                 stamp.stampCategory,
                 stamp.designSubject,
+                stamp.textOnStamp,
                 stamp.topic1,
                 stamp.topic2,
                 stamp.topic3,
