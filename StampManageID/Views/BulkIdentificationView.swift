@@ -46,25 +46,22 @@ struct BulkIdentificationView: View {
             }
             .navigationTitle("Bulk Stamp ID")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItemGroup(placement: .topBarLeading) {
                     Button("Done") {
                         appState.selectedTab = .browse
                     }
-                }
 
-                ToolbarItem(placement: .principal) {
                     Button {
                         resetBulkList()
                     } label: {
                         Text("Reset")
                             .font(.headline)
                             .foregroundStyle(.red)
-                            .frame(minWidth: 72)
+                            .fixedSize()
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Reset")
                     .disabled(stampImages.isEmpty && pickerItems.isEmpty)
-                    .offset(x: 18)
                 }
 
                 ToolbarItemGroup(placement: .topBarTrailing) {

@@ -44,6 +44,7 @@
 		E84EBBD52FDF5A9A00830D73 /* RevenueCatUI in Frameworks */ = {isa = PBXBuildFile; productRef = E84EBBD42FDF5A9A00830D73 /* RevenueCatUI */; };
 		E84EBBD72FDF737D00830D73 /* SubscriptionPaywallPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E84EBBD62FDF737D00830D73 /* SubscriptionPaywallPresenter.swift */; };
 		E8B592C62FE03216009FE538 /* StampImageSegmenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8B592C52FE03216009FE538 /* StampImageSegmenter.swift */; };
+		E8B592CA2FE0CC71009FE538 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = E8B592C92FE0CC71009FE538 /* LaunchScreen.storyboard */; };
 		F70A7C2EFE258D7E5C03B8B0 /* StampRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = D027E2072882B66A0504E135 /* StampRecord.swift */; };
 /* End PBXBuildFile section */
 
@@ -82,6 +83,7 @@
 		E84EBBD12FDF583A00830D73 /* SubscriptionPaywallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionPaywallView.swift; sourceTree = "<group>"; };
 		E84EBBD62FDF737D00830D73 /* SubscriptionPaywallPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionPaywallPresenter.swift; sourceTree = "<group>"; };
 		E8B592C52FE03216009FE538 /* StampImageSegmenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StampImageSegmenter.swift; sourceTree = "<group>"; };
+		E8B592C92FE0CC71009FE538 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
 		F780BA2E003A745632851D39 /* SavedListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedListView.swift; sourceTree = "<group>"; };
 		FAE8EDF0D8C14595B9D09816 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
 		FDB3887A55629A5F5A84C416 /* IdentificationResult.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IdentificationResult.swift; sourceTree = "<group>"; };
@@ -149,6 +151,7 @@
 				C46F9DD6AD5AC5D26FFC3970 /* stampdata.db */,
 				371B13139641164991263B5C /* coinmng.png */,
 				E80E39012FDBF30D00CF4C76 /* Assets.xcassets */,
+				E8B592C92FE0CC71009FE538 /* LaunchScreen.storyboard */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -289,6 +292,7 @@
 				C2F20B92EFC03822D92B16D8 /* prompt1.txt in Resources */,
 				29F74E996AD765946C3F5F4F /* stampdata.db in Resources */,
 				E80E39022FDBF30D00CF4C76 /* Assets.xcassets in Resources */,
+				E8B592CA2FE0CC71009FE538 /* LaunchScreen.storyboard in Resources */,
 				931F324BC6FE08AFA58257C1 /* coinmng.png in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -360,6 +364,7 @@
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -390,6 +395,7 @@
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;

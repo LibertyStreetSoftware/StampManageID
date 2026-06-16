@@ -1,3 +1,4 @@
+import RevenueCat
 import SwiftUI
 
 enum AppTab: Hashable {
@@ -20,9 +21,37 @@ final class AppState: ObservableObject {
     @Published var subscriptionState: SubscriptionState = .notConfigured
     @Published var hasActiveSubscription = false
     @Published var subscriptionExpirationDate: Date?
+    @Published private(set) var firstUseDate: Date
 
     let database = StampDatabase()
     private let subscriptionService = SubscriptionService()
+    private let firstUseDateKey = "firstUseDate"
+    private let lastSubscriptionExpirationDateKey = "lastSubscriptionExpirationDate"
+
+    init() {
+        let defaults = UserDefaults.standard
+        if let storedFirstUseDate = defaults.object(forKey: firstUseDateKey) as? Date {
+            firstUseDate = storedFirstUseDate
+        } else {
+            let now = Date()
+            firstUseDate = now
+            defaults.set(now, forKey: firstUseDateKey)
+        }
+
+        subscriptionExpirationDate = defaults.object(forKey: lastSubscriptionExpirationDateKey) as? Date
+    }
+
+    var isIdentificationAccessAllowed: Bool {
+        if hasActiveSubscription {
+            return true
+        }
+
+        if let subscriptionExpirationDate {
+            return Date() < subscriptionExpirationDate.addingTimeInterval(5 * 24 * 60 * 60)
+        }
+
+        return Date() < firstUseDate.addingTimeInterval(7 * 24 * 60 * 60)
+    }
 
     func prepareDatabase() {
         do {
@@ -61,7 +90,7 @@ final class AppState: ObservableObject {
         do {
             let customerInfo = try await subscriptionService.customerInfo()
             hasActiveSubscription = subscriptionService.hasActiveEntitlement(in: customerInfo)
-            subscriptionExpirationDate = hasActiveSubscription ? subscriptionService.expirationDate(in: customerInfo) : nil
+            updateSubscriptionExpirationDate(from: customerInfo)
             subscriptionState = hasActiveSubscription ? .active : .inactive
         } catch {
             hasActiveSubscription = false
@@ -88,6 +117,15 @@ final class AppState: ObservableObject {
             hasActiveSubscription = false
             subscriptionExpirationDate = nil
             subscriptionState = .failed(error.localizedDescription)
+        }
+    }
+
+    private func updateSubscriptionExpirationDate(from customerInfo: CustomerInfo) {
+        if let expirationDate = subscriptionService.expirationDate(in: customerInfo) {
+            subscriptionExpirationDate = expirationDate
+            UserDefaults.standard.set(expirationDate, forKey: lastSubscriptionExpirationDateKey)
+        } else {
+            subscriptionExpirationDate = UserDefaults.standard.object(forKey: lastSubscriptionExpirationDateKey) as? Date
         }
     }
 
