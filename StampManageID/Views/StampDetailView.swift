@@ -110,6 +110,9 @@ struct StampDetailView: View {
                                 TopicChip(
                                     topic: topic,
                                     showsDeleteButton: topicPendingDeletion == topic,
+                                    onTap: {
+                                        showTopicInBrowse(topic)
+                                    },
                                     onLongPress: {
                                         topicPendingDeletion = topic
                                     },
@@ -315,6 +318,11 @@ struct StampDetailView: View {
         }
     }
 
+    private func showTopicInBrowse(_ topic: String) {
+        appState.showBrowseTopic(topic)
+        dismiss()
+    }
+
     private func deleteTopic(_ topic: String) {
         let updatedTopics = topics.filter { $0 != topic }
         do {
@@ -451,33 +459,56 @@ private struct RarityScaleView: View {
 private struct TopicChip: View {
     let topic: String
     let showsDeleteButton: Bool
+    let onTap: () -> Void
     let onLongPress: () -> Void
     let onDelete: () -> Void
 
+    @State private var isShowingTapFeedback = false
+
     var body: some View {
-        Text(topic)
-            .font(.subheadline.weight(.semibold))
-            .lineLimit(2)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(Color.stampTeal.opacity(0.18))
-            .foregroundStyle(Color.stampTeal)
-            .clipShape(Capsule())
-            .overlay(alignment: .topTrailing) {
-                if showsDeleteButton {
-                    Button(action: onDelete) {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(.white, Color.red)
-                    }
-                    .buttonStyle(.plain)
-                    .offset(x: 7, y: -7)
-                    .accessibilityLabel("Delete topic \(topic)")
+        Button(action: handleTap) {
+            Text(topic)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(2)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(isShowingTapFeedback ? Color.stampTeal.opacity(0.34) : Color.stampTeal.opacity(0.18))
+                .foregroundStyle(isShowingTapFeedback ? .white : Color.stampTeal)
+                .clipShape(Capsule())
+                .overlay {
+                    Capsule()
+                        .stroke(Color.stampTeal.opacity(isShowingTapFeedback ? 0.95 : 0), lineWidth: 2)
                 }
+                .scaleEffect(isShowingTapFeedback ? 0.94 : 1)
+        }
+        .buttonStyle(.plain)
+        .simultaneousGesture(LongPressGesture().onEnded { _ in onLongPress() })
+        .overlay(alignment: .topTrailing) {
+            if showsDeleteButton {
+                Button(action: onDelete) {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.white, Color.red)
+                }
+                .buttonStyle(.plain)
+                .offset(x: 7, y: -7)
+                .accessibilityLabel("Delete topic \(topic)")
             }
-            .onLongPressGesture(perform: onLongPress)
-            .padding(.top, showsDeleteButton ? 7 : 0)
-            .padding(.trailing, showsDeleteButton ? 7 : 0)
+        }
+        .padding(.top, showsDeleteButton ? 7 : 0)
+        .padding(.trailing, showsDeleteButton ? 7 : 0)
+        .accessibilityLabel("Show topic \(topic)")
+        .animation(.snappy(duration: 0.12), value: isShowingTapFeedback)
+    }
+
+    private func handleTap() {
+        withAnimation(.snappy(duration: 0.12)) {
+            isShowingTapFeedback = true
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+            onTap()
+        }
     }
 }
 

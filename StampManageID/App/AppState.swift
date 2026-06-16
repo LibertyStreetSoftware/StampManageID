@@ -9,12 +9,22 @@ enum AppTab: Hashable {
     case settings
 }
 
+struct BrowseTopicSelectionRequest: Equatable {
+    let id = UUID()
+    let topic: String
+
+    static func == (lhs: BrowseTopicSelectionRequest, rhs: BrowseTopicSelectionRequest) -> Bool {
+        lhs.id == rhs.id
+    }
+}
+
 @MainActor
 final class AppState: ObservableObject {
     @Published var selectedTab: AppTab = .browse
     @Published var identificationResetRequest = 0
     @Published var bulkPhotoSelectionRequest = 0
     @Published var savedStampNavigationRequestID: Int?
+    @Published var browseTopicSelectionRequest: BrowseTopicSelectionRequest?
     @Published var savedStamps: [StampRecord] = []
     @Published var countryNames: [String] = []
     @Published var databaseStatus = "Not loaded"
@@ -180,6 +190,11 @@ final class AppState: ObservableObject {
     func showSavedStamp(id: Int) {
         selectedTab = .browse
         savedStampNavigationRequestID = id
+    }
+
+    func showBrowseTopic(_ topic: String) {
+        selectedTab = .browse
+        browseTopicSelectionRequest = BrowseTopicSelectionRequest(topic: topic)
     }
 
     func resetIdentificationForNewCapture() {

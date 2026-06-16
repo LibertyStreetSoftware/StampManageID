@@ -15,6 +15,7 @@ struct SavedListView: View {
     @State private var isShowingSettings = false
     @State private var selectedRecordForNavigation: StampRecord?
     @State private var lastHandledSavedStampRequestID: Int?
+    @State private var lastHandledBrowseTopicRequestID: UUID?
     @State private var errorMessage: String?
 
     private var filteredRecords: [StampRecord] {
@@ -210,9 +211,13 @@ struct SavedListView: View {
             .onAppear {
                 appState.refreshSavedStamps()
                 handleSavedStampNavigationRequest(appState.savedStampNavigationRequestID)
+                handleBrowseTopicSelectionRequest(appState.browseTopicSelectionRequest)
             }
             .onChange(of: appState.savedStampNavigationRequestID) { _, requestID in
                 handleSavedStampNavigationRequest(requestID)
+            }
+            .onChange(of: appState.browseTopicSelectionRequest) { _, request in
+                handleBrowseTopicSelectionRequest(request)
             }
             .onChange(of: appState.savedStamps) { _, _ in
                 handleSavedStampNavigationRequest(appState.savedStampNavigationRequestID)
@@ -473,6 +478,19 @@ struct SavedListView: View {
         selectedTopic = nil
         endSelecting()
         selectedRecordForNavigation = record
+    }
+
+    private func handleBrowseTopicSelectionRequest(_ request: BrowseTopicSelectionRequest?) {
+        guard let request, request.id != lastHandledBrowseTopicRequestID else { return }
+        lastHandledBrowseTopicRequestID = request.id
+        searchText = ""
+        grouping = .topic
+        selectedCountry = nil
+        selectedCategoryCountry = nil
+        selectedStampCategory = nil
+        selectedTopic = request.topic
+        selectedRecordForNavigation = nil
+        endSelecting()
     }
 
     private var topBar: some View {
