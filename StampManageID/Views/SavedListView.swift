@@ -636,7 +636,7 @@ struct SavedListView: View {
 
     private var emptyState: some View {
         VStack(spacing: 16) {
-            Image(systemName: "postage")
+            Image(systemName: "stamp")
                 .font(.system(size: 54, weight: .semibold))
             Text("No saved stamps yet")
                 .font(.title2.bold())
@@ -707,7 +707,7 @@ private struct AboutView: View {
         NavigationStack {
             Form {
                 Section("App") {
-                    LabeledContent("Name", value: "StampManage ID")
+                    LabeledContent("Name", value: "StampManage Identifier")
                     LabeledContent("Version", value: "2026")
                 }
 
