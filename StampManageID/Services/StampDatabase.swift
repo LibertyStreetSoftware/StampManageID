@@ -466,6 +466,27 @@ final class StampDatabase {
         }
     }
 
+    func deleteStamps(records: [StampRecord]) throws {
+        try ensureOpen()
+        guard !records.isEmpty else { return }
+
+        guard sqlite3_exec(db, "BEGIN IMMEDIATE TRANSACTION;", nil, nil, nil) == SQLITE_OK else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
+
+        do {
+            try deleteStamps(ids: Set(records.map(\.id)))
+            try decrementDailyStats(forDeleted: records)
+
+            guard sqlite3_exec(db, "COMMIT;", nil, nil, nil) == SQLITE_OK else {
+                throw StampDatabaseError.executeFailed(lastError)
+            }
+        } catch {
+            sqlite3_exec(db, "ROLLBACK;", nil, nil, nil)
+            throw error
+        }
+    }
+
     private func createStampsTableIfNeeded() throws {
         let sql = """
         CREATE TABLE IF NOT EXISTS stamps (
@@ -613,6 +634,45 @@ final class StampDatabase {
 
         guard sqlite3_step(statement) == SQLITE_DONE else {
             throw StampDatabaseError.executeFailed(lastError)
+        }
+    }
+
+    private func decrementDailyStats(forDeleted records: [StampRecord]) throws {
+        let isoFormatter = ISO8601DateFormatter()
+        var statsByDay: [String: DailyStampStats] = [:]
+
+        for record in records {
+            guard let createdDate = isoFormatter.date(from: record.createdAt) else { continue }
+            let day = Self.dayString(from: createdDate)
+            let current = statsByDay[day] ?? .empty
+            statsByDay[day] = DailyStampStats(
+                stampsEntered: current.stampsEntered + 1,
+                dailyValue: current.dailyValue + Self.decimalValue(from: record.identification.estimatedValue)
+            )
+        }
+
+        guard !statsByDay.isEmpty else { return }
+
+        let sql = "UPDATE stampsbyday SET stampsentered = MAX(0, stampsentered - ?), daliyvalue = MAX(0, daliyvalue - ?) WHERE day = ?;"
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        for (day, stats) in statsByDay {
+            try ensureDailyStatsRow(for: day)
+            sqlite3_reset(statement)
+            sqlite3_clear_bindings(statement)
+
+            var index: Int32 = 1
+            bind(stats.stampsEntered, to: statement, at: &index)
+            bind(stats.dailyValue, to: statement, at: &index)
+            bind(day, to: statement, at: &index)
+
+            guard sqlite3_step(statement) == SQLITE_DONE else {
+                throw StampDatabaseError.executeFailed(lastError)
+            }
         }
     }
 

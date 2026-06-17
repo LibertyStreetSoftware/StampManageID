@@ -239,8 +239,7 @@ final class AppState: ObservableObject {
     }
 
     func delete(records: [StampRecord]) throws {
-        let ids = Set(records.map(\.id))
-        try database.deleteStamps(ids: ids)
+        try database.deleteStamps(records: records)
 
         for record in records {
             ImageStorage.delete(path: record.obverseImagePath)
@@ -248,6 +247,7 @@ final class AppState: ObservableObject {
         }
 
         refreshSavedStamps()
+        refreshDailyStats()
     }
 
     func resetDatabase() throws {
