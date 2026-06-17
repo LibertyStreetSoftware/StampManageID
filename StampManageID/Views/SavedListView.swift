@@ -582,8 +582,15 @@ struct SavedListView: View {
         Image("AppIconPreview")
             .resizable()
             .scaledToFill()
-            .frame(width: 44, height: 44)
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .frame(width: 38, height: 38)
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .padding(6)
+            .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(.white.opacity(0.45), lineWidth: 1.5)
+            }
+            .shadow(color: .black.opacity(0.18), radius: 6, x: 0, y: 3)
             .accessibilityLabel("App menu")
     }
 
