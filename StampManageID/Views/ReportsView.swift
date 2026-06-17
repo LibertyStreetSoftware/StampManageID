@@ -15,12 +15,12 @@ struct ReportsView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Collection") {
+                Section {
                     LabeledContent("Saved stamps", value: "\(appState.savedStamps.count)")
                     LabeledContent("Countries", value: "\(Set(appState.savedStamps.map { $0.identification.country }.filter { !$0.isEmpty }).count)")
                 }
 
-                Section("Reports") {
+                Section {
                     Button {
                         createReport(.mostValuable)
                     } label: {
