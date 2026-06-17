@@ -194,6 +194,11 @@ struct ScanView: View {
             guard let obverseImage else { throw StampIdentificationError.missingImage }
             ImageStorage.clearTemporarySegmentFiles()
 
+            if let reverseImage {
+                result = try await identifySingleStamp(obverse: obverseImage, reverse: reverseImage)
+                return
+            }
+
             let segments = try StampImageSegmenter.segments(from: obverseImage)
             if segments.count >= 2 {
                 let segmentedResult = try await identifySegments(segments)
@@ -201,11 +206,21 @@ struct ScanView: View {
                 self.reverseImage = nil
                 result = segmentedResult
             } else {
-                result = try await identifier.identify(obverse: obverseImage, reverse: reverseImage)
+                result = try await identifier.identify(obverse: obverseImage, reverse: nil)
             }
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func identifySingleStamp(obverse: UIImage, reverse: UIImage) async throws -> IdentificationResult {
+        let identificationResult = try await identifier.identify(obverse: obverse, reverse: reverse)
+        guard identificationResult.hasMultipleIdentifications else { return identificationResult }
+
+        return IdentificationResult(
+            identification: identificationResult.identification,
+            rawResponse: identificationResult.rawResponse
+        )
     }
 
     private func identifySegments(_ segments: [StampImageSegment]) async throws -> IdentificationResult {
