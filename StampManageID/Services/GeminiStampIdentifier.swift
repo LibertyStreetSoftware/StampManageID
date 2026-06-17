@@ -51,12 +51,6 @@ final class GeminiStampIdentifier {
     }
 
     private func identify(prompt: String, obverseJPEGData: Data, reverseJPEGData: Data?) async throws -> IdentificationResult {
-        let apiKey = "REDACTED_GEMINI_API_KEY"
-        //let apiKey = apiKeyProvider().trimmingCharacters(in: .whitespacesAndNewlines)
-        //guard !apiKey.isEmpty else {
-        //    throw StampIdentificationError.missingAPIKey
-        //}
-
         let bodyFileURL = try GeminiRequestBodyFile.make(
             prompt: prompt,
             obverseJPEGData: obverseJPEGData,
@@ -64,10 +58,11 @@ final class GeminiStampIdentifier {
         )
         defer { try? FileManager.default.removeItem(at: bodyFileURL) }
 
-        let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-pro-preview:generateContent?key=\(apiKey)")!
+        let url = URL(string: "https://stamp-ai-worker.libertyst.workers.dev")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer test_secret_123", forHTTPHeaderField: "Authorization")
 
         let (data, response) = try await URLSession.shared.upload(for: request, fromFile: bodyFileURL)
         guard let httpResponse = response as? HTTPURLResponse,
@@ -76,11 +71,7 @@ final class GeminiStampIdentifier {
             throw StampIdentificationError.malformedJSON(body)
         }
 
-        let geminiResponse = try JSONDecoder().decode(GeminiResponse.self, from: data)
-        guard let rawText = geminiResponse.candidates.first?.content.parts.compactMap(\.text).joined(separator: "\n"),
-              !rawText.isEmpty else {
-            throw StampIdentificationError.invalidResponse
-        }
+        let rawText = try Self.responseText(from: data)
 
         guard let cleanedJSON = Self.extractJSONPayload(from: rawText) else {
             throw StampIdentificationError.malformedJSON(rawText)
@@ -108,6 +99,40 @@ final class GeminiStampIdentifier {
 
     private static let geminiImageMaxDimension: CGFloat = 1200
     private static let geminiJPEGQuality: CGFloat = 0.68
+
+    private static func responseText(from data: Data) throws -> String {
+        if let geminiResponse = try? JSONDecoder().decode(GeminiResponse.self, from: data),
+           let text = geminiResponse.candidates.first?.content.parts.compactMap(\.text).joined(separator: "\n"),
+           !text.isEmpty {
+            return text
+        }
+
+        if let jsonObject = try? JSONSerialization.jsonObject(with: data) {
+            if let dictionary = jsonObject as? [String: Any] {
+                for key in ["text", "response", "result", "output", "content", "rawResponse"] {
+                    if let text = dictionary[key] as? String,
+                       !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        return text
+                    }
+                }
+
+                for key in ["stamps", "identifications", "results", "items"] where dictionary[key] != nil {
+                    return String(data: data, encoding: .utf8) ?? ""
+                }
+            }
+
+            if jsonObject is [[String: Any]] {
+                return String(data: data, encoding: .utf8) ?? ""
+            }
+        }
+
+        if let text = String(data: data, encoding: .utf8),
+           !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return text
+        }
+
+        throw StampIdentificationError.invalidResponse
+    }
 
     private static func decodeIdentifications(from data: Data) throws -> [StampIdentification] {
         let decoder = JSONDecoder()
@@ -203,8 +228,21 @@ private enum GeminiRequestBodyFile {
         let handle = try FileHandle(forWritingTo: url)
         defer { try? handle.close() }
 
-        try write("{\"contents\":[{\"role\":\"user\",\"parts\":[", to: handle)
-        try writeTextPart(prompt, to: handle)
+        let trimmedPrompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        try write("{\"prompt\":", to: handle)
+        let encodedPrompt = try JSONEncoder().encode(trimmedPrompt)
+        try handle.write(contentsOf: encodedPrompt)
+        try write(",\"image\":", to: handle)
+        try writeBase64String(obverseJPEGData, to: handle)
+
+        if let reverseJPEGData {
+            try write(",\"reverseImage\":", to: handle)
+            try writeBase64String(reverseJPEGData, to: handle)
+        }
+
+        try write(",\"contents\":[{\"role\":\"user\",\"parts\":[", to: handle)
+        try writeTextPart(trimmedPrompt, to: handle)
         try write(",", to: handle)
         try writeTextPart("Analyze the obverse/front stamp image first.", to: handle)
         try write(",", to: handle)
@@ -230,11 +268,21 @@ private enum GeminiRequestBodyFile {
 
     private static func writeImagePart(_ jpegData: Data, to handle: FileHandle) throws {
         try write("{\"inlineData\":{\"mimeType\":\"image/jpeg\",\"data\":\"", to: handle)
+        try writeBase64Data(jpegData, to: handle)
+        try write("\"}}", to: handle)
+    }
+
+    private static func writeBase64String(_ data: Data, to handle: FileHandle) throws {
+        try write("\"", to: handle)
+        try writeBase64Data(data, to: handle)
+        try write("\"", to: handle)
+    }
+
+    private static func writeBase64Data(_ data: Data, to handle: FileHandle) throws {
         try autoreleasepool {
-            let base64Data = jpegData.base64EncodedData()
+            let base64Data = data.base64EncodedData()
             try handle.write(contentsOf: base64Data)
         }
-        try write("\"}}", to: handle)
     }
 
     private static func write(_ string: String, to handle: FileHandle) throws {

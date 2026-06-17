@@ -2,7 +2,14 @@ import Foundation
 import UIKit
 
 enum PDFExporter {
-    static func export(identification: StampIdentification, obverse: UIImage?, reverse: UIImage?) throws -> URL {
+    static func export(
+        identification: StampIdentification,
+        obverse: UIImage?,
+        reverse: UIImage?,
+        recordGUID: String = "",
+        createdAt: String = "",
+        updatedAt: String = ""
+    ) throws -> URL {
         let pageBounds = CGRect(x: 0, y: 0, width: 612, height: 792)
         let renderer = UIGraphicsPDFRenderer(bounds: pageBounds)
         let output = FileManager.default.temporaryDirectory
@@ -44,6 +51,45 @@ enum PDFExporter {
                 field.label.draw(in: CGRect(x: 36, y: y, width: 150, height: 18), withAttributes: labelAttributes)
                 field.value.draw(in: CGRect(x: 190, y: y, width: 380, height: 32), withAttributes: bodyAttributes)
                 y += max(20, field.value.height(constrainedTo: 380, attributes: bodyAttributes) + 8)
+            }
+
+            let topics = identification.topics.joined(separator: ", ")
+            if !topics.isEmpty {
+                if y > 724 {
+                    context.beginPage()
+                    y = 36
+                }
+                "Topics".draw(in: CGRect(x: 36, y: y, width: 150, height: 18), withAttributes: labelAttributes)
+                topics.draw(in: CGRect(x: 190, y: y, width: 380, height: 18), withAttributes: bodyAttributes)
+                y += 20
+            }
+
+            let metadataRows = [
+                ("Stamp ID", recordGUID),
+                ("Date Created", formattedTimestamp(createdAt)),
+                ("Date Modified", formattedTimestamp(updatedAt))
+            ].filter { !$0.1.isEmpty }
+
+            if !metadataRows.isEmpty {
+                if y > 700 {
+                    context.beginPage()
+                    y = 36
+                }
+
+                y += 8
+                UIColor.systemGray3.setStroke()
+                let separator = UIBezierPath()
+                separator.move(to: CGPoint(x: 36, y: y))
+                separator.addLine(to: CGPoint(x: pageBounds.width - 36, y: y))
+                separator.lineWidth = 0.75
+                separator.stroke()
+                y += 14
+
+                for row in metadataRows {
+                    row.0.draw(in: CGRect(x: 36, y: y, width: 150, height: 18), withAttributes: labelAttributes)
+                    row.1.draw(in: CGRect(x: 190, y: y, width: 380, height: 18), withAttributes: bodyAttributes)
+                    y += 20
+                }
             }
         }
 
@@ -457,6 +503,96 @@ enum PDFExporter {
         return output
     }
 
+    static func exportMostValuableStampsReport(records: [StampRecord]) throws -> URL {
+        let pageBounds = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let margins = UIEdgeInsets(top: 36, left: 36, bottom: 36, right: 36)
+        let contentWidth = pageBounds.width - margins.left - margins.right
+        let output = FileManager.default.temporaryDirectory
+            .appendingPathComponent("StampManage-Most-Valuable-25-Report-\(UUID().uuidString)")
+            .appendingPathExtension("pdf")
+
+        let titleAttributes = PDFTextAttributes.title
+        let subtotalAttributes = PDFTextAttributes.subtotal
+        let rowTitleAttributes = PDFTextAttributes.rowTitle
+        let rowBodyAttributes = PDFTextAttributes.rowBody
+        let rowDetailAttributes = PDFTextAttributes.rowDetail
+        let renderer = UIGraphicsPDFRenderer(bounds: pageBounds)
+        let sortedRecords = records
+            .sorted { lhs, rhs in
+                let lhsValue = PDFReportValue.highDecimalValue(from: lhs.identification.estimatedValue)
+                let rhsValue = PDFReportValue.highDecimalValue(from: rhs.identification.estimatedValue)
+                if lhsValue == rhsValue {
+                    return lhs.identification.displayTitle.localizedCaseInsensitiveCompare(rhs.identification.displayTitle) == .orderedAscending
+                }
+                return lhsValue > rhsValue
+            }
+            .prefix(25)
+
+        try renderer.writePDF(to: output) { context in
+            var y = margins.top
+            var pageNumber = 0
+
+            func beginPage() {
+                context.beginPage()
+                pageNumber += 1
+                y = margins.top
+                "Most Valuable 25 Stamps".draw(
+                    at: CGPoint(x: margins.left, y: y),
+                    withAttributes: titleAttributes
+                )
+
+                let generated = "Generated \(Date().formatted(date: .abbreviated, time: .shortened))"
+                generated.draw(
+                    in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
+                    withAttributes: rowDetailAttributes
+                )
+
+                "Page \(pageNumber)".draw(
+                    in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
+                    withAttributes: subtotalAttributes.rightAligned
+                )
+
+                y += 58
+            }
+
+            func ensureSpace(_ needed: CGFloat) {
+                if y + needed > pageBounds.height - margins.bottom {
+                    beginPage()
+                }
+            }
+
+            beginPage()
+
+            if sortedRecords.isEmpty {
+                "No stamps found.".draw(
+                    in: CGRect(x: margins.left, y: y, width: contentWidth, height: 24),
+                    withAttributes: rowBodyAttributes
+                )
+                return
+            }
+
+            for (index, record) in sortedRecords.enumerated() {
+                ensureSpace(88)
+                "#\(index + 1)".draw(
+                    in: CGRect(x: margins.left, y: y + 2, width: 28, height: 16),
+                    withAttributes: rowDetailAttributes
+                )
+                drawRecordRow(
+                    record,
+                    x: margins.left + 34,
+                    y: y,
+                    width: contentWidth - 34,
+                    titleAttributes: rowTitleAttributes,
+                    bodyAttributes: rowBodyAttributes,
+                    detailAttributes: rowDetailAttributes
+                )
+                y += 84
+            }
+        }
+
+        return output
+    }
+
     static func exportStampValueBreakdownReport(records: [StampRecord]) throws -> URL {
         let pageBounds = CGRect(x: 0, y: 0, width: 612, height: 792)
         let margins = UIEdgeInsets(top: 36, left: 36, bottom: 36, right: 36)
@@ -548,6 +684,17 @@ enum PDFExporter {
         }
 
         return output
+    }
+
+    private static func formattedTimestamp(_ timestamp: String) -> String {
+        guard !timestamp.isEmpty else { return "" }
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+
+        let date = formatter.date(from: timestamp) ?? ISO8601DateFormatter().date(from: timestamp)
+        guard let date else { return timestamp }
+
+        return date.formatted(date: .abbreviated, time: .shortened)
     }
 
     private static func drawRecordRow(
@@ -1001,15 +1148,22 @@ private enum PDFReportValue {
     }
 
     static func decimalValue(from text: String) -> Decimal {
+        decimalValues(from: text).first ?? .zero
+    }
+
+    static func highDecimalValue(from text: String) -> Decimal {
+        decimalValues(from: text).max() ?? .zero
+    }
+
+    private static func decimalValues(from text: String) -> [Decimal] {
         let allowed = CharacterSet(charactersIn: "0123456789.,")
         let tokens = text.components(separatedBy: allowed.inverted)
-        let numberStrings = tokens
+        return tokens
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
-
-        guard let firstNumber = numberStrings.first else { return .zero }
-        let normalized = firstNumber.replacingOccurrences(of: ",", with: "")
-        return Decimal(string: normalized) ?? .zero
+            .compactMap { token in
+                Decimal(string: token.replacingOccurrences(of: ",", with: ""))
+            }
     }
 }
 

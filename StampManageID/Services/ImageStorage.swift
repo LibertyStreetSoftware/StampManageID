@@ -27,6 +27,13 @@ enum ImageStorage {
         return "\(imageDirectoryName)/\(filename)"
     }
 
+    static func replaceImage(path: String, with image: UIImage) throws {
+        guard !path.isEmpty else { return }
+        let destinationURL = imageURL(for: path)
+        let data = try jpegData(for: image, maxDimension: storedImageMaxDimension, compressionQuality: 0.82)
+        try data.write(to: destinationURL, options: .atomic)
+    }
+
     static func saveTemporaryJPEG(_ image: UIImage, maxDimension: CGFloat = segmentImageMaxDimension) throws -> URL {
         let directory = try temporarySegmentDirectory()
         let filename = "segment-\(UUID().uuidString).jpg"
@@ -85,6 +92,20 @@ enum ImageStorage {
         }
 
         if path.hasPrefix("/"), let image = previewImage(from: URL(fileURLWithPath: path), maxDimension: 900) {
+            return image
+        }
+
+        return nil
+    }
+
+    static func loadOriginal(path: String) -> UIImage? {
+        guard !path.isEmpty else { return nil }
+
+        if let image = UIImage(contentsOfFile: imageURL(for: path).path) {
+            return image
+        }
+
+        if path.hasPrefix("/"), let image = UIImage(contentsOfFile: path) {
             return image
         }
 

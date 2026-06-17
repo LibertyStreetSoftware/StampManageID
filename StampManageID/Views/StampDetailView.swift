@@ -1,5 +1,6 @@
 import SwiftUI
 import SafariServices
+import UIKit
 
 struct StampDetailView: View {
     @EnvironmentObject private var appState: AppState
@@ -7,10 +8,13 @@ struct StampDetailView: View {
 
     let record: StampRecord
     @State private var selectedCountry: String
-    @State private var pdfURL: URL?
+    @State private var shareSheetItem: ShareSheetItem?
     @State private var errorMessage: String?
     @State private var googleSearchPage: GoogleSearchPage?
     @State private var selectedImage: StampDetailImage?
+    @State private var imageActionMenuTarget: StampImageActionTarget?
+    @State private var cropEditorTarget: StampImageCropTarget?
+    @State private var imageRefreshID = UUID()
     @State private var topics: [String]
     @State private var topicPendingDeletion: String?
     @State private var isShowingDeleteConfirmation = false
@@ -129,6 +133,11 @@ struct StampDetailView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
 
+                StampIdentifierView(value: stampIdentifier)
+                    .padding(.horizontal)
+                    .background(Color(.secondarySystemGroupedBackground))
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+
                 VStack(spacing: 0) {
                     TimestampFieldView(label: "Date Created", value: formattedTimestamp(record.createdAt))
                     Divider()
@@ -152,16 +161,10 @@ struct StampDetailView: View {
                         Label("Search Google", systemImage: "magnifyingglass")
                     }
 
-                    if let pdfURL {
-                        ShareLink(item: pdfURL) {
-                            Label("Share PDF", systemImage: "square.and.arrow.up")
-                        }
-                    } else {
-                        Button {
-                            createPDF()
-                        } label: {
-                            Label("Create PDF", systemImage: "doc.richtext")
-                        }
+                    Button {
+                        sharePDF()
+                    } label: {
+                        Label("Share", systemImage: "square.and.arrow.up")
                     }
 
                     Divider()
@@ -180,10 +183,27 @@ struct StampDetailView: View {
             SafariView(url: page.url)
                 .ignoresSafeArea()
         }
+        .sheet(item: $shareSheetItem) { item in
+            ActivityView(activityItems: [item.url])
+        }
         .fullScreenCover(item: $selectedImage) { item in
             ZoomableImageView(item: item) {
                 selectedImage = nil
             }
+        }
+        .fullScreenCover(item: $cropEditorTarget) { target in
+            StampImageCropView(
+                image: target.image,
+                onCancel: {
+                    cropEditorTarget = nil
+                },
+                onDone: { croppedImage in
+                    saveCroppedImage(croppedImage, to: target.path)
+                }
+            )
+        }
+        .overlay {
+            imageActionOverlay
         }
         .confirmationDialog(
             "Delete this stamp?",
@@ -219,6 +239,83 @@ struct StampDetailView: View {
             .joined(separator: " - ")
     }
 
+    private var stampIdentifier: String {
+        record.recordGUID.isEmpty ? "Database ID \(record.id)" : record.recordGUID
+    }
+
+    @ViewBuilder
+    private var imageActionOverlay: some View {
+        if let target = imageActionMenuTarget {
+            GeometryReader { proxy in
+                ZStack {
+                    Color.black.opacity(0.28)
+                        .ignoresSafeArea()
+                        .onTapGesture {
+                            imageActionMenuTarget = nil
+                        }
+
+                    VStack(alignment: .leading, spacing: 18) {
+                        Text("Adjust \(target.title) Image")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 8)
+
+                        VStack(spacing: 12) {
+                            imageActionButton(title: "Rotate Left", systemImage: "rotate.left") {
+                                applySelectedImageEdit(StampImageEditor.rotateLeft)
+                            }
+
+                            imageActionButton(title: "Rotate Right", systemImage: "rotate.right") {
+                                applySelectedImageEdit(StampImageEditor.rotateRight)
+                            }
+
+                            imageActionButton(title: "Crop", systemImage: "crop") {
+                                openCropEditor()
+                            }
+                        }
+                    }
+                    .padding(24)
+                    .frame(width: min(proxy.size.width - 48, 340), alignment: .leading)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            .stroke(Color.white.opacity(0.18), lineWidth: 1)
+                    }
+                    .shadow(color: Color.black.opacity(0.45), radius: 24, y: 12)
+                }
+            }
+            .transition(.opacity.combined(with: .scale(scale: 0.96)))
+        }
+    }
+
+    private func imageActionButton(title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: systemImage)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 28)
+
+                Text(title)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 20)
+            .frame(height: 56)
+            .frame(maxWidth: .infinity)
+            .background(Color.white.opacity(0.14), in: Capsule())
+            .overlay {
+                Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
     private var keyFactRows: [StampFieldRow] {
         rows(withLabels: ["Country", "Stamp Category", "Denomination", "Year", "Color"])
     }
@@ -245,18 +342,23 @@ struct StampDetailView: View {
     }
 
     private func detailImageButton(title: String, image: UIImage?, path: String) -> some View {
-        Button {
-            guard let image else { return }
-            selectedImage = StampDetailImage(
-                title: title,
-                image: image,
-                shareURL: ImageStorage.url(for: path)
-            )
-        } label: {
-            SelectedImageView(title: title, image: image)
-        }
-        .buttonStyle(.plain)
-        .disabled(image == nil)
+        SelectedImageView(title: title, image: image)
+            .id("\(path)-\(imageRefreshID)")
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .onTapGesture(count: 2) {
+                guard let image else { return }
+                selectedImage = StampDetailImage(
+                    title: title,
+                    image: image,
+                    shareURL: ImageStorage.url(for: path)
+                )
+            }
+            .simultaneousGesture(LongPressGesture().onEnded { _ in
+                guard image != nil else { return }
+                imageActionMenuTarget = StampImageActionTarget(title: title, path: path)
+            })
+            .accessibilityLabel("\(title) image")
+            .accessibilityHint("Double tap to open full screen. Long press for image edits.")
     }
 
     private var countryOptions: [String] {
@@ -318,6 +420,43 @@ struct StampDetailView: View {
         }
     }
 
+    private func applySelectedImageEdit(_ edit: (UIImage) -> UIImage) {
+        guard let target = imageActionMenuTarget,
+              let image = ImageStorage.loadOriginal(path: target.path) ?? ImageStorage.load(path: target.path)
+        else { return }
+
+        let editedImage = edit(image)
+        do {
+            try ImageStorage.replaceImage(path: target.path, with: editedImage)
+            imageActionMenuTarget = nil
+            appState.refreshSavedStamps()
+            imageRefreshID = UUID()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func openCropEditor() {
+        guard let target = imageActionMenuTarget,
+              let image = ImageStorage.loadOriginal(path: target.path) ?? ImageStorage.load(path: target.path)
+        else { return }
+
+        cropEditorTarget = StampImageCropTarget(title: target.title, path: target.path, image: image)
+        imageActionMenuTarget = nil
+    }
+
+    private func saveCroppedImage(_ image: UIImage, to path: String) {
+        do {
+            try ImageStorage.replaceImage(path: path, with: image)
+            cropEditorTarget = nil
+            imageActionMenuTarget = nil
+            appState.refreshSavedStamps()
+            imageRefreshID = UUID()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     private func showTopicInBrowse(_ topic: String) {
         appState.showBrowseTopic(topic)
         dismiss()
@@ -368,16 +507,58 @@ struct StampDetailView: View {
         googleSearchPage = GoogleSearchPage(url: url)
     }
 
-    private func createPDF() {
+    private func sharePDF() {
         do {
-            pdfURL = try PDFExporter.export(
+            let url = try PDFExporter.export(
                 identification: record.identification,
                 obverse: obverseImage,
-                reverse: reverseImage
+                reverse: reverseImage,
+                recordGUID: record.recordGUID,
+                createdAt: record.createdAt,
+                updatedAt: record.updatedAt
             )
+            shareSheetItem = ShareSheetItem(url: url)
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+}
+
+private struct ShareSheetItem: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+private struct ActivityView: UIViewControllerRepresentable {
+    let activityItems: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: activityItems, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+}
+
+private struct StampIdentifierView: View {
+    let value: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("Stamp ID")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .textCase(.uppercase)
+
+            Text(value)
+                .font(.caption2.monospaced())
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.55)
+                .allowsTightening(true)
+                .textSelection(.enabled)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 8)
     }
 }
 
@@ -517,6 +698,19 @@ private struct StampDetailImage: Identifiable {
     let title: String
     let image: UIImage
     let shareURL: URL?
+}
+
+private struct StampImageActionTarget: Identifiable {
+    let id = UUID()
+    let title: String
+    let path: String
+}
+
+private struct StampImageCropTarget: Identifiable {
+    let id = UUID()
+    let title: String
+    let path: String
+    let image: UIImage
 }
 
 private struct ZoomableImageView: View {

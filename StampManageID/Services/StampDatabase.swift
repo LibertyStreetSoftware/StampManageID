@@ -51,26 +51,26 @@ final class StampDatabase {
         rawResponse: String
     ) throws -> Int {
         try ensureOpen()
-        let recordID = UUID().uuidString
+        let recordGUID = UUID().uuidString
         let obversePath: String
         if let obverseImageURL {
-            obversePath = try ImageStorage.saveExistingImageFile(at: obverseImageURL, named: "\(recordID)-obverse")
+            obversePath = try ImageStorage.saveExistingImageFile(at: obverseImageURL, named: "\(recordGUID)-obverse")
         } else {
-            obversePath = try ImageStorage.save(obverse, named: "\(recordID)-obverse")
+            obversePath = try ImageStorage.save(obverse, named: "\(recordGUID)-obverse")
         }
-        let reversePath = try ImageStorage.save(reverse, named: "\(recordID)-reverse")
+        let reversePath = try ImageStorage.save(reverse, named: "\(recordGUID)-reverse")
         let now = ISO8601DateFormatter().string(from: Date())
 
         let sql = """
         INSERT INTO stamps (
-            created_at, updated_at, obverse_image_path, reverse_image_path, raw_ai_response,
+            record_guid, created_at, updated_at, obverse_image_path, reverse_image_path, raw_ai_response,
             is_postal_stationery, category, stamp_category, country, issuer_type, denomination, year, color,
             design_subject, format, perforation, watermark, printing_method, is_used,
             cancel_type, centering, faults, grading_service, certification_number,
             condition_comments, plate_number, variety, text_on_stamp, asking_price,
             estimated_value, short_desc, rarity, historical_notes, interesting_facts, condition,
             designers, stamp_size_mm, gum_type, topic1, topic2, topic3
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
         """
 
         var statement: OpaquePointer?
@@ -80,6 +80,7 @@ final class StampDatabase {
         defer { sqlite3_finalize(statement) }
 
         var index: Int32 = 1
+        bind(recordGUID, to: statement, at: &index)
         bind(now, to: statement, at: &index)
         bind(now, to: statement, at: &index)
         bind(obversePath, to: statement, at: &index)
@@ -132,7 +133,7 @@ final class StampDatabase {
     func fetchStamps() throws -> [StampRecord] {
         try ensureOpen()
         let sql = """
-        SELECT id, created_at, updated_at, obverse_image_path, reverse_image_path, raw_ai_response,
+        SELECT id, record_guid, created_at, updated_at, obverse_image_path, reverse_image_path, raw_ai_response,
                is_postal_stationery, category, stamp_category, country, issuer_type, denomination, year, color,
                design_subject, format, perforation, watermark, printing_method, is_used,
                cancel_type, centering, faults, grading_service, certification_number,
@@ -152,53 +153,54 @@ final class StampDatabase {
         var records: [StampRecord] = []
         while sqlite3_step(statement) == SQLITE_ROW {
             let identification = StampIdentification(
-                isPostalStationery: bool(statement, 6),
-                category: text(statement, 7),
-                stampCategory: text(statement, 8),
-                country: text(statement, 9),
-                issuerType: text(statement, 10),
-                denomination: text(statement, 11),
-                year: text(statement, 12),
-                color: text(statement, 13),
-                designSubject: text(statement, 14),
-                format: text(statement, 15),
-                perforation: text(statement, 16),
-                watermark: text(statement, 17),
-                printingMethod: text(statement, 18),
-                isUsed: bool(statement, 19),
-                cancelType: text(statement, 20),
-                centering: text(statement, 21),
-                faults: text(statement, 22),
-                gradingService: text(statement, 23),
-                certificationNumber: text(statement, 24),
-                conditionComments: text(statement, 25),
-                plateNumber: text(statement, 26),
-                variety: text(statement, 27),
-                textOnStamp: text(statement, 28),
-                askingPrice: text(statement, 29),
-                estimatedValue: text(statement, 30),
-                shortDesc: text(statement, 31),
-                rarity: Int(sqlite3_column_int(statement, 32)),
-                historicalNotes: text(statement, 33),
-                interestingFacts: text(statement, 34),
-                condition: text(statement, 35),
-                designers: text(statement, 36),
-                stampSizeMM: text(statement, 37),
-                gumType: text(statement, 38),
-                topic1: text(statement, 39),
-                topic2: text(statement, 40),
-                topic3: text(statement, 41)
+                isPostalStationery: bool(statement, 7),
+                category: text(statement, 8),
+                stampCategory: text(statement, 9),
+                country: text(statement, 10),
+                issuerType: text(statement, 11),
+                denomination: text(statement, 12),
+                year: text(statement, 13),
+                color: text(statement, 14),
+                designSubject: text(statement, 15),
+                format: text(statement, 16),
+                perforation: text(statement, 17),
+                watermark: text(statement, 18),
+                printingMethod: text(statement, 19),
+                isUsed: bool(statement, 20),
+                cancelType: text(statement, 21),
+                centering: text(statement, 22),
+                faults: text(statement, 23),
+                gradingService: text(statement, 24),
+                certificationNumber: text(statement, 25),
+                conditionComments: text(statement, 26),
+                plateNumber: text(statement, 27),
+                variety: text(statement, 28),
+                textOnStamp: text(statement, 29),
+                askingPrice: text(statement, 30),
+                estimatedValue: text(statement, 31),
+                shortDesc: text(statement, 32),
+                rarity: Int(sqlite3_column_int(statement, 33)),
+                historicalNotes: text(statement, 34),
+                interestingFacts: text(statement, 35),
+                condition: text(statement, 36),
+                designers: text(statement, 37),
+                stampSizeMM: text(statement, 38),
+                gumType: text(statement, 39),
+                topic1: text(statement, 40),
+                topic2: text(statement, 41),
+                topic3: text(statement, 42)
             )
 
             records.append(
                 StampRecord(
                     id: Int(sqlite3_column_int64(statement, 0)),
-                    createdAt: text(statement, 1),
-                    updatedAt: text(statement, 2),
-                    obverseImagePath: text(statement, 3),
-                    reverseImagePath: text(statement, 4),
+                    recordGUID: text(statement, 1),
+                    createdAt: text(statement, 2),
+                    updatedAt: text(statement, 3),
+                    obverseImagePath: text(statement, 4),
+                    reverseImagePath: text(statement, 5),
                     identification: identification,
-                    rawAIResponse: text(statement, 5)
+                    rawAIResponse: text(statement, 6)
                 )
             )
         }
@@ -308,6 +310,7 @@ final class StampDatabase {
         let sql = """
         CREATE TABLE IF NOT EXISTS stamps (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
+            record_guid TEXT,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
             obverse_image_path TEXT,
@@ -358,6 +361,8 @@ final class StampDatabase {
     }
 
     private func migrateStampsTableIfNeeded() throws {
+        try addColumnIfNeeded(named: "record_guid", definition: "TEXT")
+        try backfillRecordGUIDsIfNeeded()
         try addColumnIfNeeded(named: "stamp_category", definition: "TEXT")
         try addColumnIfNeeded(named: "topic1", definition: "TEXT")
         try addColumnIfNeeded(named: "topic2", definition: "TEXT")
@@ -366,6 +371,58 @@ final class StampDatabase {
         try addColumnIfNeeded(named: "stamp_size_mm", definition: "TEXT")
         try addColumnIfNeeded(named: "gum_type", definition: "TEXT")
         try addColumnIfNeeded(named: "interesting_facts", definition: "TEXT")
+    }
+
+    private func backfillRecordGUIDsIfNeeded() throws {
+        let selectSQL = "SELECT id, obverse_image_path FROM stamps WHERE record_guid IS NULL OR trim(record_guid) = '';"
+        var selectStatement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, selectSQL, -1, &selectStatement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(selectStatement) }
+
+        var updates: [(id: Int64, guid: String)] = []
+        while sqlite3_step(selectStatement) == SQLITE_ROW {
+            let id = sqlite3_column_int64(selectStatement, 0)
+            let imagePath = text(selectStatement, 1)
+            updates.append((id: id, guid: recordGUID(from: imagePath)))
+        }
+
+        guard !updates.isEmpty else { return }
+
+        let updateSQL = "UPDATE stamps SET record_guid = ? WHERE id = ?;"
+        var updateStatement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, updateSQL, -1, &updateStatement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(updateStatement) }
+
+        for update in updates {
+            sqlite3_reset(updateStatement)
+            sqlite3_clear_bindings(updateStatement)
+            sqlite3_bind_text(updateStatement, 1, update.guid, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
+            sqlite3_bind_int64(updateStatement, 2, update.id)
+
+            guard sqlite3_step(updateStatement) == SQLITE_DONE else {
+                throw StampDatabaseError.executeFailed(lastError)
+            }
+        }
+    }
+
+    private func recordGUID(from imagePath: String) -> String {
+        let fileName = URL(fileURLWithPath: imagePath)
+            .deletingPathExtension()
+            .lastPathComponent
+        let suffix = "-obverse"
+
+        if fileName.hasSuffix(suffix) {
+            let candidate = String(fileName.dropLast(suffix.count))
+            if UUID(uuidString: candidate) != nil {
+                return candidate
+            }
+        }
+
+        return UUID().uuidString
     }
 
     private func addColumnIfNeeded(named columnName: String, definition: String) throws {

@@ -2,6 +2,7 @@ import Foundation
 
 struct StampRecord: Identifiable, Hashable {
     let id: Int
+    let recordGUID: String
     let createdAt: String
     let updatedAt: String
     let obverseImagePath: String

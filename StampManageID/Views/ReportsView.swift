@@ -4,14 +4,9 @@ import UIKit
 
 struct ReportsView: View {
     @EnvironmentObject private var appState: AppState
-    @State private var isShowingValueSummary = false
     @State private var reportPDF: ReportPDF?
     @State private var errorMessage: String?
     @State private var generatingReportTitle: String?
-
-    private var valueSummary: ValueSummary {
-        ValueSummary(records: appState.savedStamps)
-    }
 
     private var isGeneratingReport: Bool {
         generatingReportTitle != nil
@@ -27,11 +22,11 @@ struct ReportsView: View {
 
                 Section("Reports") {
                     Button {
-                        isShowingValueSummary = true
+                        createReport(.mostValuable)
                     } label: {
-                        Label("Value summaries", systemImage: "chart.line.uptrend.xyaxis")
+                        Label("Most Valuable 25 Stamps", systemImage: "chart.line.uptrend.xyaxis")
                     }
-                    .disabled(isGeneratingReport)
+                    .disabled(appState.savedStamps.isEmpty || isGeneratingReport)
 
                     Button {
                         createReport(.countryCategory)
@@ -75,11 +70,6 @@ struct ReportsView: View {
                     ReportGenerationOverlay(title: generatingReportTitle)
                 }
             }
-            .alert("Value Summary", isPresented: $isShowingValueSummary) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("Quantity: \(valueSummary.quantity)\nEstimated value: \(valueSummary.formattedTotal)")
-            }
             .alert("Could Not Create Report", isPresented: Binding(
                 get: { errorMessage != nil },
                 set: { if !$0 { errorMessage = nil } }
@@ -113,6 +103,7 @@ struct ReportsView: View {
 }
 
 private enum ReportKind {
+    case mostValuable
     case countryCategory
     case valueBreakdown
     case topic
@@ -121,6 +112,8 @@ private enum ReportKind {
 
     var title: String {
         switch self {
+        case .mostValuable:
+            return "Most Valuable 25 Stamps"
         case .countryCategory:
             return "Stamps by Country and Category"
         case .valueBreakdown:
@@ -136,6 +129,8 @@ private enum ReportKind {
 
     func export(records: [StampRecord]) throws -> URL {
         switch self {
+        case .mostValuable:
+            return try PDFExporter.exportMostValuableStampsReport(records: records)
         case .countryCategory:
             return try PDFExporter.exportCountryCategoryReport(records: records)
         case .valueBreakdown:
@@ -246,43 +241,3 @@ private struct PDFKitView: UIViewRepresentable {
     }
 }
 
-private struct ValueSummary {
-    let quantity: Int
-    let total: Decimal
-
-    init(records: [StampRecord]) {
-        quantity = records.count
-        total = StampReportValue.total(for: records)
-    }
-
-    var formattedTotal: String {
-        StampReportValue.formatted(total)
-    }
-}
-
-enum StampReportValue {
-    static func total(for records: [StampRecord]) -> Decimal {
-        records.reduce(Decimal.zero) { partialResult, record in
-            partialResult + decimalValue(from: record.identification.estimatedValue)
-        }
-    }
-
-    static func formatted(_ total: Decimal) -> String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .currency
-        formatter.locale = .current
-        return formatter.string(from: total as NSDecimalNumber) ?? "\(total)"
-    }
-
-    static func decimalValue(from text: String) -> Decimal {
-        let allowed = CharacterSet(charactersIn: "0123456789.,")
-        let tokens = text.components(separatedBy: allowed.inverted)
-        let numberStrings = tokens
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-
-        guard let firstNumber = numberStrings.first else { return .zero }
-        let normalized = firstNumber.replacingOccurrences(of: ",", with: "")
-        return Decimal(string: normalized) ?? .zero
-    }
-}
