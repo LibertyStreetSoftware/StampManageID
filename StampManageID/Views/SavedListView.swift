@@ -1,3 +1,4 @@
+import SafariServices
 import SwiftUI
 
 struct SavedListView: View {
@@ -508,6 +509,8 @@ struct SavedListView: View {
                         Label("About", systemImage: "info.circle")
                     }
 
+                    Divider()
+
                     Button {
                         isShowingSettings = true
                     } label: {
@@ -696,6 +699,7 @@ private struct SavedStampRow: View {
 
 private struct AboutView: View {
     @Environment(\.dismiss) private var dismiss
+    @State private var selectedLegalURL: LegalURL?
 
     private let youtubeURL = URL(string: "https://www.youtube.com/@StampManageIdentifier")!
 
@@ -704,12 +708,26 @@ private struct AboutView: View {
             Form {
                 Section("App") {
                     LabeledContent("Name", value: "StampManage ID")
-                    LabeledContent("Version", value: "1.0")
+                    LabeledContent("Version", value: "2026")
                 }
 
                 Section("Videos") {
                     Link(destination: youtubeURL) {
                         Label("StampManage Identifier on YouTube", systemImage: "play.rectangle.fill")
+                    }
+                }
+
+                Section("Legal") {
+                    Button {
+                        selectedLegalURL = .termsOfUse
+                    } label: {
+                        Label("Terms of Use", systemImage: "doc.text")
+                    }
+
+                    Button {
+                        selectedLegalURL = .privacyPolicy
+                    } label: {
+                        Label("Privacy Policy", systemImage: "hand.raised")
                     }
                 }
             }
@@ -721,6 +739,45 @@ private struct AboutView: View {
                     }
                 }
             }
+            .sheet(item: $selectedLegalURL) { legalURL in
+                SafariView(url: legalURL.url)
+                    .ignoresSafeArea()
+            }
+        }
+    }
+}
+
+private struct SafariView: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> SFSafariViewController {
+        SFSafariViewController(url: url)
+    }
+
+    func updateUIViewController(_ uiViewController: SFSafariViewController, context: Context) {}
+}
+
+private enum LegalURL: Identifiable {
+    case termsOfUse
+    case privacyPolicy
+
+    var id: String { title }
+
+    var title: String {
+        switch self {
+        case .termsOfUse:
+            return "Terms of Use"
+        case .privacyPolicy:
+            return "Privacy Policy"
+        }
+    }
+
+    var url: URL {
+        switch self {
+        case .termsOfUse:
+            return URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
+        case .privacyPolicy:
+            return URL(string: "https://stampmanageidentifier.app/privacy.html")!
         }
     }
 }

@@ -26,6 +26,7 @@ final class AppState: ObservableObject {
     @Published var savedStampNavigationRequestID: Int?
     @Published var browseTopicSelectionRequest: BrowseTopicSelectionRequest?
     @Published var savedStamps: [StampRecord] = []
+    @Published var dailyStampStats: DailyStampStats = .empty
     @Published var countryNames: [String] = []
     @Published var databaseStatus = "Not loaded"
     @Published var subscriptionState: SubscriptionState = .notConfigured
@@ -37,6 +38,15 @@ final class AppState: ObservableObject {
     private let subscriptionService = SubscriptionService()
     private let firstUseDateKey = "firstUseDate"
     private let lastSubscriptionExpirationDateKey = "lastSubscriptionExpirationDate"
+    private let dailyStatsDateKey = "dailyStatsDate"
+    private var dailyStatsResetTimer: Timer?
+    private lazy var dailyStatsDayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = .current
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
 
     init() {
         let defaults = UserDefaults.standard
@@ -49,6 +59,10 @@ final class AppState: ObservableObject {
         }
 
         subscriptionExpirationDate = defaults.object(forKey: lastSubscriptionExpirationDateKey) as? Date
+    }
+
+    deinit {
+        dailyStatsResetTimer?.invalidate()
     }
 
     var isIdentificationAccessAllowed: Bool {
@@ -67,8 +81,11 @@ final class AppState: ObservableObject {
         do {
             try database.prepare()
             databaseStatus = "Ready"
+            resetDailyStatsIfNeeded()
             refreshSavedStamps()
+            refreshDailyStats()
             refreshCountryNames()
+            scheduleDailyStatsReset()
         } catch {
             databaseStatus = error.localizedDescription
         }
@@ -155,6 +172,20 @@ final class AppState: ObservableObject {
         }
     }
 
+    func refreshDailyStats() {
+        resetDailyStatsIfNeeded()
+        do {
+            dailyStampStats = try database.fetchDailyStats()
+        } catch {
+            databaseStatus = error.localizedDescription
+        }
+    }
+
+    func fetchDailyStampEntriesForLastSevenDays() throws -> [DailyStampEntry] {
+        resetDailyStatsIfNeeded()
+        return try database.fetchDailyStatsForLastSevenDays()
+    }
+
     func updateCountry(for record: StampRecord, to country: String) throws {
         try database.updateStampCountry(id: record.id, country: country)
         refreshSavedStamps()
@@ -174,6 +205,7 @@ final class AppState: ObservableObject {
         rawResponse: String,
         refreshAfterSave: Bool = true
     ) throws -> Int {
+        resetDailyStatsIfNeeded()
         let recordID = try database.save(
             identification: identification,
             obverse: obverse,
@@ -184,6 +216,7 @@ final class AppState: ObservableObject {
         if refreshAfterSave {
             refreshSavedStamps()
         }
+        refreshDailyStats()
         return recordID
     }
 
@@ -226,6 +259,41 @@ final class AppState: ObservableObject {
             ImageStorage.delete(path: record.reverseImagePath)
         }
 
+        try database.deleteAllDailyStats()
         refreshSavedStamps()
+        refreshDailyStats()
+    }
+
+    private func resetDailyStatsIfNeeded() {
+        let today = dailyStatsDayFormatter.string(from: Date())
+        guard UserDefaults.standard.string(forKey: dailyStatsDateKey) != today else { return }
+
+        UserDefaults.standard.set(today, forKey: dailyStatsDateKey)
+        dailyStampStats = .empty
+    }
+
+    private func scheduleDailyStatsReset() {
+        dailyStatsResetTimer?.invalidate()
+
+        let now = Date()
+        guard let nextMidnight = Calendar.current.nextDate(
+            after: now,
+            matching: DateComponents(hour: 0, minute: 0, second: 0),
+            matchingPolicy: .nextTime
+        ) else {
+            return
+        }
+
+        dailyStatsResetTimer = Timer.scheduledTimer(withTimeInterval: nextMidnight.timeIntervalSince(now), repeats: false) { [weak self] _ in
+            Task { @MainActor in
+                self?.handleMidnightDailyStatsReset()
+            }
+        }
+    }
+
+    private func handleMidnightDailyStatsReset() {
+        resetDailyStatsIfNeeded()
+        refreshDailyStats()
+        scheduleDailyStatsReset()
     }
 }

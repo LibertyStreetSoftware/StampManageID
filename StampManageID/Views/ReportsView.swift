@@ -16,8 +16,16 @@ struct ReportsView: View {
         NavigationStack {
             List {
                 Section {
-                    LabeledContent("Saved stamps", value: "\(appState.savedStamps.count)")
-                    LabeledContent("Countries", value: "\(Set(appState.savedStamps.map { $0.identification.country }.filter { !$0.isEmpty }).count)")
+                    LabeledContent("Stamps/Countries", value: "\(appState.savedStamps.count) / \(countryCount)")
+                    LabeledContent {
+                        HStack(spacing: 6) {
+                            Text("\(appState.dailyStampStats.stampsEntered)")
+                                .foregroundStyle(.green)
+                            Text("- \(formattedDailyValue)")
+                        }
+                    } label: {
+                        Text("Entered Today")
+                    }
                 }
 
                 Section {
@@ -81,7 +89,21 @@ struct ReportsView: View {
             .fullScreenCover(item: $reportPDF) { report in
                 PDFReportPreview(url: report.url, title: report.title)
             }
+            .onAppear {
+                appState.refreshDailyStats()
+            }
         }
+    }
+
+    private var formattedDailyValue: String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .currency
+        formatter.locale = .current
+        return formatter.string(from: appState.dailyStampStats.dailyValue as NSDecimalNumber) ?? "\(appState.dailyStampStats.dailyValue)"
+    }
+
+    private var countryCount: Int {
+        Set(appState.savedStamps.map { $0.identification.country }.filter { !$0.isEmpty }).count
     }
 
     private func createReport(_ kind: ReportKind) {
@@ -240,4 +262,3 @@ private struct PDFKitView: UIViewRepresentable {
         pdfView.document = PDFDocument(url: url)
     }
 }
-

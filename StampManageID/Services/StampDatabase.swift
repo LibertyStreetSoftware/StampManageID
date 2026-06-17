@@ -41,6 +41,7 @@ final class StampDatabase {
         }
         try createStampsTableIfNeeded()
         try migrateStampsTableIfNeeded()
+        try createStampsByDayTableIfNeeded()
     }
 
     func save(
@@ -127,7 +128,9 @@ final class StampDatabase {
             throw StampDatabaseError.executeFailed(lastError)
         }
 
-        return Int(sqlite3_last_insert_rowid(db))
+        let insertedID = Int(sqlite3_last_insert_rowid(db))
+        try incrementDailyStats(by: Self.decimalValue(from: identification.estimatedValue))
+        return insertedID
     }
 
     func fetchStamps() throws -> [StampRecord] {
@@ -228,6 +231,163 @@ final class StampDatabase {
             countries.append(text(statement, 0))
         }
         return countries
+    }
+
+    func fetchDailyStats() throws -> DailyStampStats {
+        try ensureOpen()
+        let today = Self.dayString(from: Date())
+        try ensureDailyStatsRow(for: today)
+
+        let sql = "SELECT stampsentered, daliyvalue FROM stampsbyday WHERE day = ? LIMIT 1;"
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        var index: Int32 = 1
+        bind(today, to: statement, at: &index)
+
+        let tableStats: DailyStampStats
+        if sqlite3_step(statement) == SQLITE_ROW {
+            tableStats = DailyStampStats(
+                stampsEntered: Int(sqlite3_column_int(statement, 0)),
+                dailyValue: Decimal(sqlite3_column_double(statement, 1))
+            )
+        } else {
+            tableStats = .empty
+        }
+
+        let stampStats = try fetchStampEntriesGroupedByDay(startKey: today, endKey: today)[today] ?? .empty
+        return bestAvailableStats(tableStats, stampStats)
+    }
+
+    func fetchDailyStatsForLastSevenDays() throws -> [DailyStampEntry] {
+        try ensureOpen()
+
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        let startDay = calendar.date(byAdding: .day, value: -6, to: today) ?? today
+        let startKey = Self.dayString(from: startDay)
+        let endKey = Self.dayString(from: today)
+
+        let sql = """
+        SELECT day, stampsentered, daliyvalue
+        FROM stampsbyday
+        WHERE day >= ? AND day <= ?
+        ORDER BY day ASC;
+        """
+
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        var index: Int32 = 1
+        bind(startKey, to: statement, at: &index)
+        bind(endKey, to: statement, at: &index)
+
+        var storedEntries: [String: DailyStampStats] = [:]
+        while sqlite3_step(statement) == SQLITE_ROW {
+            let dayKey = text(statement, 0)
+            let current = storedEntries[dayKey] ?? .empty
+            let rowStats = DailyStampStats(
+                stampsEntered: Int(sqlite3_column_int(statement, 1)),
+                dailyValue: Decimal(sqlite3_column_double(statement, 2))
+            )
+            storedEntries[dayKey] = DailyStampStats(
+                stampsEntered: current.stampsEntered + rowStats.stampsEntered,
+                dailyValue: current.dailyValue + rowStats.dailyValue
+            )
+        }
+
+        let stampEntries = try fetchStampEntriesGroupedByDay(startKey: startKey, endKey: endKey)
+
+        return (0..<7).compactMap { offset in
+            guard let day = calendar.date(byAdding: .day, value: offset, to: startDay) else {
+                return nil
+            }
+            let dayKey = Self.dayString(from: day)
+            let tableStats = storedEntries[dayKey] ?? .empty
+            let stampStats = stampEntries[dayKey] ?? .empty
+            let stats = bestAvailableStats(tableStats, stampStats)
+            return DailyStampEntry(
+                day: day,
+                stampsEntered: stats.stampsEntered,
+                dailyValue: stats.dailyValue
+            )
+        }
+    }
+
+    private func fetchStampEntriesGroupedByDay(startKey: String, endKey: String) throws -> [String: DailyStampStats] {
+        let sql = "SELECT created_at, estimated_value FROM stamps;"
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        let isoFormatter = ISO8601DateFormatter()
+        var grouped: [String: DailyStampStats] = [:]
+        while sqlite3_step(statement) == SQLITE_ROW {
+            let createdAt = text(statement, 0)
+            guard let createdDate = isoFormatter.date(from: createdAt) else { continue }
+
+            let dayKey = Self.dayString(from: createdDate)
+            guard dayKey >= startKey && dayKey <= endKey else { continue }
+
+            let current = grouped[dayKey] ?? .empty
+            grouped[dayKey] = DailyStampStats(
+                stampsEntered: current.stampsEntered + 1,
+                dailyValue: current.dailyValue + Self.decimalValue(from: text(statement, 1))
+            )
+        }
+
+        return grouped
+    }
+
+    private func bestAvailableStats(_ tableStats: DailyStampStats, _ stampStats: DailyStampStats) -> DailyStampStats {
+        if stampStats.stampsEntered > tableStats.stampsEntered {
+            return stampStats
+        }
+
+        if stampStats.stampsEntered == tableStats.stampsEntered, stampStats.dailyValue > tableStats.dailyValue {
+            return stampStats
+        }
+
+        return tableStats
+    }
+
+    func resetDailyStats() throws {
+        try ensureOpen()
+        let today = Self.dayString(from: Date())
+        try ensureDailyStatsRow(for: today)
+
+        let sql = "UPDATE stampsbyday SET stampsentered = 0, daliyvalue = 0 WHERE day = ?;"
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        var index: Int32 = 1
+        bind(today, to: statement, at: &index)
+
+        guard sqlite3_step(statement) == SQLITE_DONE else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
+    }
+
+    func deleteAllDailyStats() throws {
+        try ensureOpen()
+        let sql = "DELETE FROM stampsbyday;"
+
+        guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
+
+        try ensureDailyStatsRow(for: Self.dayString(from: Date()))
     }
 
     func updateStampCountry(id: Int, country: String) throws {
@@ -360,6 +520,102 @@ final class StampDatabase {
         }
     }
 
+    private func createStampsByDayTableIfNeeded() throws {
+        let sql = """
+        CREATE TABLE IF NOT EXISTS stampsbyday (
+            day TEXT NOT NULL,
+            stampsentered INTEGER NOT NULL DEFAULT 0,
+            daliyvalue NUMERIC NOT NULL DEFAULT 0
+        );
+        """
+
+        guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
+
+        try migrateStampsByDayTableIfNeeded()
+        try ensureDailyStatsRow(for: Self.dayString(from: Date()))
+    }
+
+    private func migrateStampsByDayTableIfNeeded() throws {
+        if !columnExists("day", in: "stampsbyday") {
+            let sql = "ALTER TABLE stampsbyday ADD COLUMN day TEXT;"
+            guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else {
+                throw StampDatabaseError.executeFailed(lastError)
+            }
+        }
+
+        let today = Self.dayString(from: Date())
+        let sql = "UPDATE stampsbyday SET day = ? WHERE day IS NULL OR trim(day) = '';"
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        var index: Int32 = 1
+        bind(today, to: statement, at: &index)
+
+        guard sqlite3_step(statement) == SQLITE_DONE else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
+    }
+
+    private func ensureDailyStatsRow(for day: String) throws {
+        let countSQL = "SELECT COUNT(*) FROM stampsbyday WHERE day = ?;"
+        var countStatement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, countSQL, -1, &countStatement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(countStatement) }
+
+        var countIndex: Int32 = 1
+        bind(day, to: countStatement, at: &countIndex)
+
+        let rowCount: Int
+        if sqlite3_step(countStatement) == SQLITE_ROW {
+            rowCount = Int(sqlite3_column_int(countStatement, 0))
+        } else {
+            rowCount = 0
+        }
+
+        guard rowCount == 0 else { return }
+
+        let insertSQL = "INSERT INTO stampsbyday (day, stampsentered, daliyvalue) VALUES (?, 0, 0);"
+        var insertStatement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, insertSQL, -1, &insertStatement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(insertStatement) }
+
+        var insertIndex: Int32 = 1
+        bind(day, to: insertStatement, at: &insertIndex)
+
+        guard sqlite3_step(insertStatement) == SQLITE_DONE else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
+    }
+
+    private func incrementDailyStats(by value: Decimal) throws {
+        let today = Self.dayString(from: Date())
+        try ensureDailyStatsRow(for: today)
+
+        let sql = "UPDATE stampsbyday SET stampsentered = stampsentered + 1, daliyvalue = daliyvalue + ? WHERE day = ?;"
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        var index: Int32 = 1
+        bind(value, to: statement, at: &index)
+        bind(today, to: statement, at: &index)
+
+        guard sqlite3_step(statement) == SQLITE_DONE else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
+    }
+
     private func migrateStampsTableIfNeeded() throws {
         try addColumnIfNeeded(named: "record_guid", definition: "TEXT")
         try backfillRecordGUIDsIfNeeded()
@@ -478,6 +734,11 @@ final class StampDatabase {
         index += 1
     }
 
+    private func bind(_ value: Decimal, to statement: OpaquePointer?, at index: inout Int32) {
+        sqlite3_bind_double(statement, index, NSDecimalNumber(decimal: value).doubleValue)
+        index += 1
+    }
+
     private func text(_ statement: OpaquePointer?, _ column: Int32) -> String {
         guard let cString = sqlite3_column_text(statement, column) else { return "" }
         return String(cString: cString)
@@ -485,5 +746,25 @@ final class StampDatabase {
 
     private func bool(_ statement: OpaquePointer?, _ column: Int32) -> Bool {
         sqlite3_column_int(statement, column) != 0
+    }
+
+    private static func decimalValue(from text: String) -> Decimal {
+        let allowed = CharacterSet(charactersIn: "0123456789.,")
+        let tokens = text.components(separatedBy: allowed.inverted)
+        let numberStrings = tokens
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+
+        guard let firstNumber = numberStrings.first else { return .zero }
+        let normalized = firstNumber.replacingOccurrences(of: ",", with: "")
+        return Decimal(string: normalized) ?? .zero
+    }
+
+    private static func dayString(from date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = .current
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
     }
 }

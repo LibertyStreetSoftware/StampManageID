@@ -7,7 +7,6 @@ struct SettingsView: View {
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = true
     @State private var isShowingResetConfirmation = false
     @State private var resetErrorMessage: String?
-    @State private var isRestoringPurchases = false
     @State private var isShowingPaywall = false
 
     var body: some View {
@@ -20,7 +19,7 @@ struct SettingsView: View {
                         } label: {
                             HStack {
                                 Spacer()
-                                Text("👑 Subscribe")
+                                Text("Subscribe")
                                     .font(.headline.weight(.bold))
                                 Spacer()
                             }
@@ -60,16 +59,6 @@ struct SettingsView: View {
                     }
                     .disabled(appState.subscriptionState == .checking)
 
-                    Button {
-                        restorePurchases()
-                    } label: {
-                        if isRestoringPurchases {
-                            Label("Restoring...", systemImage: "hourglass")
-                        } else {
-                            Label("Restore Purchases", systemImage: "arrow.triangle.2.circlepath")
-                        }
-                    }
-                    .disabled(isRestoringPurchases || appState.subscriptionState == .notConfigured)
                 }
 
                 Section("App") {
@@ -83,7 +72,6 @@ struct SettingsView: View {
                 Section("Database") {
                     LabeledContent("Status", value: appState.databaseStatus)
                     LabeledContent("Saved records", value: "\(appState.savedStamps.count)")
-                    LabeledContent("File", value: appState.database.databaseURL.lastPathComponent)
                 }
 
                 Section {
@@ -159,11 +147,4 @@ struct SettingsView: View {
         }
     }
 
-    private func restorePurchases() {
-        isRestoringPurchases = true
-        Task {
-            await appState.restorePurchases()
-            isRestoringPurchases = false
-        }
-    }
 }
