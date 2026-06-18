@@ -643,7 +643,7 @@ struct SavedListView: View {
 
     private var emptyState: some View {
         VStack(spacing: 16) {
-            Image(systemName: "stamp")
+            Image(systemName: "envelope.fill")
                 .font(.system(size: 54, weight: .semibold))
             Text("No saved stamps yet")
                 .font(.title2.bold())

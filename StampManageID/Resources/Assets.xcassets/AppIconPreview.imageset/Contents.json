@@ -1,15 +1,17 @@
 {
   "images" : [
     {
+      "filename" : "usa-scott-73-1024 2.png",
       "idiom" : "universal",
       "scale" : "1x"
     },
     {
+      "filename" : "usa-scott-73-1024 1.png",
       "idiom" : "universal",
       "scale" : "2x"
     },
     {
-      "filename" : "inverted-jenny-180x180.png",
+      "filename" : "usa-scott-73-1024.png",
       "idiom" : "universal",
       "scale" : "3x"
     }

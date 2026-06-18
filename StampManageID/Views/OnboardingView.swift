@@ -35,9 +35,15 @@ struct OnboardingView: View {
             symbolFallback: "tray.full"
         ),
         OnboardingSlide(
+            title: "Track daily progress",
+            message: "Review reports and see how your collection grows over time.",
+            imageName: "onboarding4",
+            symbolFallback: "chart.bar"
+        ),
+        OnboardingSlide(
             title: "You're ready",
             message: "Start scanning and managing your stamps with StampManage ID.",
-            imageName: "onboarding4",
+            imageName: "onboarding5",
             symbolFallback: "checkmark.seal"
         )
     ]

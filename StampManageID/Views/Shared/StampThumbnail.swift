@@ -14,7 +14,7 @@ struct StampThumbnail: View {
                     .padding(4)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             } else {
-                Image(systemName: "stamp")
+                Image(systemName: "envelope.fill")
                     .font(.title2)
                     .foregroundStyle(.secondary)
             }
