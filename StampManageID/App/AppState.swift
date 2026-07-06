@@ -26,6 +26,8 @@ final class AppState: ObservableObject {
     @Published var savedStampNavigationRequestID: Int?
     @Published var browseTopicSelectionRequest: BrowseTopicSelectionRequest?
     @Published var savedStamps: [StampRecord] = []
+    @Published var stampCollections: [StampCollection] = []
+    @Published var selectedCollectionID: Int?
     @Published var dailyStampStats: DailyStampStats = .empty
     @Published var countryNames: [String] = []
     @Published var databaseStatus = "Not loaded"
@@ -81,6 +83,7 @@ final class AppState: ObservableObject {
         do {
             try database.prepare()
             databaseStatus = "Ready"
+            refreshStampCollections()
             resetDailyStatsIfNeeded()
             refreshSavedStamps()
             refreshDailyStats()
@@ -158,10 +161,54 @@ final class AppState: ObservableObject {
 
     func refreshSavedStamps() {
         do {
-            savedStamps = try database.fetchStamps()
+            guard let selectedCollectionID else {
+                savedStamps = []
+                return
+            }
+            savedStamps = try database.fetchStamps(collectionID: selectedCollectionID)
         } catch {
             databaseStatus = error.localizedDescription
         }
+    }
+
+    func refreshStampCollections() {
+        do {
+            stampCollections = try database.fetchStampCollections()
+            if let selectedCollectionID, stampCollections.contains(where: { $0.id == selectedCollectionID }) {
+                return
+            }
+            selectedCollectionID = stampCollections.first?.id
+        } catch {
+            databaseStatus = error.localizedDescription
+        }
+    }
+
+    var selectedCollection: StampCollection? {
+        guard let selectedCollectionID else { return nil }
+        return stampCollections.first { $0.id == selectedCollectionID }
+    }
+
+    var collectionTitle: String {
+        selectedCollection?.name ?? "StampManage ID"
+    }
+
+    var hasMultipleStampCollections: Bool {
+        stampCollections.count > 1
+    }
+
+    func selectCollection(_ collection: StampCollection) {
+        guard selectedCollectionID != collection.id else { return }
+        selectedCollectionID = collection.id
+        refreshSavedStamps()
+    }
+
+    @discardableResult
+    func createStampCollection(named name: String) throws -> StampCollection {
+        let collection = try database.createStampCollection(named: name)
+        refreshStampCollections()
+        selectedCollectionID = collection.id
+        refreshSavedStamps()
+        return collection
     }
 
     func refreshCountryNames() {
@@ -206,8 +253,13 @@ final class AppState: ObservableObject {
         refreshAfterSave: Bool = true
     ) throws -> Int {
         resetDailyStatsIfNeeded()
+        refreshStampCollections()
+        guard let selectedCollectionID else {
+            throw StampDatabaseError.executeFailed("No stamp collection is available.")
+        }
         let recordID = try database.save(
             identification: identification,
+            collectionID: selectedCollectionID,
             obverse: obverse,
             obverseImageURL: obverseImageURL,
             reverse: reverse,

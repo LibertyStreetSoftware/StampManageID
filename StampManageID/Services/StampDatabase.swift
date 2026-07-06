@@ -2,6 +2,11 @@ import Foundation
 import SQLite3
 import UIKit
 
+struct StampCollection: Identifiable, Equatable {
+    let id: Int
+    let name: String
+}
+
 enum StampDatabaseError: LocalizedError {
     case bundledDatabaseMissing
     case openFailed
@@ -40,12 +45,15 @@ final class StampDatabase {
             throw StampDatabaseError.openFailed
         }
         try createStampsTableIfNeeded()
+        try createCollectionsTableIfNeeded()
+        try ensureDefaultStampCollection()
         try migrateStampsTableIfNeeded()
         try createStampsByDayTableIfNeeded()
     }
 
     func save(
         identification: StampIdentification,
+        collectionID: Int,
         obverse: UIImage?,
         obverseImageURL: URL? = nil,
         reverse: UIImage?,
@@ -64,14 +72,14 @@ final class StampDatabase {
 
         let sql = """
         INSERT INTO stamps (
-            record_guid, created_at, updated_at, obverse_image_path, reverse_image_path, raw_ai_response,
+            record_guid, collectionid, created_at, updated_at, obverse_image_path, reverse_image_path, raw_ai_response,
             is_postal_stationery, category, stamp_category, country, issuer_type, denomination, year, color,
             design_subject, format, perforation, watermark, printing_method, is_used,
             cancel_type, centering, faults, grading_service, certification_number,
             condition_comments, plate_number, variety, text_on_stamp, asking_price,
             estimated_value, short_desc, rarity, historical_notes, interesting_facts, condition,
             designers, stamp_size_mm, gum_type, topic1, topic2, topic3
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
         """
 
         var statement: OpaquePointer?
@@ -82,6 +90,7 @@ final class StampDatabase {
 
         var index: Int32 = 1
         bind(recordGUID, to: statement, at: &index)
+        bind(collectionID, to: statement, at: &index)
         bind(now, to: statement, at: &index)
         bind(now, to: statement, at: &index)
         bind(obversePath, to: statement, at: &index)
@@ -133,7 +142,7 @@ final class StampDatabase {
         return insertedID
     }
 
-    func fetchStamps() throws -> [StampRecord] {
+    func fetchStamps(collectionID: Int) throws -> [StampRecord] {
         try ensureOpen()
         let sql = """
         SELECT id, record_guid, created_at, updated_at, obverse_image_path, reverse_image_path, raw_ai_response,
@@ -144,6 +153,7 @@ final class StampDatabase {
                estimated_value, short_desc, rarity, historical_notes, interesting_facts, condition,
                designers, stamp_size_mm, gum_type, topic1, topic2, topic3
         FROM stamps
+        WHERE collectionid = ?
         ORDER BY datetime(created_at) DESC;
         """
 
@@ -152,6 +162,9 @@ final class StampDatabase {
             throw StampDatabaseError.prepareFailed(lastError)
         }
         defer { sqlite3_finalize(statement) }
+
+        var index: Int32 = 1
+        bind(collectionID, to: statement, at: &index)
 
         var records: [StampRecord] = []
         while sqlite3_step(statement) == SQLITE_ROW {
@@ -209,6 +222,58 @@ final class StampDatabase {
         }
 
         return records
+    }
+
+    func fetchStampCollections() throws -> [StampCollection] {
+        try ensureOpen()
+        let sql = """
+        SELECT CollectionID, CollectionName
+        FROM Collections
+        WHERE Type = 1
+        ORDER BY CollectionName COLLATE NOCASE, CollectionID;
+        """
+
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        var collections: [StampCollection] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            let id = Int(sqlite3_column_int64(statement, 0))
+            let name = text(statement, 1).trimmingCharacters(in: .whitespacesAndNewlines)
+            collections.append(StampCollection(id: id, name: name.isEmpty ? "Untitled Collection" : name))
+        }
+        return collections
+    }
+
+    @discardableResult
+    func createStampCollection(named name: String) throws -> StampCollection {
+        try ensureOpen()
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let collectionName = trimmedName.isEmpty ? "New Collection" : trimmedName
+        let now = ISO8601DateFormatter().string(from: Date())
+        let sql = """
+        INSERT INTO Collections (CollectionName, Comments, Type, Author, DateCreated)
+        VALUES (?, '', 1, '', ?);
+        """
+
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        var index: Int32 = 1
+        bind(collectionName, to: statement, at: &index)
+        bind(now, to: statement, at: &index)
+
+        guard sqlite3_step(statement) == SQLITE_DONE else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
+
+        return StampCollection(id: Int(sqlite3_last_insert_rowid(db)), name: collectionName)
     }
 
     func fetchCountryNames() throws -> [String] {
@@ -492,6 +557,7 @@ final class StampDatabase {
         CREATE TABLE IF NOT EXISTS stamps (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             record_guid TEXT,
+            collectionid INTEGER,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
             obverse_image_path TEXT,
@@ -539,6 +605,65 @@ final class StampDatabase {
         guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else {
             throw StampDatabaseError.executeFailed(lastError)
         }
+    }
+
+    private func createCollectionsTableIfNeeded() throws {
+        let sql = """
+        CREATE TABLE IF NOT EXISTS Collections (
+            CollectionName TEXT,
+            Comments TEXT,
+            Type INTEGER,
+            Author TEXT,
+            DateCreated DATETIME,
+            CollectionID INTEGER PRIMARY KEY
+        );
+        """
+
+        guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
+    }
+
+    private func ensureDefaultStampCollection() throws {
+        let countSQL = "SELECT COUNT(*) FROM Collections WHERE Type = 1;"
+        var countStatement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, countSQL, -1, &countStatement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(countStatement) }
+
+        let rowCount: Int
+        if sqlite3_step(countStatement) == SQLITE_ROW {
+            rowCount = Int(sqlite3_column_int(countStatement, 0))
+        } else {
+            rowCount = 0
+        }
+
+        guard rowCount == 0 else { return }
+        _ = try createStampCollection(named: "My Collection")
+    }
+
+    private func defaultStampCollectionID() throws -> Int {
+        let sql = """
+        SELECT CollectionID
+        FROM Collections
+        WHERE Type = 1
+        ORDER BY CollectionID
+        LIMIT 1;
+        """
+
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        if sqlite3_step(statement) == SQLITE_ROW {
+            return Int(sqlite3_column_int64(statement, 0))
+        }
+
+        let collection = try createStampCollection(named: "My Collection")
+        return collection.id
     }
 
     private func createStampsByDayTableIfNeeded() throws {
@@ -687,6 +812,25 @@ final class StampDatabase {
         try addColumnIfNeeded(named: "stamp_size_mm", definition: "TEXT")
         try addColumnIfNeeded(named: "gum_type", definition: "TEXT")
         try addColumnIfNeeded(named: "interesting_facts", definition: "TEXT")
+        try addColumnIfNeeded(named: "collectionid", definition: "INTEGER")
+        try backfillStampCollectionIDsIfNeeded()
+    }
+
+    private func backfillStampCollectionIDsIfNeeded() throws {
+        let collectionID = try defaultStampCollectionID()
+        let sql = "UPDATE stamps SET collectionid = ? WHERE collectionid IS NULL OR collectionid = 0;"
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        var index: Int32 = 1
+        bind(collectionID, to: statement, at: &index)
+
+        guard sqlite3_step(statement) == SQLITE_DONE else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
     }
 
     private func backfillRecordGUIDsIfNeeded() throws {

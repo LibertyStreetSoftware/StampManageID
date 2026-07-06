@@ -14,6 +14,8 @@ struct SavedListView: View {
     @State private var isShowingDeleteConfirmation = false
     @State private var isShowingAbout = false
     @State private var isShowingSettings = false
+    @State private var isShowingNewCollectionPrompt = false
+    @State private var newCollectionName = ""
     @State private var selectedRecordForNavigation: StampRecord?
     @State private var lastHandledSavedStampRequestID: Int?
     @State private var lastHandledBrowseTopicRequestID: UUID?
@@ -239,6 +241,18 @@ struct SavedListView: View {
             } message: {
                 Text(errorMessage ?? "")
             }
+            .alert("New Collection", isPresented: $isShowingNewCollectionPrompt) {
+                TextField("Collection Name", text: $newCollectionName)
+                Button("OK") {
+                    createCollection()
+                }
+                .disabled(newCollectionName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("Cancel", role: .cancel) {
+                    newCollectionName = ""
+                }
+            } message: {
+                Text("Create a collection for saved stamps.")
+            }
             .sheet(isPresented: $isShowingAbout) {
                 AboutView()
             }
@@ -448,6 +462,37 @@ struct SavedListView: View {
         }
     }
 
+    private func showNewCollectionPrompt() {
+        newCollectionName = ""
+        isShowingNewCollectionPrompt = true
+    }
+
+    private func createCollection() {
+        do {
+            try appState.createStampCollection(named: newCollectionName)
+            resetBrowseFilters()
+            newCollectionName = ""
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func selectCollection(_ collection: StampCollection) {
+        appState.selectCollection(collection)
+        resetBrowseFilters()
+        selectedRecordForNavigation = nil
+        endSelecting()
+    }
+
+    private func resetBrowseFilters() {
+        searchText = ""
+        grouping = .country
+        selectedCountry = nil
+        selectedCategoryCountry = nil
+        selectedStampCategory = nil
+        selectedTopic = nil
+    }
+
     private func handleSavedStampNavigationRequest(_ requestID: Int?) {
         guard let requestID, requestID != lastHandledSavedStampRequestID else { return }
         guard let record = appState.savedStamps.first(where: { $0.id == requestID }) else { return }
@@ -498,6 +543,14 @@ struct SavedListView: View {
                     } label: {
                         Label("Settings", systemImage: "gearshape")
                     }
+
+                    Divider()
+
+                    Button {
+                        showNewCollectionPrompt()
+                    } label: {
+                        Label("New Collection", systemImage: "plus")
+                    }
                 } label: {
                     appIconMenuLabel
                 }
@@ -505,11 +558,7 @@ struct SavedListView: View {
             }
 
             VStack(spacing: 2) {
-                Text(isSelecting ? "\(selectedRecordIDs.count) Selected" : "StampManage ID")
-                    .font(.system(size: isSelecting ? 28 : 24, weight: .bold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
+                titleView
 
                 if !isSelecting {
                     Text(collectionSummaryText)
@@ -536,6 +585,14 @@ struct SavedListView: View {
                         } label: {
                             Label("Select...", systemImage: "checkmark.circle")
                         }
+
+                        Divider()
+
+                        Button {
+                            showNewCollectionPrompt()
+                        } label: {
+                            Label("New Collection", systemImage: "plus")
+                        }
                     } label: {
                         glassToolbarIcon("ellipsis")
                     }
@@ -557,6 +614,56 @@ struct SavedListView: View {
         .padding(.top, 18)
         .padding(.bottom, 14)
         .background(Color(red: 0.18, green: 0.39, blue: 0.50))
+    }
+
+    @ViewBuilder
+    private var titleView: some View {
+        if isSelecting {
+            Text("\(selectedRecordIDs.count) Selected")
+                .font(.system(size: 28, weight: .bold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        } else if appState.hasMultipleStampCollections {
+            Menu {
+                ForEach(appState.stampCollections) { collection in
+                    Button {
+                        selectCollection(collection)
+                    } label: {
+                        if collection.id == appState.selectedCollectionID {
+                            Label(collection.name, systemImage: "checkmark")
+                        } else {
+                            Text(collection.name)
+                        }
+                    }
+                }
+
+                Divider()
+
+                Button {
+                    showNewCollectionPrompt()
+                } label: {
+                    Label("Create New Collection", systemImage: "plus")
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Text(appState.collectionTitle)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 12, weight: .bold))
+                }
+                .font(.system(size: 24, weight: .bold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            }
+            .buttonStyle(.plain)
+        } else {
+            Text("StampManage ID")
+                .font(.system(size: 24, weight: .bold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
     }
 
     @ViewBuilder
