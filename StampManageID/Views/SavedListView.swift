@@ -201,11 +201,6 @@ struct SavedListView: View {
                         }
                     }
 
-                    Text("\(filteredRecords.count) stamps - \(currentGroupingLabel)")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 20)
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
@@ -252,19 +247,6 @@ struct SavedListView: View {
                     .environmentObject(appState)
             }
         }
-    }
-
-    private var currentGroupingLabel: String {
-        if grouping == .country, let selectedCountry {
-            return selectedCountry
-        }
-        if grouping == .countryAndCategory, let selectedCategoryCountry, let selectedStampCategory {
-            return "\(selectedCategoryCountry) - \(selectedStampCategory)"
-        }
-        if grouping == .topic, let selectedTopic {
-            return selectedTopic
-        }
-        return grouping.rawValue
     }
 
     private var groupingControl: some View {
