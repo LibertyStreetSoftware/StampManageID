@@ -877,7 +877,7 @@ private struct AboutView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selectedLegalURL: LegalURL?
 
-    private let youtubeURL = URL(string: "https://www.youtube.com/@StampManageIdentifier")!
+    private let youtubeURL = URL(string: "https://www.youtube.com/@StampManageIdentifier/shorts")!
 
     var body: some View {
         NavigationStack {
