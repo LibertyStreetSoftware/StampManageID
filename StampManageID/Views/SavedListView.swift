@@ -176,7 +176,7 @@ struct SavedListView: View {
                             VStack(alignment: .leading, spacing: 12) {
                                 ForEach(groupedRecords, id: \.0) { title, records in
                                     VStack(alignment: .leading, spacing: 8) {
-                                        Text(title)
+                                        Text(groupHeaderTitle(title))
                                             .font(.headline)
                                             .foregroundStyle(.white.opacity(0.8))
                                             .padding(.horizontal, 6)
@@ -294,17 +294,18 @@ struct SavedListView: View {
                             selectedStampCategory = nil
                             selectedTopic = nil
                         } label: {
+                            let title = "\(countryDisplayName(item.country)) (\(item.count))"
                             if selectedCountry == item.country {
-                                Label("\(item.country) (\(item.count))", systemImage: "checkmark")
+                                Label(title, systemImage: "checkmark")
                             } else {
-                                Text("\(item.country) (\(item.count))")
+                                Text(title)
                             }
                         }
                     }
                 }
             } label: {
                 filterLabel(
-                    selectedCountry ?? "Country",
+                    selectedCountry.map(countryDisplayName) ?? "Country",
                     isSelected: grouping == .country
                 )
             }
@@ -402,6 +403,85 @@ struct SavedListView: View {
             .padding(.vertical, 10)
             .background(isSelected ? Color.white.opacity(0.35) : Color.clear)
             .clipShape(Capsule())
+    }
+
+    private func groupHeaderTitle(_ title: String) -> String {
+        grouping == .country ? countryDisplayName(title) : title
+    }
+
+    private func countryDisplayName(_ country: String) -> String {
+        guard let flag = flagEmoji(for: country) else { return country }
+        return "\(flag) \(country)"
+    }
+
+    private func flagEmoji(for country: String) -> String? {
+        let normalizedCountry = normalizedCountryName(country)
+        guard normalizedCountry != normalizedCountryName("Unknown Country") else { return nil }
+
+        if let overrideCode = countryCodeOverrides[normalizedCountry] {
+            return flagEmoji(forRegionCode: overrideCode)
+        }
+
+        for regionCode in Locale.Region.isoRegions.map(\.identifier) {
+            let localeName = Locale(identifier: "en_US").localizedString(forRegionCode: regionCode) ?? ""
+            if normalizedCountryName(localeName) == normalizedCountry {
+                return flagEmoji(forRegionCode: regionCode)
+            }
+        }
+
+        return nil
+    }
+
+    private func flagEmoji(forRegionCode regionCode: String) -> String? {
+        let uppercasedCode = regionCode.uppercased()
+        guard uppercasedCode.count == 2 else { return nil }
+
+        let scalars = uppercasedCode.unicodeScalars.compactMap { scalar -> UnicodeScalar? in
+            guard scalar.value >= 65, scalar.value <= 90 else { return nil }
+            return UnicodeScalar(127397 + Int(scalar.value))
+        }
+
+        guard scalars.count == 2 else { return nil }
+        return String(String.UnicodeScalarView(scalars))
+    }
+
+    private func normalizedCountryName(_ country: String) -> String {
+        country
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US"))
+            .replacingOccurrences(of: "&", with: "and")
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+    }
+
+    private var countryCodeOverrides: [String: String] {
+        [
+            normalizedCountryName("Great Britain"): "GB",
+            normalizedCountryName("United Kingdom"): "GB",
+            normalizedCountryName("England"): "GB",
+            normalizedCountryName("Scotland"): "GB",
+            normalizedCountryName("Wales"): "GB",
+            normalizedCountryName("United States"): "US",
+            normalizedCountryName("United States of America"): "US",
+            normalizedCountryName("USA"): "US",
+            normalizedCountryName("U.S.A."): "US",
+            normalizedCountryName("Vatican City"): "VA",
+            normalizedCountryName("Vatican"): "VA",
+            normalizedCountryName("Russia"): "RU",
+            normalizedCountryName("South Korea"): "KR",
+            normalizedCountryName("North Korea"): "KP",
+            normalizedCountryName("Czech Republic"): "CZ",
+            normalizedCountryName("Czechia"): "CZ",
+            normalizedCountryName("Iran"): "IR",
+            normalizedCountryName("Syria"): "SY",
+            normalizedCountryName("Vietnam"): "VN",
+            normalizedCountryName("Laos"): "LA",
+            normalizedCountryName("Moldova"): "MD",
+            normalizedCountryName("Tanzania"): "TZ",
+            normalizedCountryName("Venezuela"): "VE",
+            normalizedCountryName("Bolivia"): "BO",
+            normalizedCountryName("Brunei"): "BN"
+        ]
     }
 
     private func recordRow(_ record: StampRecord) -> some View {
