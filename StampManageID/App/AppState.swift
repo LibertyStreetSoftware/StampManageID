@@ -211,6 +211,27 @@ final class AppState: ObservableObject {
         return collection
     }
 
+    func deleteStampCollection(_ collection: StampCollection) throws {
+        guard stampCollections.count > 1 else {
+            throw StampDatabaseError.executeFailed("At least one stamp collection must remain.")
+        }
+
+        let deletedRecords = try database.deleteStampCollection(collectionID: collection.id)
+
+        for record in deletedRecords {
+            ImageStorage.delete(path: record.obverseImagePath)
+            ImageStorage.delete(path: record.reverseImagePath)
+        }
+
+        if selectedCollectionID == collection.id {
+            selectedCollectionID = nil
+        }
+
+        refreshStampCollections()
+        refreshSavedStamps()
+        refreshDailyStats()
+    }
+
     func refreshCountryNames() {
         do {
             countryNames = try database.fetchCountryNames()

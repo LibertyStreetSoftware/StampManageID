@@ -15,6 +15,8 @@ struct SavedListView: View {
     @State private var isShowingAbout = false
     @State private var isShowingSettings = false
     @State private var isShowingNewCollectionPrompt = false
+    @State private var isShowingDeleteCollectionList = false
+    @State private var collectionPendingDeletion: StampCollection?
     @State private var newCollectionName = ""
     @State private var selectedRecordForNavigation: StampRecord?
     @State private var lastHandledSavedStampRequestID: Int?
@@ -232,6 +234,36 @@ struct SavedListView: View {
                     deleteSelectedRecords()
                 }
                 Button("Cancel", role: .cancel) {}
+            }
+            .confirmationDialog(
+                "Delete Collection",
+                isPresented: $isShowingDeleteCollectionList,
+                titleVisibility: .visible
+            ) {
+                ForEach(appState.stampCollections) { collection in
+                    Button(collection.name, role: .destructive) {
+                        collectionPendingDeletion = collection
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Choose the collection to delete.")
+            }
+            .alert(
+                "Delete Collection?",
+                isPresented: Binding(
+                    get: { collectionPendingDeletion != nil },
+                    set: { if !$0 { collectionPendingDeletion = nil } }
+                )
+            ) {
+                Button("Delete Collection", role: .destructive) {
+                    deletePendingCollection()
+                }
+                Button("Cancel", role: .cancel) {
+                    collectionPendingDeletion = nil
+                }
+            } message: {
+                Text(deleteCollectionWarningMessage)
             }
             .alert("Delete Failed", isPresented: Binding(
                 get: { errorMessage != nil },
@@ -547,6 +579,11 @@ struct SavedListView: View {
         isShowingNewCollectionPrompt = true
     }
 
+    private func showDeleteCollectionList() {
+        guard appState.hasMultipleStampCollections else { return }
+        isShowingDeleteCollectionList = true
+    }
+
     private func createCollection() {
         do {
             try appState.createStampCollection(named: newCollectionName)
@@ -562,6 +599,29 @@ struct SavedListView: View {
         resetBrowseFilters()
         selectedRecordForNavigation = nil
         endSelecting()
+    }
+
+    private var deleteCollectionWarningMessage: String {
+        guard let collectionPendingDeletion else {
+            return "Deleting this collection will also delete all stamps within the collection."
+        }
+
+        return "Deleting \"\(collectionPendingDeletion.name)\" will also delete all stamps within the collection."
+    }
+
+    private func deletePendingCollection() {
+        guard let collectionPendingDeletion else { return }
+
+        do {
+            try appState.deleteStampCollection(collectionPendingDeletion)
+            self.collectionPendingDeletion = nil
+            selectedRecordForNavigation = nil
+            resetBrowseFilters()
+            endSelecting()
+        } catch {
+            self.collectionPendingDeletion = nil
+            errorMessage = error.localizedDescription
+        }
     }
 
     private func resetBrowseFilters() {
@@ -673,6 +733,13 @@ struct SavedListView: View {
                         } label: {
                             Label("New Collection", systemImage: "plus")
                         }
+
+                        Button(role: .destructive) {
+                            showDeleteCollectionList()
+                        } label: {
+                            Label("Delete Collection", systemImage: "trash")
+                        }
+                        .disabled(!appState.hasMultipleStampCollections)
                     } label: {
                         glassToolbarIcon("ellipsis")
                     }

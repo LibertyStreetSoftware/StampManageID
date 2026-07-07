@@ -552,6 +552,34 @@ final class StampDatabase {
         }
     }
 
+    func deleteStampCollection(collectionID: Int) throws -> [StampRecord] {
+        try ensureOpen()
+        let records = try fetchStamps(collectionID: collectionID)
+
+        guard try stampCollectionCount() > 1 else {
+            throw StampDatabaseError.executeFailed("At least one stamp collection must remain.")
+        }
+
+        guard sqlite3_exec(db, "BEGIN IMMEDIATE TRANSACTION;", nil, nil, nil) == SQLITE_OK else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
+
+        do {
+            try deleteStamps(collectionID: collectionID)
+            try decrementDailyStats(forDeleted: records)
+            try deleteCollectionRow(collectionID: collectionID)
+
+            guard sqlite3_exec(db, "COMMIT;", nil, nil, nil) == SQLITE_OK else {
+                throw StampDatabaseError.executeFailed(lastError)
+            }
+
+            return records
+        } catch {
+            sqlite3_exec(db, "ROLLBACK;", nil, nil, nil)
+            throw error
+        }
+    }
+
     private func createStampsTableIfNeeded() throws {
         let sql = """
         CREATE TABLE IF NOT EXISTS stamps (
@@ -604,6 +632,52 @@ final class StampDatabase {
 
         guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else {
             throw StampDatabaseError.executeFailed(lastError)
+        }
+    }
+
+    private func stampCollectionCount() throws -> Int {
+        let sql = "SELECT COUNT(*) FROM Collections WHERE Type = 1;"
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        guard sqlite3_step(statement) == SQLITE_ROW else { return 0 }
+        return Int(sqlite3_column_int(statement, 0))
+    }
+
+    private func deleteStamps(collectionID: Int) throws {
+        let sql = "DELETE FROM stamps WHERE collectionid = ?;"
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        sqlite3_bind_int64(statement, 1, sqlite3_int64(collectionID))
+
+        guard sqlite3_step(statement) == SQLITE_DONE else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
+    }
+
+    private func deleteCollectionRow(collectionID: Int) throws {
+        let sql = "DELETE FROM Collections WHERE CollectionID = ? AND Type = 1;"
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        sqlite3_bind_int64(statement, 1, sqlite3_int64(collectionID))
+
+        guard sqlite3_step(statement) == SQLITE_DONE else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
+
+        guard sqlite3_changes(db) > 0 else {
+            throw StampDatabaseError.executeFailed("The selected collection could not be deleted.")
         }
     }
 
