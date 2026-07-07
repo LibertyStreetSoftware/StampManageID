@@ -141,11 +141,13 @@ struct BulkIdentificationView: View {
                 Task { await loadSelectedImages(from: newItems) }
             }
             .onChange(of: appState.bulkPhotoSelectionRequest) { _, _ in
+                resetBulkList()
                 presentPhotoPickerIfNeeded()
             }
             .onAppear {
                 guard !hasPresentedInitialPicker else { return }
                 hasPresentedInitialPicker = true
+                resetBulkList()
                 presentPhotoPickerIfNeeded()
             }
             .sheet(item: $activeResult) { activeResult in
@@ -175,10 +177,12 @@ struct BulkIdentificationView: View {
 
     private func presentPhotoPickerIfNeeded() {
         guard stampImages.isEmpty, !isLoadingSelection, identifyingID == nil, activeResult == nil else { return }
+        pickerItems = []
 
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(300))
             guard stampImages.isEmpty, !isLoadingSelection, identifyingID == nil, activeResult == nil else { return }
+            pickerItems = []
             isShowingPhotoPicker = true
         }
     }
