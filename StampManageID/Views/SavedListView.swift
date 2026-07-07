@@ -944,8 +944,6 @@ private struct AboutView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selectedAboutURL: AboutURL?
 
-    private let youtubeURL = URL(string: "https://www.youtube.com/@StampManageIdentifier/shorts")!
-
     var body: some View {
         NavigationStack {
             Form {
@@ -955,7 +953,9 @@ private struct AboutView: View {
                 }
 
                 Section("Videos") {
-                    Link(destination: youtubeURL) {
+                    Button {
+                        selectedAboutURL = .youtube
+                    } label: {
                         Label("StampManage Identifier on YouTube", systemImage: "play.rectangle.fill")
                     }
                 }
@@ -1012,6 +1012,7 @@ private enum AboutURL: Identifiable {
     case termsOfUse
     case privacyPolicy
     case assetManageID
+    case youtube
 
     var id: String { title }
 
@@ -1023,6 +1024,8 @@ private enum AboutURL: Identifiable {
             return "Privacy Policy"
         case .assetManageID:
             return "AssetManage ID home inventory"
+        case .youtube:
+            return "StampManage Identifier on YouTube"
         }
     }
 
@@ -1034,6 +1037,8 @@ private enum AboutURL: Identifiable {
             return URL(string: "https://stampmanageidentifier.app/privacy.html")!
         case .assetManageID:
             return URL(string: "https://assetid.app")!
+        case .youtube:
+            return URL(string: "https://www.youtube.com/@StampManageIdentifier/shorts")!
         }
     }
 }
