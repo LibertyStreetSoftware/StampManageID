@@ -875,7 +875,7 @@ private struct SavedStampRow: View {
 
 private struct AboutView: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var selectedLegalURL: LegalURL?
+    @State private var selectedAboutURL: AboutURL?
 
     private let youtubeURL = URL(string: "https://www.youtube.com/@StampManageIdentifier/shorts")!
 
@@ -893,15 +893,23 @@ private struct AboutView: View {
                     }
                 }
 
+                Section("Other Apps") {
+                    Button {
+                        selectedAboutURL = .assetManageID
+                    } label: {
+                        Label("AssetManage ID home inventory", systemImage: "house")
+                    }
+                }
+
                 Section("Legal") {
                     Button {
-                        selectedLegalURL = .termsOfUse
+                        selectedAboutURL = .termsOfUse
                     } label: {
                         Label("Terms of Use", systemImage: "doc.text")
                     }
 
                     Button {
-                        selectedLegalURL = .privacyPolicy
+                        selectedAboutURL = .privacyPolicy
                     } label: {
                         Label("Privacy Policy", systemImage: "hand.raised")
                     }
@@ -915,8 +923,8 @@ private struct AboutView: View {
                     }
                 }
             }
-            .sheet(item: $selectedLegalURL) { legalURL in
-                SafariView(url: legalURL.url)
+            .sheet(item: $selectedAboutURL) { aboutURL in
+                SafariView(url: aboutURL.url)
                     .ignoresSafeArea()
             }
         }
@@ -933,9 +941,10 @@ private struct SafariView: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: SFSafariViewController, context: Context) {}
 }
 
-private enum LegalURL: Identifiable {
+private enum AboutURL: Identifiable {
     case termsOfUse
     case privacyPolicy
+    case assetManageID
 
     var id: String { title }
 
@@ -945,6 +954,8 @@ private enum LegalURL: Identifiable {
             return "Terms of Use"
         case .privacyPolicy:
             return "Privacy Policy"
+        case .assetManageID:
+            return "AssetManage ID home inventory"
         }
     }
 
@@ -954,6 +965,8 @@ private enum LegalURL: Identifiable {
             return URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
         case .privacyPolicy:
             return URL(string: "https://stampmanageidentifier.app/privacy.html")!
+        case .assetManageID:
+            return URL(string: "https://assetid.app")!
         }
     }
 }
