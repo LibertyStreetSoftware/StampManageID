@@ -7,6 +7,7 @@ struct ReportsView: View {
     @State private var reportPDF: ReportPDF?
     @State private var errorMessage: String?
     @State private var generatingReportTitle: String?
+    @State private var selectedReportCollectionIDs: Set<Int> = []
 
     private var isGeneratingReport: Bool {
         generatingReportTitle != nil
@@ -28,51 +29,68 @@ struct ReportsView: View {
                     }
                 }
 
+                if appState.hasMultipleStampCollections {
+                    Section {
+                        LabeledContent("Use:") {
+                            reportCollectionMenu
+                        }
+                        .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
+                    }
+                }
+
                 Section {
                     Button {
                         createReport(.mostValuable)
                     } label: {
                         Label("Most Valuable 25 Stamps", systemImage: "chart.line.uptrend.xyaxis")
                     }
-                    .disabled(appState.savedStamps.isEmpty || isGeneratingReport)
+                    .disabled(!hasReportCollections || isGeneratingReport)
 
                     Button {
                         createReport(.countryCategory)
                     } label: {
                         Label("Stamps by country and category", systemImage: "list.bullet.rectangle")
                     }
-                    .disabled(appState.savedStamps.isEmpty || isGeneratingReport)
+                    .disabled(!hasReportCollections || isGeneratingReport)
 
                     Button {
                         createReport(.valueBreakdown)
                     } label: {
                         Label("Stamp value breakdown", systemImage: "dollarsign.circle")
                     }
-                    .disabled(appState.savedStamps.isEmpty || isGeneratingReport)
+                    .disabled(!hasReportCollections || isGeneratingReport)
 
                     Button {
                         createReport(.topic)
                     } label: {
                         Label("Stamps by Topic", systemImage: "tag")
                     }
-                    .disabled(appState.savedStamps.isEmpty || isGeneratingReport)
+                    .disabled(!hasReportCollections || isGeneratingReport)
 
                     Button {
                         createReport(.era)
                     } label: {
                         Label("Stamps by Era", systemImage: "calendar")
                     }
-                    .disabled(appState.savedStamps.isEmpty || isGeneratingReport)
+                    .disabled(!hasReportCollections || isGeneratingReport)
 
                     Button {
                         createReport(.decade)
                     } label: {
                         Label("Stamps by Decade", systemImage: "calendar.badge.clock")
                     }
-                    .disabled(appState.savedStamps.isEmpty || isGeneratingReport)
+                    .disabled(!hasReportCollections || isGeneratingReport)
                 }
             }
             .navigationTitle("Reports")
+            .navigationBarTitleDisplayMode(.inline)
+            .listSectionSpacing(.compact)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text("Reports")
+                        .font(.system(size: 28, weight: .bold))
+                }
+            }
             .overlay {
                 if let generatingReportTitle {
                     ReportGenerationOverlay(title: generatingReportTitle)
@@ -90,9 +108,51 @@ struct ReportsView: View {
                 PDFReportPreview(url: report.url, title: report.title)
             }
             .onAppear {
+                appState.refreshStampCollections()
                 appState.refreshDailyStats()
+                pruneReportCollectionSelection()
+            }
+            .onChange(of: appState.stampCollections) { _, _ in
+                pruneReportCollectionSelection()
             }
         }
+    }
+
+    private var reportCollectionMenu: some View {
+        Menu {
+            Button {
+                selectedReportCollectionIDs = []
+            } label: {
+                if selectedReportCollectionIDs.isEmpty {
+                    Label("All Collections", systemImage: "checkmark")
+                } else {
+                    Text("All Collections")
+                }
+            }
+
+            Divider()
+
+            ForEach(appState.stampCollections) { collection in
+                Button {
+                    toggleReportCollection(collection)
+                } label: {
+                    if selectedReportCollectionIDs.contains(collection.id) {
+                        Label(collection.name, systemImage: "checkmark")
+                    } else {
+                        Text(collection.name)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(reportCollectionSelectionTitle)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption.weight(.semibold))
+            }
+        }
+        .disabled(isGeneratingReport)
     }
 
     private var formattedDailyValue: String {
@@ -106,14 +166,45 @@ struct ReportsView: View {
         Set(appState.savedStamps.map { $0.identification.country }.filter { !$0.isEmpty }).count
     }
 
+    private var hasReportCollections: Bool {
+        !appState.stampCollections.isEmpty
+    }
+
+    private var selectedReportCollections: [StampCollection] {
+        if appState.stampCollections.count == 1 {
+            return appState.stampCollections
+        }
+
+        guard !selectedReportCollectionIDs.isEmpty else {
+            return appState.stampCollections
+        }
+
+        return appState.stampCollections.filter { selectedReportCollectionIDs.contains($0.id) }
+    }
+
+    private var reportCollectionSelectionTitle: String {
+        guard !selectedReportCollectionIDs.isEmpty else {
+            return "All Collections"
+        }
+
+        if selectedReportCollectionIDs.count == 1,
+           let collection = appState.stampCollections.first(where: { selectedReportCollectionIDs.contains($0.id) }) {
+            return collection.name
+        }
+
+        return "\(selectedReportCollectionIDs.count) Collections"
+    }
+
     private func createReport(_ kind: ReportKind) {
         guard generatingReportTitle == nil else { return }
         generatingReportTitle = kind.title
-        let records = appState.savedStamps
 
         Task {
             do {
                 try await Task.sleep(nanoseconds: 80_000_000)
+                let records = try selectedReportCollections.flatMap { collection in
+                    try appState.database.fetchStamps(collectionID: collection.id)
+                }
                 let url = try kind.export(records: records)
                 reportPDF = ReportPDF(url: url, title: kind.title)
             } catch {
@@ -121,6 +212,28 @@ struct ReportsView: View {
             }
             generatingReportTitle = nil
         }
+    }
+
+    private func toggleReportCollection(_ collection: StampCollection) {
+        if selectedReportCollectionIDs.isEmpty {
+            selectedReportCollectionIDs = [collection.id]
+            return
+        }
+
+        if selectedReportCollectionIDs.contains(collection.id) {
+            selectedReportCollectionIDs.remove(collection.id)
+        } else {
+            selectedReportCollectionIDs.insert(collection.id)
+        }
+
+        if selectedReportCollectionIDs.isEmpty {
+            selectedReportCollectionIDs = []
+        }
+    }
+
+    private func pruneReportCollectionSelection() {
+        let availableCollectionIDs = Set(appState.stampCollections.map(\.id))
+        selectedReportCollectionIDs = selectedReportCollectionIDs.intersection(availableCollectionIDs)
     }
 }
 
