@@ -81,6 +81,10 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
     private let onCancel: () -> Void
     private var previewLayer: AVCaptureVideoPreviewLayer?
     private var videoDevice: AVCaptureDevice?
+    private let framingOverlayView = StampCameraFramingOverlayView()
+    private let instructionLabel = UILabel()
+    private let titleLabel = UILabel()
+    private let frameShapeControl = UISegmentedControl(items: StampCameraFrameShape.allCases.map(\.controlTitle))
 
     init(saveCapturesToPhotoLibrary: Bool, onImage: @escaping (UIImage) -> Void, onCancel: @escaping () -> Void) {
         self.saveCapturesToPhotoLibrary = saveCapturesToPhotoLibrary
@@ -117,6 +121,7 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         previewLayer?.frame = view.bounds
+        framingOverlayView.frame = view.bounds
         updatePreviewOrientation()
     }
 
@@ -261,6 +266,11 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
     }
 
     private func configureControls() {
+        let controlsBackgroundView = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
+        controlsBackgroundView.translatesAutoresizingMaskIntoConstraints = false
+        controlsBackgroundView.layer.cornerRadius = 22
+        controlsBackgroundView.clipsToBounds = true
+
         let shutterButton = UIButton(type: .system)
         shutterButton.translatesAutoresizingMaskIntoConstraints = false
         shutterButton.backgroundColor = .white
@@ -277,19 +287,80 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
         cancelButton.accessibilityLabel = "Cancel"
         cancelButton.addTarget(self, action: #selector(cancel), for: .touchUpInside)
 
-        view.addSubview(shutterButton)
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        titleLabel.text = "Identify a stamp"
+        titleLabel.textColor = .white
+        titleLabel.font = .systemFont(ofSize: 17, weight: .semibold)
+        titleLabel.textAlignment = .center
+
+        instructionLabel.translatesAutoresizingMaskIntoConstraints = false
+        instructionLabel.text = "Center stamp in the frame"
+        instructionLabel.textColor = .white
+        instructionLabel.font = .systemFont(ofSize: 13, weight: .semibold)
+        instructionLabel.textAlignment = .center
+        instructionLabel.backgroundColor = UIColor.black.withAlphaComponent(0.38)
+        instructionLabel.layer.cornerRadius = 16
+        instructionLabel.clipsToBounds = true
+
+        frameShapeControl.translatesAutoresizingMaskIntoConstraints = false
+        frameShapeControl.selectedSegmentIndex = StampCameraFrameShape.allCases.firstIndex(of: framingOverlayView.frameShape) ?? 0
+        frameShapeControl.selectedSegmentTintColor = .white
+        frameShapeControl.backgroundColor = UIColor.black.withAlphaComponent(0.32)
+        frameShapeControl.setTitleTextAttributes([
+            .foregroundColor: UIColor.white,
+            .font: UIFont.systemFont(ofSize: 13, weight: .semibold)
+        ], for: .normal)
+        frameShapeControl.setTitleTextAttributes([
+            .foregroundColor: UIColor.black,
+            .font: UIFont.systemFont(ofSize: 13, weight: .semibold)
+        ], for: .selected)
+        frameShapeControl.addTarget(self, action: #selector(frameShapeChanged), for: .valueChanged)
+        frameShapeControl.accessibilityLabel = "Frame Shape"
+
+        framingOverlayView.translatesAutoresizingMaskIntoConstraints = false
+        framingOverlayView.isUserInteractionEnabled = false
+
+        view.addSubview(framingOverlayView)
+        view.addSubview(titleLabel)
         view.addSubview(cancelButton)
+        view.addSubview(frameShapeControl)
+        view.addSubview(instructionLabel)
+        view.addSubview(controlsBackgroundView)
+        view.addSubview(shutterButton)
 
         NSLayoutConstraint.activate([
+            framingOverlayView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            framingOverlayView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            framingOverlayView.topAnchor.constraint(equalTo: view.topAnchor),
+            framingOverlayView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+
             shutterButton.widthAnchor.constraint(equalToConstant: 76),
             shutterButton.heightAnchor.constraint(equalToConstant: 76),
             shutterButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             shutterButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -28),
 
+            controlsBackgroundView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 40),
+            controlsBackgroundView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -40),
+            controlsBackgroundView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -20),
+            controlsBackgroundView.heightAnchor.constraint(equalToConstant: 92),
+
             cancelButton.widthAnchor.constraint(equalToConstant: 48),
             cancelButton.heightAnchor.constraint(equalToConstant: 48),
             cancelButton.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 20),
-            cancelButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 16)
+            cancelButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 16),
+
+            titleLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            titleLabel.centerYAnchor.constraint(equalTo: cancelButton.centerYAnchor),
+
+            frameShapeControl.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            frameShapeControl.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 26),
+            frameShapeControl.widthAnchor.constraint(equalToConstant: 184),
+            frameShapeControl.heightAnchor.constraint(equalToConstant: 32),
+
+            instructionLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            instructionLabel.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: 36),
+            instructionLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 188),
+            instructionLabel.heightAnchor.constraint(equalToConstant: 32)
         ])
     }
 
@@ -301,6 +372,12 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
 
     @objc private func subjectAreaDidChange() {
         focus(at: CGPoint(x: 0.5, y: 0.5))
+    }
+
+    @objc private func frameShapeChanged() {
+        let index = frameShapeControl.selectedSegmentIndex
+        guard StampCameraFrameShape.allCases.indices.contains(index) else { return }
+        framingOverlayView.frameShape = StampCameraFrameShape.allCases[index]
     }
 
     @objc private func capturePhoto() {
@@ -343,7 +420,34 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
         if saveCapturesToPhotoLibrary {
             savePhotoToLibrary(data)
         }
-        onImage(image)
+
+        let normalizedImage = image.normalizedForStampCapture()
+        onImage(cropImageToFramingGuide(normalizedImage))
+    }
+
+    private func cropImageToFramingGuide(_ image: UIImage) -> UIImage {
+        guard let previewLayer else { return image }
+        let guideRect = framingOverlayView.framingRect
+        let previewBounds = previewLayer.bounds
+        let scale = max(
+            previewBounds.width / image.size.width,
+            previewBounds.height / image.size.height
+        )
+        let scaledImageSize = CGSize(
+            width: image.size.width * scale,
+            height: image.size.height * scale
+        )
+        let imageOriginInPreview = CGPoint(
+            x: (previewBounds.width - scaledImageSize.width) / 2,
+            y: (previewBounds.height - scaledImageSize.height) / 2
+        )
+        let imageCropRect = CGRect(
+            x: (guideRect.minX - imageOriginInPreview.x) / scale,
+            y: (guideRect.minY - imageOriginInPreview.y) / scale,
+            width: guideRect.width / scale,
+            height: guideRect.height / scale
+        )
+        return image.croppedToImageRect(imageCropRect) ?? image
     }
 
     private func savePhotoToLibrary(_ data: Data) {
@@ -351,6 +455,144 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
             let request = PHAssetCreationRequest.forAsset()
             request.addResource(with: .photo, data: data, options: nil)
         }
+    }
+}
+
+private enum StampCameraFrameShape: String, CaseIterable {
+    case landscape
+    case portrait
+    case square
+
+    static let storageKey = "stampCameraFrameShape"
+
+    static var saved: StampCameraFrameShape {
+        guard let rawValue = UserDefaults.standard.string(forKey: storageKey),
+              let shape = StampCameraFrameShape(rawValue: rawValue) else {
+            return .portrait
+        }
+        return shape
+    }
+
+    var aspectRatio: CGFloat {
+        switch self {
+        case .landscape:
+            return 16 / 9
+        case .portrait:
+            return 9 / 16
+        case .square:
+            return 1
+        }
+    }
+
+    var controlTitle: String {
+        switch self {
+        case .landscape:
+            return "16:9"
+        case .portrait:
+            return "9:16"
+        case .square:
+            return "1:1"
+        }
+    }
+
+    func save() {
+        UserDefaults.standard.set(rawValue, forKey: Self.storageKey)
+    }
+}
+
+private final class StampCameraFramingOverlayView: UIView {
+    private let dimmingLayer = CAShapeLayer()
+    private let cornerLayer = CAShapeLayer()
+    var frameShape: StampCameraFrameShape = .saved {
+        didSet {
+            frameShape.save()
+            setNeedsLayout()
+        }
+    }
+
+    var framingRect: CGRect {
+        let topLimit = safeAreaInsets.top + 116
+        let bottomLimit = bounds.height - safeAreaInsets.bottom - 142
+        let availableHeight = max(bottomLimit - topLimit, 180)
+        let maxSize = CGSize(
+            width: max(bounds.width * 0.9, 180),
+            height: availableHeight
+        )
+        let guideSize = fittedSize(for: frameShape.aspectRatio, in: maxSize)
+        let origin = CGPoint(
+            x: (bounds.width - guideSize.width) / 2,
+            y: topLimit + (availableHeight - guideSize.height) / 2
+        )
+        return CGRect(origin: origin, size: guideSize)
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        configureLayers()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        configureLayers()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        updatePaths()
+    }
+
+    private func configureLayers() {
+        backgroundColor = .clear
+        dimmingLayer.fillRule = .evenOdd
+        dimmingLayer.fillColor = UIColor.black.withAlphaComponent(0.22).cgColor
+        layer.addSublayer(dimmingLayer)
+
+        cornerLayer.fillColor = nil
+        cornerLayer.strokeColor = UIColor.white.withAlphaComponent(0.88).cgColor
+        cornerLayer.lineWidth = 3
+        cornerLayer.lineCap = .round
+        cornerLayer.lineJoin = .round
+        layer.addSublayer(cornerLayer)
+    }
+
+    private func updatePaths() {
+        dimmingLayer.frame = bounds
+        cornerLayer.frame = bounds
+
+        let guideRect = framingRect
+        let dimmingPath = UIBezierPath(rect: bounds)
+        dimmingPath.append(UIBezierPath(roundedRect: guideRect, cornerRadius: 14))
+        dimmingLayer.path = dimmingPath.cgPath
+
+        let cornerLength = min(42, guideRect.width * 0.18)
+        let cornerPath = UIBezierPath()
+
+        cornerPath.move(to: CGPoint(x: guideRect.minX, y: guideRect.minY + cornerLength))
+        cornerPath.addLine(to: CGPoint(x: guideRect.minX, y: guideRect.minY))
+        cornerPath.addLine(to: CGPoint(x: guideRect.minX + cornerLength, y: guideRect.minY))
+
+        cornerPath.move(to: CGPoint(x: guideRect.maxX - cornerLength, y: guideRect.minY))
+        cornerPath.addLine(to: CGPoint(x: guideRect.maxX, y: guideRect.minY))
+        cornerPath.addLine(to: CGPoint(x: guideRect.maxX, y: guideRect.minY + cornerLength))
+
+        cornerPath.move(to: CGPoint(x: guideRect.minX, y: guideRect.maxY - cornerLength))
+        cornerPath.addLine(to: CGPoint(x: guideRect.minX, y: guideRect.maxY))
+        cornerPath.addLine(to: CGPoint(x: guideRect.minX + cornerLength, y: guideRect.maxY))
+
+        cornerPath.move(to: CGPoint(x: guideRect.maxX - cornerLength, y: guideRect.maxY))
+        cornerPath.addLine(to: CGPoint(x: guideRect.maxX, y: guideRect.maxY))
+        cornerPath.addLine(to: CGPoint(x: guideRect.maxX, y: guideRect.maxY - cornerLength))
+
+        cornerLayer.path = cornerPath.cgPath
+    }
+
+    private func fittedSize(for aspectRatio: CGFloat, in maxSize: CGSize) -> CGSize {
+        guard aspectRatio > 0 else { return maxSize }
+        let availableRatio = maxSize.width / maxSize.height
+        if availableRatio > aspectRatio {
+            return CGSize(width: maxSize.height * aspectRatio, height: maxSize.height)
+        }
+        return CGSize(width: maxSize.width, height: maxSize.width / aspectRatio)
     }
 }
 
@@ -365,5 +607,28 @@ private extension UIImage {
         return renderer.image { _ in
             draw(in: CGRect(origin: .zero, size: size))
         }
+    }
+
+    func croppedToImageRect(_ imageRect: CGRect) -> UIImage? {
+        guard let cgImage else { return nil }
+        let pixelWidth = CGFloat(cgImage.width)
+        let pixelHeight = CGFloat(cgImage.height)
+        let cropRect = CGRect(
+            x: imageRect.minX * scale,
+            y: imageRect.minY * scale,
+            width: imageRect.width * scale,
+            height: imageRect.height * scale
+        )
+        .integral
+        .intersection(CGRect(x: 0, y: 0, width: pixelWidth, height: pixelHeight))
+
+        guard !cropRect.isNull,
+              cropRect.width > 1,
+              cropRect.height > 1,
+              let croppedCGImage = cgImage.cropping(to: cropRect) else {
+            return nil
+        }
+
+        return UIImage(cgImage: croppedCGImage, scale: scale, orientation: .up)
     }
 }
