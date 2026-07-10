@@ -18,10 +18,6 @@ enum PDFExporter {
 
         try renderer.writePDF(to: output) { context in
             context.beginPage()
-            let titleAttributes: [NSAttributedString.Key: Any] = [
-                .font: UIFont.boldSystemFont(ofSize: 28),
-                .foregroundColor: UIColor.black
-            ]
             let bodyAttributes: [NSAttributedString.Key: Any] = [
                 .font: UIFont.systemFont(ofSize: 11),
                 .foregroundColor: UIColor.darkGray
@@ -30,11 +26,22 @@ enum PDFExporter {
                 .font: UIFont.boldSystemFont(ofSize: 11),
                 .foregroundColor: UIColor.black
             ]
+            let footerAttributes: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 8),
+                .foregroundColor: UIColor.systemGray
+            ]
 
-            "StampManage ID".draw(at: CGPoint(x: 36, y: 34), withAttributes: titleAttributes)
-            identification.displayTitle.draw(at: CGPoint(x: 36, y: 70), withAttributes: bodyAttributes)
+            func drawFooter() {
+                "stampmanageidentifier.app".draw(
+                    in: CGRect(x: pageBounds.width - 180, y: pageBounds.height - 28, width: 144, height: 12),
+                    withAttributes: footerAttributes
+                )
+            }
 
-            var y: CGFloat = 104
+            drawFooter()
+            identification.displayTitle.draw(at: CGPoint(x: 36, y: 36), withAttributes: bodyAttributes)
+
+            var y: CGFloat = 72
             if let obverse {
                 obverse.draw(in: CGRect(x: 36, y: y, width: 180, height: 180))
             }
@@ -46,6 +53,7 @@ enum PDFExporter {
             for field in identification.fieldRows {
                 if y > 744 {
                     context.beginPage()
+                    drawFooter()
                     y = 36
                 }
                 field.label.draw(in: CGRect(x: 36, y: y, width: 150, height: 18), withAttributes: labelAttributes)

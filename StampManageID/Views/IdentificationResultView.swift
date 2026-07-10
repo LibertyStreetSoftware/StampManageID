@@ -13,9 +13,10 @@ struct IdentificationResultView: View {
     @State private var selectedIdentificationIndex = 0
     @State private var selectedPreviewImage: UIImage?
     @State private var saveMessage: String?
-    @State private var pdfURL: URL?
+    @State private var shareItem: PDFShareItem?
     @State private var errorMessage: String?
     @State private var isSaving = false
+    @State private var isPreparingShare = false
 
     private var selectedIdentification: StampIdentification {
         guard result.identifications.indices.contains(selectedIdentificationIndex) else {
@@ -44,7 +45,7 @@ struct IdentificationResultView: View {
                         }
                         .pickerStyle(.segmented)
                         .onChange(of: selectedIdentificationIndex) { _, _ in
-                            pdfURL = nil
+                            shareItem = nil
                             loadSelectedPreviewImage()
                         }
                     }
@@ -121,6 +122,8 @@ struct IdentificationResultView: View {
                     Button("Done") { dismiss() }
                 }
                 ToolbarItemGroup(placement: .bottomBar) {
+                    Spacer()
+
                     Button {
                         saveStamp()
                     } label: {
@@ -137,18 +140,21 @@ struct IdentificationResultView: View {
 
                     Spacer()
 
-                    if let pdfURL {
-                        ShareLink(item: pdfURL) {
-                            Label("Share PDF", systemImage: "square.and.arrow.up")
-                        }
-                    } else {
-                        Button {
-                            createPDF()
-                        } label: {
-                            Label("Create PDF", systemImage: "doc.richtext")
+                    Button {
+                        sharePDF()
+                    } label: {
+                        if isPreparingShare {
+                            ProgressView()
+                        } else {
+                            Image(systemName: "square.and.arrow.up")
                         }
                     }
+                    .disabled(isPreparingShare)
+                    .accessibilityLabel("Share")
                 }
+            }
+            .sheet(item: $shareItem) { item in
+                ActivityView(activityItems: [item.url])
             }
             .alert("Action Failed", isPresented: Binding(
                 get: { errorMessage != nil },
@@ -170,7 +176,7 @@ struct IdentificationResultView: View {
     private func saveStamp() {
         isSaving = true
         selectedPreviewImage = nil
-        pdfURL = nil
+        shareItem = nil
 
         do {
             var savedRecordIDs: [Int] = []
@@ -204,13 +210,17 @@ struct IdentificationResultView: View {
         }
     }
 
-    private func createPDF() {
+    private func sharePDF() {
+        isPreparingShare = true
+        defer { isPreparingShare = false }
+
         do {
-            pdfURL = try PDFExporter.export(
+            let pdfURL = try PDFExporter.export(
                 identification: selectedIdentification,
                 obverse: selectedPreviewImage,
                 reverse: reverseImage
             )
+            shareItem = PDFShareItem(url: pdfURL)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -230,4 +240,19 @@ struct IdentificationResultView: View {
             ImageStorage.deleteTemporaryFile(at: url)
         }
     }
+}
+
+private struct PDFShareItem: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+private struct ActivityView: UIViewControllerRepresentable {
+    let activityItems: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: activityItems, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
