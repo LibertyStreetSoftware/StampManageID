@@ -1,4 +1,5 @@
 import PDFKit
+import Charts
 import SwiftUI
 import UIKit
 
@@ -8,6 +9,7 @@ struct ReportsView: View {
     @State private var errorMessage: String?
     @State private var generatingReportTitle: String?
     @State private var selectedReportCollectionIDs: Set<Int> = []
+    @State private var rarityChartRecords: [StampRecord] = []
 
     private var isGeneratingReport: Bool {
         generatingReportTitle != nil
@@ -17,16 +19,27 @@ struct ReportsView: View {
         NavigationStack {
             List {
                 Section {
-                    LabeledContent("Stamps/Countries", value: "\(appState.savedStamps.count) / \(countryCount)")
+                    LabeledContent {
+                        Text("\(filteredStampCount) / \(filteredCountryCount)")
+                            .font(.body)
+                    } label: {
+                        Text("Stamps/Countries")
+                            .font(.body)
+                    }
+                    .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
+
                     LabeledContent {
                         HStack(spacing: 6) {
-                            Text("\(appState.dailyStampStats.stampsEntered)")
+                            Text("\(filteredDailyStats.stampsEntered)")
                                 .foregroundStyle(.green)
-                            Text("- \(formattedDailyValue)")
+                            Text("- \(formattedFilteredDailyValue)")
                         }
+                        .font(.body)
                     } label: {
                         Text("Entered Today")
+                            .font(.body)
                     }
+                    .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
                 }
 
                 if appState.hasMultipleStampCollections {
@@ -36,6 +49,12 @@ struct ReportsView: View {
                         }
                         .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
                     }
+                }
+
+                Section {
+                    RarityChartView(data: rarityChartData)
+                        .frame(height: 240)
+                        .padding(.vertical, 8)
                 }
 
                 Section {
@@ -84,6 +103,7 @@ struct ReportsView: View {
             }
             .navigationTitle("Reports")
             .navigationBarTitleDisplayMode(.inline)
+            .contentMargins(.top, 0, for: .scrollContent)
             .listSectionSpacing(.compact)
             .toolbar {
                 ToolbarItem(placement: .principal) {
@@ -111,9 +131,14 @@ struct ReportsView: View {
                 appState.refreshStampCollections()
                 appState.refreshDailyStats()
                 pruneReportCollectionSelection()
+                loadRarityChartRecords()
             }
             .onChange(of: appState.stampCollections) { _, _ in
                 pruneReportCollectionSelection()
+                loadRarityChartRecords()
+            }
+            .onChange(of: selectedReportCollectionIDs) { _, _ in
+                loadRarityChartRecords()
             }
         }
     }
@@ -155,15 +180,30 @@ struct ReportsView: View {
         .disabled(isGeneratingReport)
     }
 
-    private var formattedDailyValue: String {
+    private var formattedFilteredDailyValue: String {
         let formatter = NumberFormatter()
         formatter.numberStyle = .currency
         formatter.locale = .current
-        return formatter.string(from: appState.dailyStampStats.dailyValue as NSDecimalNumber) ?? "\(appState.dailyStampStats.dailyValue)"
+        return formatter.string(from: filteredDailyStats.dailyValue as NSDecimalNumber) ?? "\(filteredDailyStats.dailyValue)"
     }
 
-    private var countryCount: Int {
-        Set(appState.savedStamps.map { $0.identification.country }.filter { !$0.isEmpty }).count
+    private var filteredStampCount: Int {
+        rarityChartRecords.count
+    }
+
+    private var filteredCountryCount: Int {
+        Set(rarityChartRecords.map { $0.identification.country }.filter { !$0.isEmpty }).count
+    }
+
+    private var filteredDailyStats: DailyStampStats {
+        let todayRecords = rarityChartRecords.filter { record in
+            guard let createdAt = date(from: record.createdAt) else { return false }
+            return Calendar.current.isDateInToday(createdAt)
+        }
+        let dailyValue = todayRecords.reduce(Decimal.zero) { partialResult, record in
+            partialResult + decimalValue(from: record.identification.estimatedValue)
+        }
+        return DailyStampStats(stampsEntered: todayRecords.count, dailyValue: dailyValue)
     }
 
     private var hasReportCollections: Bool {
@@ -193,6 +233,27 @@ struct ReportsView: View {
         }
 
         return "\(selectedReportCollectionIDs.count) Collections"
+    }
+
+    private var rarityChartData: [RarityChartDataPoint] {
+        let validRecords = rarityChartRecords.filter { (1...10).contains($0.identification.rarity) }
+        guard !validRecords.isEmpty else { return [] }
+
+        let totalCount = Double(validRecords.count)
+        let groupedRecords = Dictionary(grouping: validRecords) { $0.identification.rarity }
+
+        return (1...10).compactMap { rarity in
+            guard let records = groupedRecords[rarity], !records.isEmpty else { return nil }
+            let totalValue = records.reduce(Decimal.zero) { partialResult, record in
+                partialResult + decimalValue(from: record.identification.estimatedValue)
+            }
+
+            return RarityChartDataPoint(
+                rarity: rarity,
+                percentage: Double(records.count) / totalCount * 100,
+                totalValue: totalValue
+            )
+        }
     }
 
     private func createReport(_ kind: ReportKind) {
@@ -234,6 +295,104 @@ struct ReportsView: View {
     private func pruneReportCollectionSelection() {
         let availableCollectionIDs = Set(appState.stampCollections.map(\.id))
         selectedReportCollectionIDs = selectedReportCollectionIDs.intersection(availableCollectionIDs)
+    }
+
+    private func loadRarityChartRecords() {
+        do {
+            rarityChartRecords = try selectedReportCollections.flatMap { collection in
+                try appState.database.fetchStamps(collectionID: collection.id)
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func decimalValue(from text: String) -> Decimal {
+        let allowed = CharacterSet(charactersIn: "0123456789.,")
+        let tokens = text.components(separatedBy: allowed.inverted)
+        let numberStrings = tokens
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+
+        guard let firstNumber = numberStrings.first else { return .zero }
+        let normalized = firstNumber.replacingOccurrences(of: ",", with: "")
+        return Decimal(string: normalized) ?? .zero
+    }
+
+    private func date(from text: String) -> Date? {
+        ISO8601DateFormatter().date(from: text)
+    }
+}
+
+private struct RarityChartView: View {
+    let data: [RarityChartDataPoint]
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            if data.isEmpty {
+            Text("No rarity data available.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                Chart(data) { item in
+                BarMark(
+                    x: .value("Rarity", item.rarity),
+                    y: .value("Percentage", item.percentage)
+                )
+                .foregroundStyle(.green.gradient)
+                .annotation(position: .top) {
+                    Text(item.formattedTotalValue)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                }
+                .chartXScale(domain: 0.5...11.25)
+                .chartYScale(domain: 0...100)
+                .chartXAxis {
+                    AxisMarks(values: Array(1...10)) {
+                        AxisGridLine()
+                        AxisTick()
+                        AxisValueLabel()
+                    }
+                }
+                .chartYAxis {
+                    AxisMarks(values: [0, 25, 50, 75, 100]) { value in
+                        AxisGridLine()
+                        AxisTick()
+                        if let percentage = value.as(Int.self) {
+                            AxisValueLabel {
+                                Text("\(percentage)%")
+                            }
+                        }
+                    }
+                }
+                .chartXAxisLabel("Rarity")
+                .chartYAxisLabel("Percentage")
+            }
+
+            Text("Rarity Chart")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.leading, 2)
+        }
+    }
+}
+
+private struct RarityChartDataPoint: Identifiable {
+    let rarity: Int
+    let percentage: Double
+    let totalValue: Decimal
+
+    var id: Int { rarity }
+
+    var formattedTotalValue: String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .currency
+        formatter.locale = .current
+        return formatter.string(from: totalValue as NSDecimalNumber) ?? "\(totalValue)"
     }
 }
 

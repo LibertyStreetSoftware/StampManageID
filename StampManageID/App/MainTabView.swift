@@ -5,11 +5,16 @@ struct MainTabView: View {
 
     var body: some View {
         currentContent
-            .safeAreaInset(edge: .bottom) {
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Color.clear
+                    .frame(height: 88)
+            }
+            .overlay(alignment: .bottom) {
                 StampTabBar(
                     selection: $appState.selectedTab,
                     isIdentificationAccessAllowed: appState.isIdentificationAccessAllowed
                 )
+                .ignoresSafeArea(edges: .bottom)
             }
             .onChange(of: appState.selectedTab) { _, selectedTab in
                 switch selectedTab {
@@ -77,7 +82,6 @@ private struct StampTabBar: View {
         .shadow(color: .black.opacity(0.22), radius: 18, x: 0, y: 8)
         .padding(.horizontal, 18)
         .padding(.top, 8)
-        .padding(.bottom, 8)
     }
 }
 
@@ -130,4 +134,3 @@ private struct StampTabItem: Identifiable {
 
     var id: AppTab { tab }
 }
-
