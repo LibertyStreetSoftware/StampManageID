@@ -201,6 +201,12 @@ struct ScanView: View {
 
             let segments = try StampImageSegmenter.segments(from: obverseImage)
             if segments.count >= 2 {
+                let wholeImageResult = try await identifier.identify(obverse: obverseImage, reverse: nil)
+                if wholeImageResult.isPlateBlockOrBlockOfFour {
+                    result = wholeImageResult
+                    return
+                }
+
                 let segmentedResult = try await identifySegments(segments)
                 self.obverseImage = nil
                 self.reverseImage = nil
@@ -281,4 +287,23 @@ extension ImagePicker.Source {
 
 extension IdentificationResult: Identifiable {
     var id: String { rawResponse + identification.displayTitle }
+}
+
+private extension IdentificationResult {
+    var isPlateBlockOrBlockOfFour: Bool {
+        guard identifications.count == 1 else { return false }
+        return identification.isPlateBlockOrBlockOfFour
+    }
+}
+
+private extension StampIdentification {
+    var isPlateBlockOrBlockOfFour: Bool {
+        let normalizedFormat = format
+            .lowercased()
+            .replacingOccurrences(of: "-", with: " ")
+            .replacingOccurrences(of: "_", with: " ")
+        return normalizedFormat.contains("plate block")
+            || normalizedFormat.contains("block of 4")
+            || normalizedFormat.contains("block of four")
+    }
 }
