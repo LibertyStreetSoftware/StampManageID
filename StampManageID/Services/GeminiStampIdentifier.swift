@@ -68,16 +68,42 @@ final class GeminiStampIdentifier {
         guard let httpResponse = response as? HTTPURLResponse,
               (200..<300).contains(httpResponse.statusCode) else {
             let body = String(data: data, encoding: .utf8) ?? ""
+            Self.logIdentificationFailure(
+                reason: "HTTP request failed",
+                payload: body,
+                statusCode: (response as? HTTPURLResponse)?.statusCode
+            )
             throw StampIdentificationError.malformedJSON(body)
         }
 
-        let rawText = try Self.responseText(from: data)
+        let rawText: String
+        do {
+            rawText = try Self.responseText(from: data)
+        } catch {
+            Self.logIdentificationFailure(
+                reason: "Could not extract response text",
+                payload: String(data: data, encoding: .utf8) ?? "<non-UTF8 response body>",
+                statusCode: httpResponse.statusCode,
+                underlyingError: error
+            )
+            throw error
+        }
 
         guard let cleanedJSON = Self.extractJSONPayload(from: rawText) else {
+            Self.logIdentificationFailure(
+                reason: "No valid JSON object or array found in response text",
+                payload: rawText,
+                statusCode: httpResponse.statusCode
+            )
             throw StampIdentificationError.malformedJSON(rawText)
         }
 
         guard let jsonData = cleanedJSON.data(using: .utf8) else {
+            Self.logIdentificationFailure(
+                reason: "Extracted JSON payload could not be encoded as UTF-8",
+                payload: cleanedJSON,
+                statusCode: httpResponse.statusCode
+            )
             throw StampIdentificationError.malformedJSON(rawText)
         }
 
@@ -85,6 +111,12 @@ final class GeminiStampIdentifier {
             let identifications = try Self.decodeIdentifications(from: jsonData)
             return IdentificationResult(identifications: identifications, rawResponse: rawText)
         } catch {
+            Self.logIdentificationFailure(
+                reason: "JSON payload did not decode into StampIdentification",
+                payload: cleanedJSON,
+                statusCode: httpResponse.statusCode,
+                underlyingError: error
+            )
             throw StampIdentificationError.malformedJSON(rawText)
         }
     }
@@ -99,6 +131,29 @@ final class GeminiStampIdentifier {
 
     private static let geminiImageMaxDimension: CGFloat = 1200
     private static let geminiJPEGQuality: CGFloat = 0.68
+
+    private static func logIdentificationFailure(
+        reason: String,
+        payload: String,
+        statusCode: Int?,
+        underlyingError: Error? = nil
+    ) {
+        print(
+            """
+
+            ===== StampManage Identifier Gemini Failure =====
+            Timestamp: \(Date())
+            Reason: \(reason)
+            HTTP Status: \(statusCode.map(String.init) ?? "unknown")
+            Underlying Error: \(underlyingError.map { String(describing: $0) } ?? "none")
+            Response Character Count: \(payload.count)
+            Raw Response:
+            \(payload)
+            ===== End Gemini Failure =====
+
+            """
+        )
+    }
 
     private static func responseText(from data: Data) throws -> String {
         if let geminiResponse = try? JSONDecoder().decode(GeminiResponse.self, from: data),
@@ -173,6 +228,10 @@ final class GeminiStampIdentifier {
             }
         }
 
+        if let repairedPayload = repairTruncatedJSONPayload(from: trimmedText) {
+            return repairedPayload
+        }
+
         return nil
     }
 
@@ -217,6 +276,51 @@ final class GeminiStampIdentifier {
         }
 
         return nil
+    }
+
+    private static func repairTruncatedJSONPayload(from text: String) -> String? {
+        guard let firstJSONIndex = text.firstIndex(where: { $0 == "{" || $0 == "[" }) else { return nil }
+
+        let payloadPrefix = String(text[firstJSONIndex...])
+        var stack: [Character] = []
+        var isInsideString = false
+        var isEscaped = false
+
+        for character in payloadPrefix {
+            if isInsideString {
+                if isEscaped {
+                    isEscaped = false
+                } else if character == "\\" {
+                    isEscaped = true
+                } else if character == "\"" {
+                    isInsideString = false
+                }
+                continue
+            }
+
+            if character == "\"" {
+                isInsideString = true
+            } else if character == "{" {
+                stack.append("}")
+            } else if character == "[" {
+                stack.append("]")
+            } else if character == "}" || character == "]" {
+                guard stack.last == character else { return nil }
+                stack.removeLast()
+            }
+        }
+
+        guard !isInsideString, !stack.isEmpty, stack.count <= 3 else { return nil }
+
+        let repairedPayload = payloadPrefix + String(stack.reversed())
+        guard let data = repairedPayload.data(using: .utf8),
+              let jsonObject = try? JSONSerialization.jsonObject(with: data),
+              jsonObject is [String: Any] || jsonObject is [[String: Any]] else {
+            return nil
+        }
+
+        print("StampManage Identifier repaired a truncated Gemini JSON payload by appending \(stack.count) closing delimiter(s).")
+        return repairedPayload
     }
 }
 

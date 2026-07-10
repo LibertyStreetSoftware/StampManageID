@@ -942,6 +942,7 @@ private struct SavedStampRow: View {
 
 private struct AboutView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @State private var selectedAboutURL: AboutURL?
 
     var body: some View {
@@ -954,7 +955,7 @@ private struct AboutView: View {
 
                 Section("Videos") {
                     Button {
-                        selectedAboutURL = .youtube
+                        openURL(AboutURL.youtube.url)
                     } label: {
                         Label("StampManage Identifier Video Tutorials", systemImage: "play.rectangle.fill")
                     }
@@ -1038,7 +1039,7 @@ private enum AboutURL: Identifiable {
         case .assetManageID:
             return URL(string: "https://assetid.app")!
         case .youtube:
-            return URL(string: "https://www.youtube.com/@StampManageIdentifier/shorts")!
+            return URL(string: "https://www.youtube.com/@StampManageIdentifier?sub_confirmation=1")!
         }
     }
 }
