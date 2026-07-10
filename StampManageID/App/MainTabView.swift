@@ -7,7 +7,7 @@ struct MainTabView: View {
         currentContent
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 Color.clear
-                    .frame(height: 88)
+                    .frame(height: 136)
             }
             .overlay(alignment: .bottom) {
                 StampTabBar(

@@ -54,8 +54,9 @@ struct ReportsView: View {
                 Section {
                     RarityChartView(data: rarityChartData)
                         .frame(height: 240)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, 2)
                 }
+                .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
 
                 Section {
                     Button {
@@ -68,7 +69,7 @@ struct ReportsView: View {
                     Button {
                         createReport(.countryCategory)
                     } label: {
-                        Label("Stamps by country and category", systemImage: "list.bullet.rectangle")
+                        Label("Stamps - Country & Category", systemImage: "list.bullet.rectangle")
                     }
                     .disabled(!hasReportCollections || isGeneratingReport)
 
@@ -100,17 +101,16 @@ struct ReportsView: View {
                     }
                     .disabled(!hasReportCollections || isGeneratingReport)
                 }
+
+                Color.clear
+                    .frame(height: 150)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
             }
-            .navigationTitle("Reports")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarHidden(true)
             .contentMargins(.top, 0, for: .scrollContent)
             .listSectionSpacing(.compact)
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Text("Reports")
-                        .font(.system(size: 28, weight: .bold))
-                }
-            }
             .overlay {
                 if let generatingReportTitle {
                     ReportGenerationOverlay(title: generatingReportTitle)
@@ -380,6 +380,13 @@ private struct RarityChartView: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .padding(.leading, 2)
+
+            Text("press chart bar for details")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .padding(.trailing, 4)
+                .padding(.bottom, 2)
 
             if let selectedRarity,
                let selectedData = data.first(where: { $0.rarity == selectedRarity }) {
