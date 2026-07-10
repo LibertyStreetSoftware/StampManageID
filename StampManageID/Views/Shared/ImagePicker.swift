@@ -478,7 +478,7 @@ private enum StampCameraFrameShape: String, CaseIterable {
         case .landscape:
             return 16 / 9
         case .portrait:
-            return 9 / 16
+            return 3 / 4
         case .square:
             return 1
         }
@@ -489,7 +489,7 @@ private enum StampCameraFrameShape: String, CaseIterable {
         case .landscape:
             return "16:9"
         case .portrait:
-            return "9:16"
+            return "3:4"
         case .square:
             return "1:1"
         }
@@ -544,7 +544,7 @@ private final class StampCameraFramingOverlayView: UIView {
     private func configureLayers() {
         backgroundColor = .clear
         dimmingLayer.fillRule = .evenOdd
-        dimmingLayer.fillColor = UIColor.black.withAlphaComponent(0.22).cgColor
+        dimmingLayer.fillColor = UIColor.black.withAlphaComponent(0.48).cgColor
         layer.addSublayer(dimmingLayer)
 
         cornerLayer.fillColor = nil
