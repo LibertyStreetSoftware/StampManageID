@@ -250,6 +250,7 @@ struct ReportsView: View {
 
             return RarityChartDataPoint(
                 rarity: rarity,
+                stampCount: records.count,
                 percentage: Double(records.count) / totalCount * 100,
                 totalValue: totalValue
             )
@@ -326,28 +327,29 @@ struct ReportsView: View {
 
 private struct RarityChartView: View {
     let data: [RarityChartDataPoint]
+    @State private var selectedRarity: Int?
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             if data.isEmpty {
-            Text("No rarity data available.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Text("No rarity data available.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 Chart(data) { item in
-                BarMark(
-                    x: .value("Rarity", item.rarity),
-                    y: .value("Percentage", item.percentage)
-                )
-                .foregroundStyle(.green.gradient)
-                .annotation(position: .top) {
-                    Text(item.formattedTotalValue)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                }
+                    BarMark(
+                        x: .value("Rarity", item.rarity),
+                        y: .value("Percentage", item.percentage)
+                    )
+                    .foregroundStyle(item.rarity == selectedRarity ? Color.stampBlue : .green)
+                    .annotation(position: .top) {
+                        Text(item.formattedTotalValue)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
                 }
                 .chartXScale(domain: 0.5...11.25)
                 .chartYScale(domain: 0...100)
@@ -371,28 +373,92 @@ private struct RarityChartView: View {
                 }
                 .chartXAxisLabel("Rarity")
                 .chartYAxisLabel("Percentage")
+                .chartXSelection(value: $selectedRarity)
             }
 
             Text("Rarity Chart")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .padding(.leading, 2)
+
+            if let selectedRarity,
+               let selectedData = data.first(where: { $0.rarity == selectedRarity }) {
+                RarityChartDetailPopup(data: selectedData) {
+                    self.selectedRarity = nil
+                }
+                .padding(.top, 22)
+                .padding(.leading, 2)
+                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topLeading)))
+                .zIndex(1)
+            }
         }
+        .animation(.snappy(duration: 0.18), value: selectedRarity)
     }
 }
 
 private struct RarityChartDataPoint: Identifiable {
     let rarity: Int
+    let stampCount: Int
     let percentage: Double
     let totalValue: Decimal
 
     var id: Int { rarity }
+
+    var formattedPercentage: String {
+        percentage.formatted(.number.precision(.fractionLength(2))) + "%"
+    }
 
     var formattedTotalValue: String {
         let formatter = NumberFormatter()
         formatter.numberStyle = .currency
         formatter.locale = .current
         return formatter.string(from: totalValue as NSDecimalNumber) ?? "\(totalValue)"
+    }
+}
+
+private struct RarityChartDetailPopup: View {
+    let data: RarityChartDataPoint
+    let dismiss: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text("Rarity \(data.rarity)")
+                    .font(.caption.weight(.semibold))
+                Spacer(minLength: 8)
+                Button(action: dismiss) {
+                    Image(systemName: "xmark")
+                        .font(.caption2.weight(.bold))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+            }
+
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
+                GridRow {
+                    Text("Stamps")
+                    Text("\(data.stampCount)")
+                }
+                GridRow {
+                    Text("Percentage")
+                    Text(data.formattedPercentage)
+                }
+                GridRow {
+                    Text("Total Value")
+                    Text(data.formattedTotalValue)
+                }
+            }
+            .font(.caption2)
+        }
+        .padding(10)
+        .frame(width: 160)
+        .background(.regularMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .stroke(Color.primary.opacity(0.12), lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.18), radius: 10, x: 0, y: 4)
     }
 }
 
