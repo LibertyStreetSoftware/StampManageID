@@ -18,6 +18,10 @@ enum PDFExporter {
 
         try renderer.writePDF(to: output) { context in
             context.beginPage()
+            let titleAttributes: [NSAttributedString.Key: Any] = [
+                .font: UIFont.boldSystemFont(ofSize: 18),
+                .foregroundColor: UIColor.black
+            ]
             let bodyAttributes: [NSAttributedString.Key: Any] = [
                 .font: UIFont.systemFont(ofSize: 11),
                 .foregroundColor: UIColor.darkGray
@@ -39,9 +43,9 @@ enum PDFExporter {
             }
 
             drawFooter()
-            identification.displayTitle.draw(at: CGPoint(x: 36, y: 36), withAttributes: bodyAttributes)
+            identification.displayTitle.draw(in: CGRect(x: 36, y: 32, width: pageBounds.width - 72, height: 44), withAttributes: titleAttributes)
 
-            var y: CGFloat = 72
+            var y: CGFloat = 86
             if let obverse {
                 obverse.draw(in: CGRect(x: 36, y: y, width: 180, height: 180))
             }
