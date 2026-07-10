@@ -23,6 +23,12 @@ struct OnboardingView: View {
             symbolFallback: "tag"
         ),
         OnboardingSlide(
+            title: "Take photos of your stamps",
+            message: "Use photos to identify stamp details, country, year, condition, and rarity.",
+            imageName: "onboarding7",
+            symbolFallback: "camera.viewfinder"
+        ),
+        OnboardingSlide(
             title: "Identify stamps instantly",
             message: "Use photos to identify stamp details, country, year, condition, and rarity.",
             imageName: "onboarding2",
@@ -32,6 +38,12 @@ struct OnboardingView: View {
             title: "Build your collection",
             message: "Save stamps, organize records, and browse your collection by country, category, and topic.",
             imageName: "onboarding3",
+            symbolFallback: "tray.full"
+        ),
+        OnboardingSlide(
+            title: "Build your collection",
+            message: "Save stamps, organize records, and browse your collection by country, category, and topic.",
+            imageName: "onboarding6",
             symbolFallback: "tray.full"
         ),
         OnboardingSlide(
