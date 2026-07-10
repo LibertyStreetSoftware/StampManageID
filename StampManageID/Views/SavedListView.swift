@@ -949,14 +949,14 @@ private struct AboutView: View {
             Form {
                 Section("App") {
                     LabeledContent("Name", value: "StampManage Identifier")
-                    LabeledContent("Version", value: "2026")
+                    LabeledContent("Version", value: "2026.2")
                 }
 
                 Section("Videos") {
                     Button {
                         selectedAboutURL = .youtube
                     } label: {
-                        Label("StampManage Identifier on YouTube", systemImage: "play.rectangle.fill")
+                        Label("StampManage Identifier Video Tutorials", systemImage: "play.rectangle.fill")
                     }
                 }
 

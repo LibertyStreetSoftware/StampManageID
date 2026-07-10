@@ -84,7 +84,7 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
     private let framingOverlayView = StampCameraFramingOverlayView()
     private let instructionLabel = UILabel()
     private let titleLabel = UILabel()
-    private let frameShapeControl = UISegmentedControl(items: StampCameraFrameShape.allCases.map(\.controlTitle))
+    private let frameShapeControl = StampCameraFrameShapeControl()
 
     init(saveCapturesToPhotoLibrary: Bool, onImage: @escaping (UIImage) -> Void, onCancel: @escaping () -> Void) {
         self.saveCapturesToPhotoLibrary = saveCapturesToPhotoLibrary
@@ -303,18 +303,10 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
         instructionLabel.clipsToBounds = true
 
         frameShapeControl.translatesAutoresizingMaskIntoConstraints = false
-        frameShapeControl.selectedSegmentIndex = StampCameraFrameShape.allCases.firstIndex(of: framingOverlayView.frameShape) ?? 0
-        frameShapeControl.selectedSegmentTintColor = .white
-        frameShapeControl.backgroundColor = UIColor.black.withAlphaComponent(0.32)
-        frameShapeControl.setTitleTextAttributes([
-            .foregroundColor: UIColor.white,
-            .font: UIFont.systemFont(ofSize: 13, weight: .semibold)
-        ], for: .normal)
-        frameShapeControl.setTitleTextAttributes([
-            .foregroundColor: UIColor.black,
-            .font: UIFont.systemFont(ofSize: 13, weight: .semibold)
-        ], for: .selected)
-        frameShapeControl.addTarget(self, action: #selector(frameShapeChanged), for: .valueChanged)
+        frameShapeControl.selectedShape = framingOverlayView.frameShape
+        frameShapeControl.onSelectionChanged = { [weak self] shape in
+            self?.framingOverlayView.frameShape = shape
+        }
         frameShapeControl.accessibilityLabel = "Frame Shape"
 
         framingOverlayView.translatesAutoresizingMaskIntoConstraints = false
@@ -372,12 +364,6 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
 
     @objc private func subjectAreaDidChange() {
         focus(at: CGPoint(x: 0.5, y: 0.5))
-    }
-
-    @objc private func frameShapeChanged() {
-        let index = frameShapeControl.selectedSegmentIndex
-        guard StampCameraFrameShape.allCases.indices.contains(index) else { return }
-        framingOverlayView.frameShape = StampCameraFrameShape.allCases[index]
     }
 
     @objc private func capturePhoto() {
@@ -484,19 +470,118 @@ private enum StampCameraFrameShape: String, CaseIterable {
         }
     }
 
-    var controlTitle: String {
+    var accessibilityLabel: String {
         switch self {
         case .landscape:
-            return "16:9"
+            return "Landscape frame"
         case .portrait:
-            return "3:4"
+            return "Portrait frame"
         case .square:
-            return "1:1"
+            return "Square frame"
         }
+    }
+
+    var iconImage: UIImage {
+        let canvasSize = CGSize(width: 36, height: 24)
+        let maximumSize = CGSize(width: 28, height: 18)
+        let iconSize = fittedSize(for: aspectRatio, in: maximumSize)
+        let iconRect = CGRect(
+            x: (canvasSize.width - iconSize.width) / 2,
+            y: (canvasSize.height - iconSize.height) / 2,
+            width: iconSize.width,
+            height: iconSize.height
+        )
+
+        let renderer = UIGraphicsImageRenderer(size: canvasSize)
+        return renderer.image { _ in
+            UIColor.white.setStroke()
+            let path = UIBezierPath(roundedRect: iconRect, cornerRadius: 2)
+            path.lineWidth = 2
+            path.stroke()
+        }.withRenderingMode(.alwaysTemplate)
     }
 
     func save() {
         UserDefaults.standard.set(rawValue, forKey: Self.storageKey)
+    }
+
+    private func fittedSize(for aspectRatio: CGFloat, in maxSize: CGSize) -> CGSize {
+        guard aspectRatio > 0 else { return maxSize }
+        let availableRatio = maxSize.width / maxSize.height
+        if availableRatio > aspectRatio {
+            return CGSize(width: maxSize.height * aspectRatio, height: maxSize.height)
+        }
+        return CGSize(width: maxSize.width, height: maxSize.width / aspectRatio)
+    }
+}
+
+private final class StampCameraFrameShapeControl: UIControl {
+    var selectedShape: StampCameraFrameShape = .saved {
+        didSet {
+            updateSelection()
+        }
+    }
+    var onSelectionChanged: ((StampCameraFrameShape) -> Void)?
+
+    private let stackView = UIStackView()
+    private var buttons: [UIButton] = []
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        configure()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        configure()
+    }
+
+    private func configure() {
+        backgroundColor = UIColor.black.withAlphaComponent(0.32)
+        layer.cornerRadius = 16
+        clipsToBounds = true
+
+        stackView.translatesAutoresizingMaskIntoConstraints = false
+        stackView.axis = .horizontal
+        stackView.distribution = .fillEqually
+        addSubview(stackView)
+
+        NSLayoutConstraint.activate([
+            stackView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 3),
+            stackView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -3),
+            stackView.topAnchor.constraint(equalTo: topAnchor, constant: 3),
+            stackView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -3)
+        ])
+
+        buttons = StampCameraFrameShape.allCases.map { shape in
+            let button = UIButton(type: .system)
+            button.tintColor = .white
+            button.layer.cornerRadius = 13
+            button.clipsToBounds = true
+            button.setImage(shape.iconImage, for: .normal)
+            button.accessibilityLabel = shape.accessibilityLabel
+            button.addAction(UIAction { [weak self] _ in
+                self?.select(shape)
+            }, for: .touchUpInside)
+            stackView.addArrangedSubview(button)
+            return button
+        }
+
+        updateSelection()
+    }
+
+    private func select(_ shape: StampCameraFrameShape) {
+        selectedShape = shape
+        onSelectionChanged?(shape)
+        sendActions(for: .valueChanged)
+    }
+
+    private func updateSelection() {
+        for (index, shape) in StampCameraFrameShape.allCases.enumerated() {
+            let isSelected = shape == selectedShape
+            buttons[index].backgroundColor = isSelected ? .white : .clear
+            buttons[index].tintColor = isSelected ? .black : .white
+        }
     }
 }
 
