@@ -62,17 +62,19 @@ enum StampImageSegmenter {
         guard selectedCandidates.count >= 2 else { return [] }
 
         return try selectedCandidates.map { candidate in
-            let cropRect = candidate.pixelRect.integral.clamped(to: imageSize)
+            let cropRect = cropRect(for: candidate, among: selectedCandidates, imageSize: imageSize)
             guard let croppedImage = cgImage.cropping(to: cropRect) else {
                 throw CocoaError(.fileReadCorruptFile)
             }
 
             let cropUIImage = UIImage(cgImage: croppedImage, scale: 1, orientation: .up)
-            return (StampImageEditor.crop(cropUIImage), candidate.pixelRect, candidate.confidence)
+            return (cropUIImage, cropRect, candidate.confidence)
         }
     }
 
     private static let segmentationMaxDimension: CGFloat = 1800
+    private static let perforationMarginRatio: CGFloat = 0.14
+    private static let minimumPerforationMargin: CGFloat = 10
 
     private static func candidate(from observation: VNRectangleObservation, imageSize: CGSize) -> SegmentCandidate {
         let boundingBox = observation.boundingBox
@@ -88,6 +90,37 @@ enum StampImageSegmenter {
             normalizedArea: boundingBox.width * boundingBox.height,
             confidence: observation.confidence
         )
+    }
+
+    private static func cropRect(for candidate: SegmentCandidate, among candidates: [SegmentCandidate], imageSize: CGSize) -> CGRect {
+        let margin = max(min(candidate.pixelRect.width, candidate.pixelRect.height) * perforationMarginRatio, minimumPerforationMargin)
+        var cropRect = candidate.pixelRect.insetBy(dx: -margin, dy: -margin)
+
+        for other in candidates where other.pixelRect != candidate.pixelRect {
+            if candidate.pixelRect.verticallyOverlaps(other.pixelRect) {
+                if other.pixelRect.minX >= candidate.pixelRect.maxX {
+                    cropRect.size.width = min(cropRect.width, ((candidate.pixelRect.maxX + other.pixelRect.minX) / 2) - cropRect.minX)
+                } else if other.pixelRect.maxX <= candidate.pixelRect.minX {
+                    let midpoint = (other.pixelRect.maxX + candidate.pixelRect.minX) / 2
+                    let maxX = cropRect.maxX
+                    cropRect.origin.x = max(cropRect.minX, midpoint)
+                    cropRect.size.width = maxX - cropRect.minX
+                }
+            }
+
+            if candidate.pixelRect.horizontallyOverlaps(other.pixelRect) {
+                if other.pixelRect.minY >= candidate.pixelRect.maxY {
+                    cropRect.size.height = min(cropRect.height, ((candidate.pixelRect.maxY + other.pixelRect.minY) / 2) - cropRect.minY)
+                } else if other.pixelRect.maxY <= candidate.pixelRect.minY {
+                    let midpoint = (other.pixelRect.maxY + candidate.pixelRect.minY) / 2
+                    let maxY = cropRect.maxY
+                    cropRect.origin.y = max(cropRect.minY, midpoint)
+                    cropRect.size.height = maxY - cropRect.minY
+                }
+            }
+        }
+
+        return cropRect.integral.clamped(to: imageSize)
     }
 
     private static func removeMultiStampContainerCandidates(_ candidates: [SegmentCandidate]) -> [SegmentCandidate] {
@@ -150,6 +183,14 @@ private extension CGRect {
         let smallerArea = min(area, other.area)
         guard smallerArea > 0 else { return 0 }
         return intersection.area / smallerArea
+    }
+
+    func horizontallyOverlaps(_ other: CGRect) -> Bool {
+        min(maxX, other.maxX) > max(minX, other.minX)
+    }
+
+    func verticallyOverlaps(_ other: CGRect) -> Bool {
+        min(maxY, other.maxY) > max(minY, other.minY)
     }
 
     func clamped(to size: CGSize) -> CGRect {
