@@ -21,7 +21,9 @@ struct MainTabView: View {
                 case .identification:
                     appState.resetIdentificationForNewCapture()
                 case .bulkIdentification:
-                    appState.requestBulkPhotoSelection()
+                    if appState.bulkCapturedImagesRequest == nil {
+                        appState.requestBulkPhotoSelection()
+                    }
                 default:
                     break
                 }

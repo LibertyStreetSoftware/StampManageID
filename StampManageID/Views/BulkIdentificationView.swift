@@ -144,7 +144,17 @@ struct BulkIdentificationView: View {
                 resetBulkList()
                 presentPhotoPickerIfNeeded()
             }
+            .onChange(of: appState.bulkCapturedImagesRequest) { _, request in
+                guard let request else { return }
+                loadCapturedImages(request.images)
+            }
             .onAppear {
+                if let request = appState.bulkCapturedImagesRequest {
+                    hasPresentedInitialPicker = true
+                    loadCapturedImages(request.images)
+                    return
+                }
+
                 guard !hasPresentedInitialPicker else { return }
                 hasPresentedInitialPicker = true
                 resetBulkList()
@@ -284,6 +294,14 @@ struct BulkIdentificationView: View {
         }
 
         stampImages = loadedImages
+    }
+
+    private func loadCapturedImages(_ images: [UIImage]) {
+        resetBulkList()
+        stampImages = images.enumerated().map { index, image in
+            BulkStampImage(title: "Stamp \(index + 1)", image: image.normalizedForBulkIdentification())
+        }
+        appState.bulkCapturedImagesRequest = nil
     }
 
     private func identify(_ item: BulkStampImage) async {

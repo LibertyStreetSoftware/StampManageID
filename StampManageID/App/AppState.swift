@@ -1,5 +1,6 @@
 import RevenueCat
 import SwiftUI
+import UIKit
 
 enum AppTab: Hashable {
     case browse
@@ -18,11 +19,21 @@ struct BrowseTopicSelectionRequest: Equatable {
     }
 }
 
+struct BulkCapturedImagesRequest: Equatable {
+    let id = UUID()
+    let images: [UIImage]
+
+    static func == (lhs: BulkCapturedImagesRequest, rhs: BulkCapturedImagesRequest) -> Bool {
+        lhs.id == rhs.id
+    }
+}
+
 @MainActor
 final class AppState: ObservableObject {
     @Published var selectedTab: AppTab = .browse
     @Published var identificationResetRequest = 0
     @Published var bulkPhotoSelectionRequest = 0
+    @Published var bulkCapturedImagesRequest: BulkCapturedImagesRequest?
     @Published var savedStampNavigationRequestID: Int?
     @Published var browseTopicSelectionRequest: BrowseTopicSelectionRequest?
     @Published var savedStamps: [StampRecord] = []
@@ -309,6 +320,11 @@ final class AppState: ObservableObject {
 
     func requestBulkPhotoSelection() {
         bulkPhotoSelectionRequest += 1
+    }
+
+    func showBulkIdentification(images: [UIImage]) {
+        bulkCapturedImagesRequest = BulkCapturedImagesRequest(images: images)
+        selectedTab = .bulkIdentification
     }
 
     func delete(records: [StampRecord]) throws {

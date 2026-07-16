@@ -21,6 +21,7 @@ struct ImagePicker: UIViewControllerRepresentable {
     let source: Source
     @Binding var image: UIImage?
     let saveCameraCapturesToPhotoLibrary: Bool
+    var onMultiStampImage: ((UIImage) -> Void)?
     @Environment(\.dismiss) private var dismiss
 
     func makeUIViewController(context: Context) -> UIViewController {
@@ -29,6 +30,15 @@ struct ImagePicker: UIViewControllerRepresentable {
                 saveCapturesToPhotoLibrary: saveCameraCapturesToPhotoLibrary,
                 onImage: { pickedImage in
                     image = pickedImage.normalizedForStampCapture()
+                    dismiss()
+                },
+                onMultiStampImage: { pickedImage in
+                    let normalizedImage = pickedImage.normalizedForStampCapture()
+                    if let onMultiStampImage {
+                        onMultiStampImage(normalizedImage)
+                    } else {
+                        image = normalizedImage
+                    }
                     dismiss()
                 },
                 onCancel: {
@@ -78,6 +88,7 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
     private let sessionQueue = DispatchQueue(label: "StampCameraSessionQueue")
     private let saveCapturesToPhotoLibrary: Bool
     private let onImage: (UIImage) -> Void
+    private let onMultiStampImage: (UIImage) -> Void
     private let onCancel: () -> Void
     private var previewLayer: AVCaptureVideoPreviewLayer?
     private var videoDevice: AVCaptureDevice?
@@ -86,9 +97,10 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
     private let titleLabel = UILabel()
     private let frameShapeControl = StampCameraFrameShapeControl()
 
-    init(saveCapturesToPhotoLibrary: Bool, onImage: @escaping (UIImage) -> Void, onCancel: @escaping () -> Void) {
+    init(saveCapturesToPhotoLibrary: Bool, onImage: @escaping (UIImage) -> Void, onMultiStampImage: @escaping (UIImage) -> Void, onCancel: @escaping () -> Void) {
         self.saveCapturesToPhotoLibrary = saveCapturesToPhotoLibrary
         self.onImage = onImage
+        self.onMultiStampImage = onMultiStampImage
         self.onCancel = onCancel
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .fullScreen
@@ -415,6 +427,11 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
         }
 
         let normalizedImage = image.normalizedForStampCapture()
+        if framingOverlayView.frameShape == .fullCanvas {
+            onMultiStampImage(normalizedImage)
+            return
+        }
+
         onImage(cropImageToFramingGuide(normalizedImage))
     }
 

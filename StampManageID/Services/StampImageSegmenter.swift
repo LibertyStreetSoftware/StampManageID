@@ -10,7 +10,28 @@ struct StampImageSegment {
 
 enum StampImageSegmenter {
     static func segments(from image: UIImage) throws -> [StampImageSegment] {
-        guard let cgImage = image.normalizedForSegmentation().cgImage else { return [] }
+        let croppedImages = try autoreleasepool {
+            try croppedStampImages(from: image)
+        }
+        guard croppedImages.count >= 2 else { return [] }
+
+        return try croppedImages.map { croppedImage, bounds, confidence in
+            let url = try ImageStorage.saveTemporaryJPEG(croppedImage)
+            return StampImageSegment(temporaryImageURL: url, bounds: bounds, confidence: confidence)
+        }
+    }
+
+    static func images(from image: UIImage) throws -> [UIImage] {
+        try autoreleasepool {
+            try croppedStampImages(from: image).map(\.image)
+        }
+    }
+
+    private static func croppedStampImages(from image: UIImage) throws -> [(image: UIImage, bounds: CGRect, confidence: VNConfidence)] {
+        guard let cgImage = image
+            .normalizedForSegmentation()
+            .resizedForSegmentation(maxDimension: segmentationMaxDimension)
+            .cgImage else { return [] }
 
         let request = VNDetectRectanglesRequest()
         request.minimumConfidence = 0.45
@@ -46,10 +67,11 @@ enum StampImageSegmenter {
             }
 
             let cropUIImage = UIImage(cgImage: croppedImage, scale: 1, orientation: .up)
-            let url = try ImageStorage.saveTemporaryJPEG(cropUIImage)
-            return StampImageSegment(temporaryImageURL: url, bounds: candidate.pixelRect, confidence: candidate.confidence)
+            return (cropUIImage, candidate.pixelRect, candidate.confidence)
         }
     }
+
+    private static let segmentationMaxDimension: CGFloat = 1800
 
     private static func candidate(from observation: VNRectangleObservation, imageSize: CGSize) -> SegmentCandidate {
         let boundingBox = observation.boundingBox
@@ -124,6 +146,20 @@ private extension UIImage {
         format.scale = scale
         return UIGraphicsImageRenderer(size: size, format: format).image { _ in
             draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+
+    func resizedForSegmentation(maxDimension: CGFloat) -> UIImage {
+        let longestSide = max(size.width, size.height)
+        guard longestSide > maxDimension else { return self }
+
+        let scaleRatio = maxDimension / longestSide
+        let targetSize = CGSize(width: size.width * scaleRatio, height: size.height * scaleRatio)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+
+        return UIGraphicsImageRenderer(size: targetSize, format: format).image { _ in
+            draw(in: CGRect(origin: .zero, size: targetSize))
         }
     }
 }

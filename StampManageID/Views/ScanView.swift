@@ -10,6 +10,7 @@ struct ScanView: View {
     @State private var selectedPickerTarget: PickerTarget = .obverse
     @State private var activePicker: ActiveImagePicker?
     @State private var isIdentifying = false
+    @State private var isPreparingBulkCapture = false
     @State private var result: IdentificationResult?
     @State private var errorMessage: String?
 
@@ -55,7 +56,10 @@ struct ScanView: View {
                 ImagePicker(
                     source: picker.source,
                     image: picker.target == .obverse ? $obverseImage : $reverseImage,
-                    saveCameraCapturesToPhotoLibrary: saveCameraCapturesToPhotoLibrary
+                    saveCameraCapturesToPhotoLibrary: saveCameraCapturesToPhotoLibrary,
+                    onMultiStampImage: { image in
+                        Task { await prepareBulkIdentification(from: image) }
+                    }
                 )
             }
             .sheet(item: $result) { result in
@@ -82,6 +86,13 @@ struct ScanView: View {
             .onChange(of: appState.identificationResetRequest) { _, _ in
                 resetCapture()
             }
+            .overlay {
+                if isPreparingBulkCapture {
+                    ProgressView("Separating stamps...")
+                        .padding()
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+            }
         }
     }
 
@@ -93,6 +104,7 @@ struct ScanView: View {
         result = nil
         errorMessage = nil
         isIdentifying = false
+        isPreparingBulkCapture = false
     }
 
     private var scanHero: some View {
@@ -200,6 +212,23 @@ struct ScanView: View {
             }
 
             result = try await identifier.identify(obverse: obverseImage, reverse: nil)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func prepareBulkIdentification(from image: UIImage) async {
+        isPreparingBulkCapture = true
+        defer { isPreparingBulkCapture = false }
+
+        do {
+            let stampImages = try await Task.detached(priority: .userInitiated) {
+                try StampImageSegmenter.images(from: image)
+            }.value
+            guard stampImages.count >= 2 else {
+                throw StampIdentificationError.identificationFailed("Could not find multiple full stamps in the image. Try placing the stamps on a plain, contrasting background with space between each stamp.")
+            }
+            appState.showBulkIdentification(images: stampImages)
         } catch {
             errorMessage = error.localizedDescription
         }

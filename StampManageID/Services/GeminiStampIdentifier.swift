@@ -7,6 +7,7 @@ enum StampIdentificationError: LocalizedError {
     case missingPrompt
     case invalidResponse
     case malformedJSON(String)
+    case identificationFailed(String)
 
     var errorDescription: String? {
         switch self {
@@ -20,6 +21,8 @@ enum StampIdentificationError: LocalizedError {
             return "Gemini returned a response the app could not read."
         case .malformedJSON:
             return "Gemini returned text that was not valid JSON."
+        case .identificationFailed(let message):
+            return message
         }
     }
 }
