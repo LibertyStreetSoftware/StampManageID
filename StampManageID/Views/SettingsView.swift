@@ -69,6 +69,12 @@ struct SettingsView: View {
                     }
                 }
 
+                Section {
+                    if let websiteURL {
+                        Link("StampManage Identifier Website", destination: websiteURL)
+                    }
+                }
+
                 Section("Database") {
                     LabeledContent("Status", value: appState.databaseStatus)
                     LabeledContent("Saved records", value: "\(appState.savedStamps.count)")
@@ -137,6 +143,10 @@ struct SettingsView: View {
         }
 
         return "\(days) day\(days == 1 ? "" : "s")"
+    }
+
+    private var websiteURL: URL? {
+        URL(string: "https://stampmanageidentifier.app")
     }
 
     private func resetDatabase() {

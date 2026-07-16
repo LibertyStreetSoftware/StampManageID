@@ -199,21 +199,7 @@ struct ScanView: View {
                 return
             }
 
-            let segments = try StampImageSegmenter.segments(from: obverseImage)
-            if segments.count >= 2 {
-                let wholeImageResult = try await identifier.identify(obverse: obverseImage, reverse: nil)
-                if wholeImageResult.isPlateBlockOrBlockOfFour {
-                    result = wholeImageResult
-                    return
-                }
-
-                let segmentedResult = try await identifySegments(segments)
-                self.obverseImage = nil
-                self.reverseImage = nil
-                result = segmentedResult
-            } else {
-                result = try await identifier.identify(obverse: obverseImage, reverse: nil)
-            }
+            result = try await identifier.identify(obverse: obverseImage, reverse: nil)
         } catch {
             errorMessage = error.localizedDescription
         }
