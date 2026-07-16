@@ -61,8 +61,15 @@ enum StampImageSegmenter {
         let selectedCandidates = Array(removeOverlappingCandidates(candidates).prefix(6))
         guard selectedCandidates.count >= 2 else { return [] }
 
-        return try selectedCandidates.map { candidate in
-            let cropRect = cropRect(for: candidate, among: selectedCandidates, imageSize: imageSize)
+        let visibleCrops = selectedCandidates.compactMap { candidate -> (candidate: SegmentCandidate, cropRect: CGRect)? in
+            guard let cropRect = cropRectForFullyVisibleStamp(for: candidate, among: selectedCandidates, imageSize: imageSize) else {
+                return nil
+            }
+            return (candidate, cropRect)
+        }
+        guard visibleCrops.count >= 2 else { return [] }
+
+        return try visibleCrops.map { candidate, cropRect in
             guard let croppedImage = cgImage.cropping(to: cropRect) else {
                 throw CocoaError(.fileReadCorruptFile)
             }
@@ -92,7 +99,7 @@ enum StampImageSegmenter {
         )
     }
 
-    private static func cropRect(for candidate: SegmentCandidate, among candidates: [SegmentCandidate], imageSize: CGSize) -> CGRect {
+    private static func cropRectForFullyVisibleStamp(for candidate: SegmentCandidate, among candidates: [SegmentCandidate], imageSize: CGSize) -> CGRect? {
         let margin = max(min(candidate.pixelRect.width, candidate.pixelRect.height) * perforationMarginRatio, minimumPerforationMargin)
         var cropRect = candidate.pixelRect.insetBy(dx: -margin, dy: -margin)
 
@@ -120,6 +127,8 @@ enum StampImageSegmenter {
             }
         }
 
+        let sourceBounds = CGRect(origin: .zero, size: imageSize)
+        guard sourceBounds.contains(cropRect) else { return nil }
         return cropRect.integral.clamped(to: imageSize)
     }
 
