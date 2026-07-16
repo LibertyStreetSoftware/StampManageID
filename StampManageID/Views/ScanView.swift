@@ -52,15 +52,11 @@ struct ScanView: View {
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Identification")
             .navigationBarTitleDisplayMode(.inline)
-            .sheet(item: $activePicker) { picker in
-                ImagePicker(
-                    source: picker.source,
-                    image: picker.target == .obverse ? $obverseImage : $reverseImage,
-                    saveCameraCapturesToPhotoLibrary: saveCameraCapturesToPhotoLibrary,
-                    onMultiStampImage: { image in
-                        Task { await prepareBulkIdentification(from: image) }
-                    }
-                )
+            .fullScreenCover(item: cameraPickerBinding) { picker in
+                imagePicker(for: picker)
+            }
+            .sheet(item: photoLibraryPickerBinding) { picker in
+                imagePicker(for: picker)
             }
             .sheet(item: $result) { result in
                 IdentificationResultView(
@@ -94,6 +90,37 @@ struct ScanView: View {
                 }
             }
         }
+    }
+
+    private var cameraPickerBinding: Binding<ActiveImagePicker?> {
+        Binding(
+            get: {
+                guard activePicker?.source == .camera else { return nil }
+                return activePicker
+            },
+            set: { activePicker = $0 }
+        )
+    }
+
+    private var photoLibraryPickerBinding: Binding<ActiveImagePicker?> {
+        Binding(
+            get: {
+                guard activePicker?.source == .photoLibrary else { return nil }
+                return activePicker
+            },
+            set: { activePicker = $0 }
+        )
+    }
+
+    private func imagePicker(for picker: ActiveImagePicker) -> some View {
+        ImagePicker(
+            source: picker.source,
+            image: picker.target == .obverse ? $obverseImage : $reverseImage,
+            saveCameraCapturesToPhotoLibrary: saveCameraCapturesToPhotoLibrary,
+            onMultiStampImage: { image in
+                Task { await prepareBulkIdentification(from: image) }
+            }
+        )
     }
 
     private func resetCapture() {

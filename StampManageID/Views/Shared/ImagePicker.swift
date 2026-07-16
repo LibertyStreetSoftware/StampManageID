@@ -323,7 +323,7 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
         frameShapeControl.accessibilityLabel = "Frame Shape"
 
         framingOverlayView.translatesAutoresizingMaskIntoConstraints = false
-        framingOverlayView.isUserInteractionEnabled = false
+        framingOverlayView.isUserInteractionEnabled = true
 
         view.addSubview(framingOverlayView)
         view.addSubview(titleLabel)
@@ -635,29 +635,51 @@ private final class StampCameraFrameShapeControl: UIControl {
 private final class StampCameraFramingOverlayView: UIView {
     private let dimmingLayer = CAShapeLayer()
     private let cornerLayer = CAShapeLayer()
+    private var customFramingRect: CGRect?
+    private var previousBoundsSize: CGSize = .zero
+    private var dragMode: DragMode?
+    private var dragStartRect: CGRect = .zero
     var frameShape: StampCameraFrameShape = .saved {
         didSet {
             frameShape.save()
+            customFramingRect = nil
             setNeedsLayout()
         }
     }
 
     var framingRect: CGRect {
         guard frameShape.usesFramingGuide else { return bounds }
+        if let customFramingRect {
+            return customFramingRect
+        }
 
-        let topLimit = safeAreaInsets.top + 116
-        let bottomLimit = bounds.height - safeAreaInsets.bottom - 142
-        let availableHeight = max(bottomLimit - topLimit, 180)
+        return defaultFramingRect
+    }
+
+    private var defaultFramingRect: CGRect {
+        let guideArea = guideAreaRect
         let maxSize = CGSize(
-            width: max(bounds.width * 0.9, 180),
-            height: availableHeight
+            width: max(guideArea.width * 0.9, 180),
+            height: guideArea.height
         )
         let guideSize = fittedSize(for: frameShape.aspectRatio, in: maxSize)
         let origin = CGPoint(
-            x: (bounds.width - guideSize.width) / 2,
-            y: topLimit + (availableHeight - guideSize.height) / 2
+            x: guideArea.midX - guideSize.width / 2,
+            y: guideArea.midY - guideSize.height / 2
         )
-        return CGRect(origin: origin, size: guideSize)
+        return CGRect(origin: origin, size: guideSize).clamped(to: guideArea)
+    }
+
+    private var guideAreaRect: CGRect {
+        let topLimit = safeAreaInsets.top + 116
+        let bottomLimit = bounds.height - safeAreaInsets.bottom - 142
+        let availableHeight = max(bottomLimit - topLimit, 180)
+        return CGRect(
+            x: bounds.width * 0.05,
+            y: topLimit,
+            width: bounds.width * 0.9,
+            height: availableHeight
+        )
     }
 
     override init(frame: CGRect) {
@@ -672,7 +694,20 @@ private final class StampCameraFramingOverlayView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        if previousBoundsSize != .zero, previousBoundsSize != bounds.size {
+            customFramingRect = nil
+        }
+        previousBoundsSize = bounds.size
         updatePaths()
+    }
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        guard frameShape.usesFramingGuide else { return false }
+        let guideRect = framingRect
+        if guideRect.insetBy(dx: -handleHitSize, dy: -handleHitSize).contains(point) {
+            return true
+        }
+        return false
     }
 
     private func configureLayers() {
@@ -687,6 +722,9 @@ private final class StampCameraFramingOverlayView: UIView {
         cornerLayer.lineCap = .round
         cornerLayer.lineJoin = .round
         layer.addSublayer(cornerLayer)
+
+        let panGesture = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
+        addGestureRecognizer(panGesture)
     }
 
     private func updatePaths() {
@@ -726,6 +764,91 @@ private final class StampCameraFramingOverlayView: UIView {
         cornerLayer.path = cornerPath.cgPath
     }
 
+    @objc private func handlePan(_ gesture: UIPanGestureRecognizer) {
+        guard frameShape.usesFramingGuide else { return }
+        let location = gesture.location(in: self)
+
+        switch gesture.state {
+        case .began:
+            dragStartRect = framingRect
+            dragMode = dragMode(at: location, in: dragStartRect)
+        case .changed:
+            guard let dragMode else { return }
+            switch dragMode {
+            case .move:
+                let translation = gesture.translation(in: self)
+                customFramingRect = dragStartRect.offsetBy(dx: translation.x, dy: translation.y).clamped(to: guideAreaRect)
+            case .resize(let handle):
+                customFramingRect = resizedRect(from: dragStartRect, handle: handle, location: location)
+            }
+            setNeedsLayout()
+        case .ended, .cancelled, .failed:
+            dragMode = nil
+        default:
+            break
+        }
+    }
+
+    private func dragMode(at point: CGPoint, in rect: CGRect) -> DragMode? {
+        if let handle = FrameHandle.allCases.first(where: { $0.hitRect(in: rect, size: handleHitSize).contains(point) }) {
+            return .resize(handle)
+        }
+        if rect.contains(point) {
+            return .move
+        }
+        return nil
+    }
+
+    private func resizedRect(from startRect: CGRect, handle: FrameHandle, location: CGPoint) -> CGRect {
+        let anchor = handle.oppositePoint(in: startRect)
+        let aspectRatio = frameShape.aspectRatio
+        let maxSize = maximumSize(from: anchor, handle: handle)
+        let minimumWidth = min(minimumFrameWidth, maxSize.width)
+        let minimumHeight = min(minimumWidth / aspectRatio, maxSize.height)
+
+        var width = min(max(abs(location.x - anchor.x), minimumWidth), maxSize.width)
+        var height = width / aspectRatio
+        let requestedHeight = min(max(abs(location.y - anchor.y), minimumHeight), maxSize.height)
+
+        if requestedHeight * aspectRatio <= maxSize.width, requestedHeight > height {
+            height = requestedHeight
+            width = height * aspectRatio
+        }
+
+        if height > maxSize.height {
+            height = maxSize.height
+            width = height * aspectRatio
+        }
+
+        return handle.rect(anchor: anchor, size: CGSize(width: width, height: height))
+            .clamped(to: guideAreaRect)
+    }
+
+    private func maximumSize(from anchor: CGPoint, handle: FrameHandle) -> CGSize {
+        let guideArea = guideAreaRect
+        let rawSize: CGSize
+        switch handle {
+        case .topLeft:
+            rawSize = CGSize(width: anchor.x - guideArea.minX, height: anchor.y - guideArea.minY)
+        case .topRight:
+            rawSize = CGSize(width: guideArea.maxX - anchor.x, height: anchor.y - guideArea.minY)
+        case .bottomLeft:
+            rawSize = CGSize(width: anchor.x - guideArea.minX, height: guideArea.maxY - anchor.y)
+        case .bottomRight:
+            rawSize = CGSize(width: guideArea.maxX - anchor.x, height: guideArea.maxY - anchor.y)
+        }
+
+        var width = max(rawSize.width, 1)
+        var height = max(rawSize.height, 1)
+        let aspectRatio = frameShape.aspectRatio
+        if width / height > aspectRatio {
+            width = height * aspectRatio
+        } else {
+            height = width / aspectRatio
+        }
+        return CGSize(width: width, height: height)
+    }
+
     private func fittedSize(for aspectRatio: CGFloat, in maxSize: CGSize) -> CGSize {
         guard aspectRatio > 0 else { return maxSize }
         let availableRatio = maxSize.width / maxSize.height
@@ -733,6 +856,78 @@ private final class StampCameraFramingOverlayView: UIView {
             return CGSize(width: maxSize.height * aspectRatio, height: maxSize.height)
         }
         return CGSize(width: maxSize.width, height: maxSize.width / aspectRatio)
+    }
+
+    private let minimumFrameWidth: CGFloat = 96
+    private let handleHitSize: CGFloat = 58
+}
+
+private enum DragMode {
+    case move
+    case resize(FrameHandle)
+}
+
+private enum FrameHandle: CaseIterable {
+    case topLeft
+    case topRight
+    case bottomLeft
+    case bottomRight
+
+    func hitRect(in rect: CGRect, size: CGFloat) -> CGRect {
+        let point = position(in: rect)
+        return CGRect(x: point.x - size / 2, y: point.y - size / 2, width: size, height: size)
+    }
+
+    func position(in rect: CGRect) -> CGPoint {
+        switch self {
+        case .topLeft:
+            return CGPoint(x: rect.minX, y: rect.minY)
+        case .topRight:
+            return CGPoint(x: rect.maxX, y: rect.minY)
+        case .bottomLeft:
+            return CGPoint(x: rect.minX, y: rect.maxY)
+        case .bottomRight:
+            return CGPoint(x: rect.maxX, y: rect.maxY)
+        }
+    }
+
+    func oppositePoint(in rect: CGRect) -> CGPoint {
+        switch self {
+        case .topLeft:
+            return CGPoint(x: rect.maxX, y: rect.maxY)
+        case .topRight:
+            return CGPoint(x: rect.minX, y: rect.maxY)
+        case .bottomLeft:
+            return CGPoint(x: rect.maxX, y: rect.minY)
+        case .bottomRight:
+            return CGPoint(x: rect.minX, y: rect.minY)
+        }
+    }
+
+    func rect(anchor: CGPoint, size: CGSize) -> CGRect {
+        switch self {
+        case .topLeft:
+            return CGRect(x: anchor.x - size.width, y: anchor.y - size.height, width: size.width, height: size.height)
+        case .topRight:
+            return CGRect(x: anchor.x, y: anchor.y - size.height, width: size.width, height: size.height)
+        case .bottomLeft:
+            return CGRect(x: anchor.x - size.width, y: anchor.y, width: size.width, height: size.height)
+        case .bottomRight:
+            return CGRect(x: anchor.x, y: anchor.y, width: size.width, height: size.height)
+        }
+    }
+}
+
+private extension CGRect {
+    func clamped(to bounds: CGRect) -> CGRect {
+        let resolvedWidth = min(width, bounds.width)
+        let resolvedHeight = min(height, bounds.height)
+        return CGRect(
+            x: min(max(minX, bounds.minX), bounds.maxX - resolvedWidth),
+            y: min(max(minY, bounds.minY), bounds.maxY - resolvedHeight),
+            width: resolvedWidth,
+            height: resolvedHeight
+        )
     }
 }
 
