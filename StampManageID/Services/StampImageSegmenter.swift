@@ -55,6 +55,7 @@ enum StampImageSegmenter {
                 && candidate.normalizedArea >= 0.015
                 && candidate.normalizedArea <= 0.8
         }
+        candidates = removeMultiStampContainerCandidates(candidates)
         candidates.sort { $0.confidence > $1.confidence }
 
         let selectedCandidates = Array(removeOverlappingCandidates(candidates).prefix(6))
@@ -67,7 +68,7 @@ enum StampImageSegmenter {
             }
 
             let cropUIImage = UIImage(cgImage: croppedImage, scale: 1, orientation: .up)
-            return (cropUIImage, candidate.pixelRect, candidate.confidence)
+            return (StampImageEditor.crop(cropUIImage), candidate.pixelRect, candidate.confidence)
         }
     }
 
@@ -79,7 +80,7 @@ enum StampImageSegmenter {
         let height = boundingBox.height * imageSize.height
         let x = boundingBox.minX * imageSize.width
         let y = (1 - boundingBox.maxY) * imageSize.height
-        let padding = max(min(width, height) * 0.08, 12)
+        let padding = max(min(width, height) * 0.025, 4)
         let pixelRect = CGRect(x: x, y: y, width: width, height: height).insetBy(dx: -padding, dy: -padding)
 
         return SegmentCandidate(
@@ -89,12 +90,30 @@ enum StampImageSegmenter {
         )
     }
 
+    private static func removeMultiStampContainerCandidates(_ candidates: [SegmentCandidate]) -> [SegmentCandidate] {
+        candidates.filter { candidate in
+            let containedCandidates = candidates.filter { other in
+                guard other.pixelRect != candidate.pixelRect,
+                      other.pixelRect.area < candidate.pixelRect.area * 0.7,
+                      candidate.pixelRect.contains(other.pixelRect.center) else {
+                    return false
+                }
+
+                return candidate.pixelRect.intersectionRatio(with: other.pixelRect) > 0.85
+            }
+
+            guard containedCandidates.count >= 2 else { return true }
+            let containedArea = containedCandidates.reduce(CGFloat(0)) { $0 + $1.pixelRect.area }
+            return containedArea < candidate.pixelRect.area * 0.5
+        }
+    }
+
     private static func removeOverlappingCandidates(_ candidates: [SegmentCandidate]) -> [SegmentCandidate] {
         var selected: [SegmentCandidate] = []
 
         for candidate in candidates {
             let overlapsExisting = selected.contains { existing in
-                intersectionRatio(candidate.pixelRect, existing.pixelRect) > 0.35
+                candidate.pixelRect.intersectionRatio(with: existing.pixelRect) > 0.35
             }
             if !overlapsExisting {
                 selected.append(candidate)
@@ -108,14 +127,6 @@ enum StampImageSegmenter {
             return $0.pixelRect.minX < $1.pixelRect.minX
         }
     }
-
-    private static func intersectionRatio(_ lhs: CGRect, _ rhs: CGRect) -> CGFloat {
-        let intersection = lhs.intersection(rhs)
-        guard !intersection.isNull else { return 0 }
-        let smallerArea = min(lhs.width * lhs.height, rhs.width * rhs.height)
-        guard smallerArea > 0 else { return 0 }
-        return (intersection.width * intersection.height) / smallerArea
-    }
 }
 
 private struct SegmentCandidate {
@@ -125,6 +136,22 @@ private struct SegmentCandidate {
 }
 
 private extension CGRect {
+    var area: CGFloat {
+        width * height
+    }
+
+    var center: CGPoint {
+        CGPoint(x: midX, y: midY)
+    }
+
+    func intersectionRatio(with other: CGRect) -> CGFloat {
+        let intersection = intersection(other)
+        guard !intersection.isNull else { return 0 }
+        let smallerArea = min(area, other.area)
+        guard smallerArea > 0 else { return 0 }
+        return intersection.area / smallerArea
+    }
+
     func clamped(to size: CGSize) -> CGRect {
         let clampedX = max(0, min(origin.x, size.width))
         let clampedY = max(0, min(origin.y, size.height))

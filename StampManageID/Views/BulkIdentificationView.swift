@@ -255,24 +255,42 @@ struct BulkIdentificationView: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
                             .multilineTextAlignment(.trailing)
-                    }
+                        }
                 }
             } else {
-                Button {
-                    Task { await identify(item) }
-                } label: {
-                    if identifyingID == item.id {
-                        ProgressView()
-                    } else {
-                        Text("Identify")
-                            .lineLimit(1)
+                HStack(spacing: 10) {
+                    Button {
+                        removeImage(id: item.id)
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.title3)
+                            .foregroundStyle(.red)
+                            .frame(width: 28, height: 28)
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove \(item.title)")
+                    .disabled(identifyingID != nil || isLoadingSelection || isBatchAdding)
+
+                    Button {
+                        Task { await identify(item) }
+                    } label: {
+                        if identifyingID == item.id {
+                            ProgressView()
+                        } else {
+                            Text("Identify")
+                                .lineLimit(1)
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(identifyingID != nil || isLoadingSelection || isBatchAdding)
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(identifyingID != nil || isLoadingSelection || isBatchAdding)
             }
         }
         .padding(.vertical, 6)
+    }
+
+    private func removeImage(id: UUID) {
+        stampImages.removeAll { $0.id == id && $0.resultTitle == nil && $0.savedRecordID == nil }
     }
 
     private func loadSelectedImages(from items: [PhotosPickerItem]) async {
