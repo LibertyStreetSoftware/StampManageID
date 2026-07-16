@@ -38,7 +38,7 @@ enum StampImageSegmenter {
         request.minimumAspectRatio = 0.35
         request.maximumAspectRatio = 2.8
         request.minimumSize = 0.08
-        request.maximumObservations = 12
+        request.maximumObservations = 24
         request.quadratureTolerance = 25
 
         let handler = VNImageRequestHandler(cgImage: cgImage, orientation: .up)
@@ -58,7 +58,7 @@ enum StampImageSegmenter {
         candidates = removeMultiStampContainerCandidates(candidates)
         candidates.sort { $0.confidence > $1.confidence }
 
-        let selectedCandidates = Array(removeOverlappingCandidates(candidates).prefix(6))
+        let selectedCandidates = Array(removeOverlappingCandidates(candidates).prefix(maximumStampSegments))
         guard selectedCandidates.count >= 2 else { return [] }
 
         let visibleCrops = selectedCandidates.compactMap { candidate -> (candidate: SegmentCandidate, cropRect: CGRect)? in
@@ -80,6 +80,7 @@ enum StampImageSegmenter {
     }
 
     private static let segmentationMaxDimension: CGFloat = 1800
+    private static let maximumStampSegments = 18
     private static let perforationMarginRatio: CGFloat = 0.14
     private static let minimumPerforationMargin: CGFloat = 10
 
