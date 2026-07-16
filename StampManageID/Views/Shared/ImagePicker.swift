@@ -306,6 +306,7 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
         frameShapeControl.selectedShape = framingOverlayView.frameShape
         frameShapeControl.onSelectionChanged = { [weak self] shape in
             self?.framingOverlayView.frameShape = shape
+            self?.updateInstructionText(for: shape)
         }
         frameShapeControl.accessibilityLabel = "Frame Shape"
 
@@ -346,7 +347,7 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
 
             frameShapeControl.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             frameShapeControl.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 26),
-            frameShapeControl.widthAnchor.constraint(equalToConstant: 184),
+            frameShapeControl.widthAnchor.constraint(equalToConstant: 232),
             frameShapeControl.heightAnchor.constraint(equalToConstant: 32),
 
             instructionLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
@@ -354,6 +355,12 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
             instructionLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 188),
             instructionLabel.heightAnchor.constraint(equalToConstant: 32)
         ])
+
+        updateInstructionText(for: framingOverlayView.frameShape)
+    }
+
+    private func updateInstructionText(for shape: StampCameraFrameShape) {
+        instructionLabel.text = shape.instructionText
     }
 
     @objc private func focusOnTap(_ gesture: UITapGestureRecognizer) {
@@ -412,6 +419,7 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
     }
 
     private func cropImageToFramingGuide(_ image: UIImage) -> UIImage {
+        guard framingOverlayView.frameShape.usesFramingGuide else { return image }
         guard let previewLayer else { return image }
         let guideRect = framingOverlayView.framingRect
         let previewBounds = previewLayer.bounds
@@ -448,6 +456,7 @@ private enum StampCameraFrameShape: String, CaseIterable {
     case landscape
     case portrait
     case square
+    case fullCanvas
 
     static let storageKey = "stampCameraFrameShape"
 
@@ -467,7 +476,13 @@ private enum StampCameraFrameShape: String, CaseIterable {
             return 3 / 4
         case .square:
             return 1
+        case .fullCanvas:
+            return 0
         }
+    }
+
+    var usesFramingGuide: Bool {
+        self != .fullCanvas
     }
 
     var accessibilityLabel: String {
@@ -478,10 +493,16 @@ private enum StampCameraFrameShape: String, CaseIterable {
             return "Portrait frame"
         case .square:
             return "Square frame"
+        case .fullCanvas:
+            return "Multiple stamps full canvas"
         }
     }
 
     var iconImage: UIImage {
+        if self == .fullCanvas {
+            return UIImage(systemName: "square.grid.2x2") ?? UIImage()
+        }
+
         let canvasSize = CGSize(width: 36, height: 24)
         let maximumSize = CGSize(width: 28, height: 18)
         let iconSize = fittedSize(for: aspectRatio, in: maximumSize)
@@ -499,6 +520,15 @@ private enum StampCameraFrameShape: String, CaseIterable {
             path.lineWidth = 2
             path.stroke()
         }.withRenderingMode(.alwaysTemplate)
+    }
+
+    var instructionText: String {
+        switch self {
+        case .fullCanvas:
+            return "Capture multiple stamps"
+        default:
+            return "Center stamp in the frame"
+        }
     }
 
     func save() {
@@ -596,6 +626,8 @@ private final class StampCameraFramingOverlayView: UIView {
     }
 
     var framingRect: CGRect {
+        guard frameShape.usesFramingGuide else { return bounds }
+
         let topLimit = safeAreaInsets.top + 116
         let bottomLimit = bounds.height - safeAreaInsets.bottom - 142
         let availableHeight = max(bottomLimit - topLimit, 180)
@@ -643,6 +675,12 @@ private final class StampCameraFramingOverlayView: UIView {
     private func updatePaths() {
         dimmingLayer.frame = bounds
         cornerLayer.frame = bounds
+
+        guard frameShape.usesFramingGuide else {
+            dimmingLayer.path = nil
+            cornerLayer.path = nil
+            return
+        }
 
         let guideRect = framingRect
         let dimmingPath = UIBezierPath(rect: bounds)
