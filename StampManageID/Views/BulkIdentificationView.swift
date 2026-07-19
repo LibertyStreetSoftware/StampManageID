@@ -1,3 +1,4 @@
+import AudioToolbox
 import PhotosUI
 import SwiftUI
 import UIKit
@@ -350,6 +351,9 @@ struct BulkIdentificationView: View {
             identifyingID = nil
         }
 
+        var didFail = false
+        var identifiedCount = 0
+
         for item in itemsToAdd {
             guard stampImages.contains(where: { $0.id == item.id && $0.resultTitle == nil && $0.savedRecordID == nil }) else {
                 continue
@@ -372,11 +376,22 @@ struct BulkIdentificationView: View {
                     rarity: result.identification.rarity
                 )
                 markSaved(imageID: item.id, recordID: recordID)
+                identifiedCount += 1
             } catch {
+                didFail = true
                 handleIdentificationError(error)
                 break
             }
         }
+
+        if !didFail, identifiedCount == itemsToAdd.count, unidentifiedImages.isEmpty {
+            playBatchCompletionCue()
+        }
+    }
+
+    private func playBatchCompletionCue() {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        AudioServicesPlaySystemSound(SystemSoundID(1025))
     }
 
     private func updateIdentificationSummary(imageID: UUID, resultTitle: String, estimatedValue: String, rarity: Int) {
