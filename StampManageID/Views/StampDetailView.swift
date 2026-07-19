@@ -499,18 +499,25 @@ struct StampDetailView: View {
             AlbumIntegerRow(title: "Album Page", value: $albumPage) {
                 updateAlbumPosition()
             }
+            .disabled(!hasSelectedAlbum)
             Divider()
             AlbumIntegerRow(title: "X Column", value: $xColumn) {
                 updateAlbumPosition()
             }
+            .disabled(!hasSelectedAlbum)
             Divider()
             AlbumIntegerRow(title: "Y Row", value: $yRow) {
                 updateAlbumPosition()
             }
+            .disabled(!hasSelectedAlbum)
         }
         .padding(.horizontal)
         .background(Color(.secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private var hasSelectedAlbum: Bool {
+        !selectedAlbumID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var selectedAlbumTitle: String {
@@ -537,6 +544,7 @@ struct StampDetailView: View {
     }
 
     private func updateAlbumPosition() {
+        guard hasSelectedAlbum else { return }
         do {
             try appState.updateAlbumPosition(for: record, albumPage: albumPage, xColumn: xColumn, yRow: yRow)
         } catch {
@@ -674,6 +682,8 @@ private struct ActivityView: UIViewControllerRepresentable {
 }
 
 private struct AlbumIntegerRow: View {
+    @Environment(\.isEnabled) private var isEnabled
+
     let title: String
     @Binding var value: Int
     let onChange: () -> Void
@@ -688,6 +698,7 @@ private struct AlbumIntegerRow: View {
 
                 TextField(title, value: sanitizedValue, format: .number)
                     .font(.body)
+                    .foregroundStyle(isEnabled ? .primary : .secondary)
                     .keyboardType(.numberPad)
                     .textFieldStyle(.plain)
             }

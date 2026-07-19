@@ -361,7 +361,7 @@ private struct RarityChartView: View {
                             .minimumScaleFactor(0.7)
                     }
                 }
-                .chartXScale(domain: 0.5...11.25)
+                .chartXScale(domain: 0.5...10.5)
                 .chartYScale(domain: 0...100)
                 .chartXAxis {
                     AxisMarks(values: Array(1...10)) {
