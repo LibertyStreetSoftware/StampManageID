@@ -81,6 +81,13 @@ struct ReportsView: View {
                     .disabled(!hasReportCollections || isGeneratingReport)
 
                     Button {
+                        createReport(.album)
+                    } label: {
+                        Label("Stamps by Album", systemImage: "book.closed")
+                    }
+                    .disabled(!hasReportCollections || isGeneratingReport)
+
+                    Button {
                         createReport(.topic)
                     } label: {
                         Label("Stamps by Topic", systemImage: "tag")
@@ -129,6 +136,7 @@ struct ReportsView: View {
             }
             .onAppear {
                 appState.refreshStampCollections()
+                appState.refreshStampAlbums()
                 appState.refreshDailyStats()
                 pruneReportCollectionSelection()
                 loadRarityChartRecords()
@@ -264,10 +272,11 @@ struct ReportsView: View {
         Task {
             do {
                 try await Task.sleep(nanoseconds: 80_000_000)
+                appState.refreshStampAlbums()
                 let records = try selectedReportCollections.flatMap { collection in
                     try appState.database.fetchStamps(collectionID: collection.id)
                 }
-                let url = try kind.export(records: records)
+                let url = try kind.export(records: records, albums: appState.stampAlbums)
                 reportPDF = ReportPDF(url: url, title: kind.title)
             } catch {
                 errorMessage = error.localizedDescription
@@ -340,7 +349,8 @@ private struct RarityChartView: View {
                 Chart(data) { item in
                     BarMark(
                         x: .value("Rarity", item.rarity),
-                        y: .value("Percentage", item.percentage)
+                        y: .value("Percentage", item.percentage),
+                        width: .fixed(24)
                     )
                     .foregroundStyle(item.rarity == selectedRarity ? Color.stampBlue : .green)
                     .annotation(position: .top) {
@@ -473,6 +483,7 @@ private enum ReportKind {
     case mostValuable
     case countryCategory
     case valueBreakdown
+    case album
     case topic
     case era
     case decade
@@ -485,6 +496,8 @@ private enum ReportKind {
             return "Stamps by Country and Category"
         case .valueBreakdown:
             return "Stamp Value Breakdown"
+        case .album:
+            return "Stamps by Album"
         case .topic:
             return "Stamps by Topic"
         case .era:
@@ -494,7 +507,7 @@ private enum ReportKind {
         }
     }
 
-    func export(records: [StampRecord]) throws -> URL {
+    func export(records: [StampRecord], albums: [StampAlbum]) throws -> URL {
         switch self {
         case .mostValuable:
             return try PDFExporter.exportMostValuableStampsReport(records: records)
@@ -502,6 +515,8 @@ private enum ReportKind {
             return try PDFExporter.exportCountryCategoryReport(records: records)
         case .valueBreakdown:
             return try PDFExporter.exportStampValueBreakdownReport(records: records)
+        case .album:
+            return try PDFExporter.exportAlbumReport(records: records, albums: albums)
         case .topic:
             return try PDFExporter.exportTopicReport(records: records)
         case .era:

@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 import SafariServices
 import UIKit
@@ -12,6 +13,11 @@ struct StampDetailView: View {
     @State private var errorMessage: String?
     @State private var googleSearchPage: GoogleSearchPage?
     @State private var selectedImage: StampDetailImage?
+    @State private var selectedAlbumID: String
+    @State private var albumPage: Int
+    @State private var xColumn: Int
+    @State private var yRow: Int
+    @State private var isShowingCreateAlbum = false
     @State private var imageActionMenuTarget: StampImageActionTarget?
     @State private var cropEditorTarget: StampImageCropTarget?
     @State private var imageRefreshID = UUID()
@@ -22,6 +28,10 @@ struct StampDetailView: View {
     init(record: StampRecord) {
         self.record = record
         _selectedCountry = State(initialValue: record.identification.country)
+        _selectedAlbumID = State(initialValue: record.albumID)
+        _albumPage = State(initialValue: max(record.albumPage, 1))
+        _xColumn = State(initialValue: max(record.xColumn, 1))
+        _yRow = State(initialValue: max(record.yRow, 1))
         _topics = State(initialValue: record.identification.topics)
     }
 
@@ -58,6 +68,7 @@ struct StampDetailView: View {
                         } else {
                             FieldValueView(row: row)
                         }
+
                         if index < keyFactRows.count - 1 {
                             Divider()
                         }
@@ -133,6 +144,8 @@ struct StampDetailView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
 
+                albumSection
+
                 StampIdentifierView(value: stampIdentifier)
                     .padding(.horizontal)
                     .background(Color(.secondarySystemGroupedBackground))
@@ -186,6 +199,11 @@ struct StampDetailView: View {
         .sheet(item: $shareSheetItem) { item in
             ActivityView(activityItems: [item.url])
         }
+        .sheet(isPresented: $isShowingCreateAlbum) {
+            CreateStampAlbumView { description, image1, image2 in
+                createAlbum(description: description, image1: image1, image2: image2)
+            }
+        }
         .fullScreenCover(item: $selectedImage) { item in
             ZoomableImageView(item: item) {
                 selectedImage = nil
@@ -219,11 +237,16 @@ struct StampDetailView: View {
         }
         .onAppear {
             selectedCountry = record.identification.country
+            selectedAlbumID = record.albumID
+            albumPage = max(record.albumPage, 1)
+            xColumn = max(record.xColumn, 1)
+            yRow = max(record.yRow, 1)
             if appState.countryNames.isEmpty {
                 appState.refreshCountryNames()
             }
+            appState.refreshStampAlbums()
         }
-        .alert("Could not create PDF", isPresented: Binding(
+        .alert("Could Not Complete Action", isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
         )) {
@@ -411,10 +434,121 @@ struct StampDetailView: View {
         .padding(.vertical, 8)
     }
 
+    private var albumDropdownRow: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("Album")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .textCase(.uppercase)
+
+            Menu {
+                Button {
+                    updateAlbum("")
+                } label: {
+                    if selectedAlbumID.isEmpty {
+                        Label("No Album", systemImage: "checkmark")
+                    } else {
+                        Text("No Album")
+                    }
+                }
+
+                if !appState.stampAlbums.isEmpty {
+                    Divider()
+
+                    ForEach(appState.stampAlbums) { album in
+                        Button {
+                            updateAlbum(album.id)
+                        } label: {
+                            if selectedAlbumID == album.id {
+                                Label(album.displayTitle, systemImage: "checkmark")
+                            } else {
+                                Text(album.displayTitle)
+                            }
+                        }
+                    }
+                }
+
+                Divider()
+
+                Button {
+                    isShowingCreateAlbum = true
+                } label: {
+                    Label("Create Stamp Album...", systemImage: "plus")
+                }
+            } label: {
+                HStack {
+                    Text(selectedAlbumTitle)
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.leading)
+                    Spacer()
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 8)
+    }
+
+    private var albumSection: some View {
+        VStack(spacing: 0) {
+            albumDropdownRow
+            Divider()
+            AlbumIntegerRow(title: "Album Page", value: $albumPage) {
+                updateAlbumPosition()
+            }
+            Divider()
+            AlbumIntegerRow(title: "X Column", value: $xColumn) {
+                updateAlbumPosition()
+            }
+            Divider()
+            AlbumIntegerRow(title: "Y Row", value: $yRow) {
+                updateAlbumPosition()
+            }
+        }
+        .padding(.horizontal)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private var selectedAlbumTitle: String {
+        guard !selectedAlbumID.isEmpty else { return "No Album" }
+        return appState.stampAlbums.first(where: { $0.id == selectedAlbumID })?.displayTitle ?? "Unknown Album"
+    }
+
     private func updateCountry(_ country: String) {
         selectedCountry = country
         do {
             try appState.updateCountry(for: record, to: country)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func updateAlbum(_ albumID: String) {
+        selectedAlbumID = albumID
+        do {
+            try appState.updateAlbum(for: record, to: albumID)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func updateAlbumPosition() {
+        do {
+            try appState.updateAlbumPosition(for: record, albumPage: albumPage, xColumn: xColumn, yRow: yRow)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func createAlbum(description: String, image1: UIImage?, image2: UIImage?) {
+        do {
+            let album = try appState.createStampAlbum(description: description, image1: image1, image2: image2)
+            updateAlbum(album.id)
+            isShowingCreateAlbum = false
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -537,6 +671,43 @@ private struct ActivityView: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+}
+
+private struct AlbumIntegerRow: View {
+    let title: String
+    @Binding var value: Int
+    let onChange: () -> Void
+
+    var body: some View {
+        Stepper(value: sanitizedValue, in: 1...999, step: 1) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .textCase(.uppercase)
+
+                TextField(title, value: sanitizedValue, format: .number)
+                    .font(.body)
+                    .keyboardType(.numberPad)
+                    .textFieldStyle(.plain)
+            }
+        }
+        .padding(.vertical, 8)
+        .onChange(of: value) { _, _ in
+            onChange()
+        }
+    }
+
+    private var sanitizedValue: Binding<Int> {
+        Binding(
+            get: {
+                max(value, 1)
+            },
+            set: { newValue in
+                value = min(max(newValue, 1), 999)
+            }
+        )
+    }
 }
 
 private struct StampIdentifierView: View {
@@ -711,6 +882,96 @@ private struct StampImageCropTarget: Identifiable {
     let title: String
     let path: String
     let image: UIImage
+}
+
+private struct CreateStampAlbumView: View {
+    @Environment(\.dismiss) private var dismiss
+    let onCreate: (String, UIImage?, UIImage?) -> Void
+
+    @State private var description = ""
+    @State private var selectedItems: [PhotosPickerItem] = []
+    @State private var selectedImages: [UIImage] = []
+    @State private var isLoadingImages = false
+
+    private var canCreate: Bool {
+        !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isLoadingImages
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Description") {
+                    TextField("Album description", text: $description, axis: .vertical)
+                        .lineLimit(2...5)
+                }
+
+                Section("Album Images") {
+                    PhotosPicker(
+                        selection: $selectedItems,
+                        maxSelectionCount: 2,
+                        matching: .images
+                    ) {
+                        Label("Choose up to 2 Images", systemImage: "photo.on.rectangle")
+                    }
+
+                    if isLoadingImages {
+                        ProgressView("Loading images...")
+                    }
+
+                    if !selectedImages.isEmpty {
+                        HStack(spacing: 12) {
+                            ForEach(Array(selectedImages.enumerated()), id: \.offset) { _, image in
+                                Image(uiImage: image)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 92, height: 92)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .stroke(.secondary.opacity(0.25), lineWidth: 1)
+                                    }
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+            }
+            .navigationTitle("New Stamp Album")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Cancel") {
+                        dismiss()
+                    }
+                }
+
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Create") {
+                        onCreate(description, selectedImages.first, selectedImages.dropFirst().first)
+                    }
+                    .disabled(!canCreate)
+                }
+            }
+            .onChange(of: selectedItems) { _, newItems in
+                Task { await loadImages(from: newItems) }
+            }
+        }
+    }
+
+    private func loadImages(from items: [PhotosPickerItem]) async {
+        isLoadingImages = true
+        defer { isLoadingImages = false }
+
+        var images: [UIImage] = []
+        for item in items.prefix(2) {
+            guard let data = try? await item.loadTransferable(type: Data.self),
+                  let image = UIImage(data: data) else {
+                continue
+            }
+            images.append(image)
+        }
+        selectedImages = images
+    }
 }
 
 private struct ZoomableImageView: View {

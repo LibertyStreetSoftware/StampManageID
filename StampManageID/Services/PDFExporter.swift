@@ -698,6 +698,126 @@ enum PDFExporter {
         return output
     }
 
+    static func exportAlbumReport(records: [StampRecord], albums: [StampAlbum]) throws -> URL {
+        let pageBounds = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let margins = UIEdgeInsets(top: 36, left: 36, bottom: 36, right: 36)
+        let contentWidth = pageBounds.width - margins.left - margins.right
+        let output = FileManager.default.temporaryDirectory
+            .appendingPathComponent("StampManage-Album-Report-\(UUID().uuidString)")
+            .appendingPathExtension("pdf")
+
+        let titleAttributes = PDFTextAttributes.title
+        let albumAttributes = PDFTextAttributes.country
+        let pageAttributes = PDFTextAttributes.category
+        let rowGroupAttributes = PDFTextAttributes.subtotal
+        let rowTitleAttributes = PDFTextAttributes.rowTitle
+        let rowBodyAttributes = PDFTextAttributes.rowBody
+        let rowDetailAttributes = PDFTextAttributes.rowDetail
+        let renderer = UIGraphicsPDFRenderer(bounds: pageBounds)
+        let groups = albumGroups(from: records, albums: albums)
+
+        try renderer.writePDF(to: output) { context in
+            var y = margins.top
+            var pageNumber = 0
+
+            func beginPage() {
+                context.beginPage()
+                pageNumber += 1
+                y = margins.top
+                "Stamps by Album".draw(
+                    at: CGPoint(x: margins.left, y: y),
+                    withAttributes: titleAttributes
+                )
+
+                let generated = "Generated \(Date().formatted(date: .abbreviated, time: .shortened))"
+                generated.draw(
+                    in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
+                    withAttributes: rowDetailAttributes
+                )
+
+                "Page \(pageNumber)".draw(
+                    in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
+                    withAttributes: rowGroupAttributes.rightAligned
+                )
+
+                y += 58
+            }
+
+            func ensureSpace(_ needed: CGFloat) {
+                if y + needed > pageBounds.height - margins.bottom {
+                    beginPage()
+                }
+            }
+
+            beginPage()
+
+            if groups.isEmpty {
+                "No stamps assigned to an album were found.".draw(
+                    in: CGRect(x: margins.left, y: y, width: contentWidth, height: 24),
+                    withAttributes: rowBodyAttributes
+                )
+                return
+            }
+
+            for albumGroup in groups {
+                ensureSpace(48)
+                albumGroup.title.draw(
+                    in: CGRect(x: margins.left, y: y, width: contentWidth * 0.68, height: 24),
+                    withAttributes: albumAttributes
+                )
+                albumGroup.summaryText.draw(
+                    in: CGRect(x: margins.left + contentWidth * 0.68, y: y + 3, width: contentWidth * 0.32, height: 18),
+                    withAttributes: rowGroupAttributes.rightAligned
+                )
+                y += 30
+
+                for pageGroup in albumGroup.pages {
+                    ensureSpace(36)
+                    pageGroup.title.draw(
+                        in: CGRect(x: margins.left + 12, y: y, width: contentWidth - 12, height: 18),
+                        withAttributes: pageAttributes
+                    )
+                    y += 22
+
+                    for rowGroup in pageGroup.rows {
+                        ensureSpace(30)
+                        rowGroup.title.draw(
+                            in: CGRect(x: margins.left + 24, y: y, width: contentWidth - 24, height: 16),
+                            withAttributes: rowGroupAttributes
+                        )
+                        y += 18
+
+                        for record in rowGroup.records {
+                            ensureSpace(88)
+                            "Col \(record.xColumn)".draw(
+                                in: CGRect(x: margins.left + 24, y: y + 2, width: 46, height: 16),
+                                withAttributes: rowDetailAttributes
+                            )
+                            drawRecordRow(
+                                record,
+                                x: margins.left + 76,
+                                y: y,
+                                width: contentWidth - 76,
+                                titleAttributes: rowTitleAttributes,
+                                bodyAttributes: rowBodyAttributes,
+                                detailAttributes: rowDetailAttributes
+                            )
+                            y += 84
+                        }
+
+                        y += 6
+                    }
+
+                    y += 8
+                }
+
+                y += 12
+            }
+        }
+
+        return output
+    }
+
     private static func formattedTimestamp(_ timestamp: String) -> String {
         guard !timestamp.isEmpty else { return "" }
         let formatter = ISO8601DateFormatter()
@@ -842,6 +962,24 @@ enum PDFExporter {
 
         return recordsByDecade.keys.sorted().map { decade in
             PDFDecadeGroup(decade: decade, records: recordsByDecade[decade] ?? [])
+        }
+    }
+
+    private static func albumGroups(from records: [StampRecord], albums: [StampAlbum]) -> [PDFAlbumGroup] {
+        let albumsByID = Dictionary(uniqueKeysWithValues: albums.map { ($0.id, $0) })
+        let albumRecords = records.filter { !$0.albumID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        let recordsByAlbum = Dictionary(grouping: albumRecords, by: \.albumID)
+
+        return recordsByAlbum.keys.sorted { lhs, rhs in
+            let lhsTitle = albumsByID[lhs]?.displayTitle ?? lhs
+            let rhsTitle = albumsByID[rhs]?.displayTitle ?? rhs
+            return lhsTitle.localizedCaseInsensitiveCompare(rhsTitle) == .orderedAscending
+        }.map { albumID in
+            PDFAlbumGroup(
+                albumID: albumID,
+                albumTitle: albumsByID[albumID]?.displayTitle ?? "Unknown Album",
+                records: recordsByAlbum[albumID] ?? []
+            )
         }
     }
 
@@ -1028,6 +1166,71 @@ private struct PDFDecadeGroup {
 
     var summaryText: String {
         "\(quantity) stamp\(quantity == 1 ? "" : "s") - \(PDFReportValue.formatted(totalValue))"
+    }
+}
+
+private struct PDFAlbumGroup {
+    let albumID: String
+    let albumTitle: String
+    let pages: [PDFAlbumPageGroup]
+    let quantity: Int
+
+    init(albumID: String, albumTitle: String, records: [StampRecord]) {
+        self.albumID = albumID
+        self.albumTitle = albumTitle
+        quantity = records.count
+        let recordsByPage = Dictionary(grouping: records) { max($0.albumPage, 1) }
+        pages = recordsByPage.keys.sorted().map { page in
+            PDFAlbumPageGroup(page: page, records: recordsByPage[page] ?? [])
+        }
+    }
+
+    var title: String {
+        albumTitle
+    }
+
+    var summaryText: String {
+        "\(quantity) stamp\(quantity == 1 ? "" : "s")"
+    }
+}
+
+private struct PDFAlbumPageGroup {
+    let page: Int
+    let rows: [PDFAlbumRowGroup]
+    let quantity: Int
+
+    init(page: Int, records: [StampRecord]) {
+        self.page = page
+        quantity = records.count
+        let recordsByRow = Dictionary(grouping: records) { max($0.yRow, 1) }
+        rows = recordsByRow.keys.sorted().map { row in
+            PDFAlbumRowGroup(row: row, records: recordsByRow[row] ?? [])
+        }
+    }
+
+    var title: String {
+        "Album Page \(page) - \(quantity) stamp\(quantity == 1 ? "" : "s")"
+    }
+}
+
+private struct PDFAlbumRowGroup {
+    let row: Int
+    let records: [StampRecord]
+
+    init(row: Int, records: [StampRecord]) {
+        self.row = row
+        self.records = records.sorted { lhs, rhs in
+            let lhsColumn = max(lhs.xColumn, 1)
+            let rhsColumn = max(rhs.xColumn, 1)
+            if lhsColumn != rhsColumn {
+                return lhsColumn < rhsColumn
+            }
+            return lhs.identification.pdfReportTitle.localizedCaseInsensitiveCompare(rhs.identification.pdfReportTitle) == .orderedAscending
+        }
+    }
+
+    var title: String {
+        "Row \(row)"
     }
 }
 

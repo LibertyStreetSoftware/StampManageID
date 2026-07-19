@@ -7,6 +7,26 @@ struct StampCollection: Identifiable, Equatable {
     let name: String
 }
 
+struct StampAlbum: Identifiable, Hashable {
+    let id: String
+    let description: String
+    let brandName: String
+    let notes: String
+    let manufacturer: String
+    let image1Path: String
+    let image2Path: String
+
+    var displayTitle: String {
+        let trimmedDescription = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedDescription.isEmpty {
+            return trimmedDescription
+        }
+
+        let trimmedBrand = brandName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmedBrand.isEmpty ? "Untitled Album" : trimmedBrand
+    }
+}
+
 enum StampDatabaseError: LocalizedError {
     case bundledDatabaseMissing
     case openFailed
@@ -46,6 +66,8 @@ final class StampDatabase {
         }
         try createStampsTableIfNeeded()
         try createCollectionsTableIfNeeded()
+        try createStampAlbumsTableIfNeeded()
+        try migrateStampAlbumsTableIfNeeded()
         try ensureDefaultStampCollection()
         try migrateStampsTableIfNeeded()
         try createStampsByDayTableIfNeeded()
@@ -72,14 +94,14 @@ final class StampDatabase {
 
         let sql = """
         INSERT INTO stamps (
-            record_guid, collectionid, created_at, updated_at, obverse_image_path, reverse_image_path, raw_ai_response,
+            record_guid, collectionid, albumID, created_at, updated_at, obverse_image_path, reverse_image_path, raw_ai_response,
             is_postal_stationery, category, stamp_category, country, issuer_type, denomination, year, color,
             design_subject, format, perforation, watermark, printing_method, is_used,
             cancel_type, centering, faults, grading_service, certification_number,
             condition_comments, plate_number, variety, text_on_stamp, asking_price,
             estimated_value, short_desc, rarity, historical_notes, interesting_facts, condition,
-            designers, stamp_size_mm, gum_type, topic1, topic2, topic3
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            designers, stamp_size_mm, gum_type, topic1, topic2, topic3, AlbumPage, xColumn, yRow
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
         """
 
         var statement: OpaquePointer?
@@ -91,6 +113,7 @@ final class StampDatabase {
         var index: Int32 = 1
         bind(recordGUID, to: statement, at: &index)
         bind(collectionID, to: statement, at: &index)
+        bind("", to: statement, at: &index)
         bind(now, to: statement, at: &index)
         bind(now, to: statement, at: &index)
         bind(obversePath, to: statement, at: &index)
@@ -132,6 +155,9 @@ final class StampDatabase {
         bind(identification.topic1, to: statement, at: &index)
         bind(identification.topic2, to: statement, at: &index)
         bind(identification.topic3, to: statement, at: &index)
+        bind(1, to: statement, at: &index)
+        bind(1, to: statement, at: &index)
+        bind(1, to: statement, at: &index)
 
         guard sqlite3_step(statement) == SQLITE_DONE else {
             throw StampDatabaseError.executeFailed(lastError)
@@ -145,13 +171,13 @@ final class StampDatabase {
     func fetchStamps(collectionID: Int) throws -> [StampRecord] {
         try ensureOpen()
         let sql = """
-        SELECT id, record_guid, created_at, updated_at, obverse_image_path, reverse_image_path, raw_ai_response,
+        SELECT id, record_guid, albumID, created_at, updated_at, obverse_image_path, reverse_image_path, raw_ai_response,
                is_postal_stationery, category, stamp_category, country, issuer_type, denomination, year, color,
                design_subject, format, perforation, watermark, printing_method, is_used,
                cancel_type, centering, faults, grading_service, certification_number,
                condition_comments, plate_number, variety, text_on_stamp, asking_price,
                estimated_value, short_desc, rarity, historical_notes, interesting_facts, condition,
-               designers, stamp_size_mm, gum_type, topic1, topic2, topic3
+               designers, stamp_size_mm, gum_type, topic1, topic2, topic3, AlbumPage, xColumn, yRow
         FROM stamps
         WHERE collectionid = ?
         ORDER BY datetime(created_at) DESC;
@@ -169,54 +195,58 @@ final class StampDatabase {
         var records: [StampRecord] = []
         while sqlite3_step(statement) == SQLITE_ROW {
             let identification = StampIdentification(
-                isPostalStationery: bool(statement, 7),
-                category: text(statement, 8),
-                stampCategory: text(statement, 9),
-                country: text(statement, 10),
-                issuerType: text(statement, 11),
-                denomination: text(statement, 12),
-                year: text(statement, 13),
-                color: text(statement, 14),
-                designSubject: text(statement, 15),
-                format: text(statement, 16),
-                perforation: text(statement, 17),
-                watermark: text(statement, 18),
-                printingMethod: text(statement, 19),
-                isUsed: bool(statement, 20),
-                cancelType: text(statement, 21),
-                centering: text(statement, 22),
-                faults: text(statement, 23),
-                gradingService: text(statement, 24),
-                certificationNumber: text(statement, 25),
-                conditionComments: text(statement, 26),
-                plateNumber: text(statement, 27),
-                variety: text(statement, 28),
-                textOnStamp: text(statement, 29),
-                askingPrice: text(statement, 30),
-                estimatedValue: text(statement, 31),
-                shortDesc: text(statement, 32),
-                rarity: Int(sqlite3_column_int(statement, 33)),
-                historicalNotes: text(statement, 34),
-                interestingFacts: text(statement, 35),
-                condition: text(statement, 36),
-                designers: text(statement, 37),
-                stampSizeMM: text(statement, 38),
-                gumType: text(statement, 39),
-                topic1: text(statement, 40),
-                topic2: text(statement, 41),
-                topic3: text(statement, 42)
+                isPostalStationery: bool(statement, 8),
+                category: text(statement, 9),
+                stampCategory: text(statement, 10),
+                country: text(statement, 11),
+                issuerType: text(statement, 12),
+                denomination: text(statement, 13),
+                year: text(statement, 14),
+                color: text(statement, 15),
+                designSubject: text(statement, 16),
+                format: text(statement, 17),
+                perforation: text(statement, 18),
+                watermark: text(statement, 19),
+                printingMethod: text(statement, 20),
+                isUsed: bool(statement, 21),
+                cancelType: text(statement, 22),
+                centering: text(statement, 23),
+                faults: text(statement, 24),
+                gradingService: text(statement, 25),
+                certificationNumber: text(statement, 26),
+                conditionComments: text(statement, 27),
+                plateNumber: text(statement, 28),
+                variety: text(statement, 29),
+                textOnStamp: text(statement, 30),
+                askingPrice: text(statement, 31),
+                estimatedValue: text(statement, 32),
+                shortDesc: text(statement, 33),
+                rarity: Int(sqlite3_column_int(statement, 34)),
+                historicalNotes: text(statement, 35),
+                interestingFacts: text(statement, 36),
+                condition: text(statement, 37),
+                designers: text(statement, 38),
+                stampSizeMM: text(statement, 39),
+                gumType: text(statement, 40),
+                topic1: text(statement, 41),
+                topic2: text(statement, 42),
+                topic3: text(statement, 43)
             )
 
             records.append(
                 StampRecord(
                     id: Int(sqlite3_column_int64(statement, 0)),
                     recordGUID: text(statement, 1),
-                    createdAt: text(statement, 2),
-                    updatedAt: text(statement, 3),
-                    obverseImagePath: text(statement, 4),
-                    reverseImagePath: text(statement, 5),
+                    albumID: text(statement, 2),
+                    albumPage: Int(sqlite3_column_int(statement, 44)),
+                    xColumn: Int(sqlite3_column_int(statement, 45)),
+                    yRow: Int(sqlite3_column_int(statement, 46)),
+                    createdAt: text(statement, 3),
+                    updatedAt: text(statement, 4),
+                    obverseImagePath: text(statement, 5),
+                    reverseImagePath: text(statement, 6),
                     identification: identification,
-                    rawAIResponse: text(statement, 6)
+                    rawAIResponse: text(statement, 7)
                 )
             )
         }
@@ -246,6 +276,80 @@ final class StampDatabase {
             collections.append(StampCollection(id: id, name: name.isEmpty ? "Untitled Collection" : name))
         }
         return collections
+    }
+
+    func fetchStampAlbums() throws -> [StampAlbum] {
+        try ensureOpen()
+        try ensureStampAlbumsSchema()
+        let sql = """
+        SELECT AlbumID, AlbumDescription, AlbumBrandName, Notes, AlbumManufacturer, Image1Path, Image2Path
+        FROM StampAlbums
+        ORDER BY AlbumDescription COLLATE NOCASE, AlbumBrandName COLLATE NOCASE, AlbumID;
+        """
+
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        var albums: [StampAlbum] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            albums.append(
+                StampAlbum(
+                    id: text(statement, 0),
+                    description: text(statement, 1),
+                    brandName: text(statement, 2),
+                    notes: text(statement, 3),
+                    manufacturer: text(statement, 4),
+                    image1Path: text(statement, 5),
+                    image2Path: text(statement, 6)
+                )
+            )
+        }
+        return albums
+    }
+
+    @discardableResult
+    func createStampAlbum(description: String, image1: UIImage?, image2: UIImage?) throws -> StampAlbum {
+        try ensureOpen()
+        try ensureStampAlbumsSchema()
+        let albumID = UUID().uuidString
+        let trimmedDescription = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        let image1Path = try ImageStorage.save(image1, named: "\(albumID)-album-1")
+        let image2Path = try ImageStorage.save(image2, named: "\(albumID)-album-2")
+        let sql = """
+        INSERT INTO StampAlbums (AlbumID, AlbumDescription, AlbumBrandName, Notes, AlbumManufacturer, Image1Path, Image2Path)
+        VALUES (?, ?, '', '', '', ?, ?);
+        """
+
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        var index: Int32 = 1
+        bind(albumID, to: statement, at: &index)
+        bind(trimmedDescription.isEmpty ? "Untitled Album" : trimmedDescription, to: statement, at: &index)
+        bind(image1Path, to: statement, at: &index)
+        bind(image2Path, to: statement, at: &index)
+
+        guard sqlite3_step(statement) == SQLITE_DONE else {
+            ImageStorage.delete(path: image1Path)
+            ImageStorage.delete(path: image2Path)
+            throw StampDatabaseError.executeFailed(lastError)
+        }
+
+        return StampAlbum(
+            id: albumID,
+            description: trimmedDescription.isEmpty ? "Untitled Album" : trimmedDescription,
+            brandName: "",
+            notes: "",
+            manufacturer: "",
+            image1Path: image1Path,
+            image2Path: image2Path
+        )
     }
 
     @discardableResult
@@ -476,6 +580,50 @@ final class StampDatabase {
         }
     }
 
+    func updateStampAlbumID(id: Int, albumID: String) throws {
+        try ensureOpen()
+        let now = ISO8601DateFormatter().string(from: Date())
+        let sql = "UPDATE stamps SET albumID = ?, updated_at = ? WHERE id = ?;"
+
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        var index: Int32 = 1
+        bind(albumID, to: statement, at: &index)
+        bind(now, to: statement, at: &index)
+        sqlite3_bind_int64(statement, index, sqlite3_int64(id))
+
+        guard sqlite3_step(statement) == SQLITE_DONE else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
+    }
+
+    func updateStampAlbumPosition(id: Int, albumPage: Int, xColumn: Int, yRow: Int) throws {
+        try ensureOpen()
+        let now = ISO8601DateFormatter().string(from: Date())
+        let sql = "UPDATE stamps SET AlbumPage = ?, xColumn = ?, yRow = ?, updated_at = ? WHERE id = ?;"
+
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        var index: Int32 = 1
+        bind(albumPage, to: statement, at: &index)
+        bind(xColumn, to: statement, at: &index)
+        bind(yRow, to: statement, at: &index)
+        bind(now, to: statement, at: &index)
+        sqlite3_bind_int64(statement, index, sqlite3_int64(id))
+
+        guard sqlite3_step(statement) == SQLITE_DONE else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
+    }
+
     func updateStampTopics(id: Int, topics: [String]) throws {
         try ensureOpen()
         let now = ISO8601DateFormatter().string(from: Date())
@@ -626,7 +774,11 @@ final class StampDatabase {
             gum_type TEXT,
             topic1 TEXT,
             topic2 TEXT,
-            topic3 TEXT
+            topic3 TEXT,
+            albumID TEXT,
+            AlbumPage INTEGER DEFAULT 1,
+            xColumn INTEGER DEFAULT 1,
+            yRow INTEGER DEFAULT 1
         );
         """
 
@@ -694,6 +846,69 @@ final class StampDatabase {
         """
 
         guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
+    }
+
+    private func createStampAlbumsTableIfNeeded() throws {
+        let sql = """
+        CREATE TABLE IF NOT EXISTS StampAlbums (
+            AlbumID TEXT PRIMARY KEY,
+            AlbumDescription TEXT,
+            AlbumBrandName TEXT,
+            Notes TEXT,
+            AlbumManufacturer TEXT,
+            Image1Path TEXT,
+            Image2Path TEXT
+        );
+        """
+
+        guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
+    }
+
+    private func migrateStampAlbumsTableIfNeeded() throws {
+        try migrateStampAlbumIDToTextIfNeeded()
+        try addColumnIfNeeded(named: "Image1Path", definition: "TEXT", tableName: "StampAlbums")
+        try addColumnIfNeeded(named: "Image2Path", definition: "TEXT", tableName: "StampAlbums")
+    }
+
+    private func ensureStampAlbumsSchema() throws {
+        try createStampAlbumsTableIfNeeded()
+        try migrateStampAlbumsTableIfNeeded()
+    }
+
+    private func migrateStampAlbumIDToTextIfNeeded() throws {
+        let albumIDType = columnType("AlbumID", in: "StampAlbums").lowercased()
+        guard !albumIDType.isEmpty, albumIDType != "text" else { return }
+
+        let legacyTableName = "StampAlbums_legacy_\(UUID().uuidString.replacingOccurrences(of: "-", with: "_"))"
+        let hasImage1Path = columnExists("Image1Path", in: "StampAlbums")
+        let hasImage2Path = columnExists("Image2Path", in: "StampAlbums")
+        let image1Expression = hasImage1Path ? "Image1Path" : "''"
+        let image2Expression = hasImage2Path ? "Image2Path" : "''"
+        let sql = """
+        BEGIN IMMEDIATE TRANSACTION;
+        ALTER TABLE StampAlbums RENAME TO \(legacyTableName);
+        CREATE TABLE StampAlbums (
+            AlbumID TEXT PRIMARY KEY,
+            AlbumDescription TEXT,
+            AlbumBrandName TEXT,
+            Notes TEXT,
+            AlbumManufacturer TEXT,
+            Image1Path TEXT,
+            Image2Path TEXT
+        );
+        INSERT INTO StampAlbums (AlbumID, AlbumDescription, AlbumBrandName, Notes, AlbumManufacturer, Image1Path, Image2Path)
+        SELECT CAST(AlbumID AS TEXT), AlbumDescription, AlbumBrandName, Notes, AlbumManufacturer, \(image1Expression), \(image2Expression)
+        FROM \(legacyTableName);
+        DROP TABLE \(legacyTableName);
+        COMMIT;
+        """
+
+        guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else {
+            sqlite3_exec(db, "ROLLBACK;", nil, nil, nil)
             throw StampDatabaseError.executeFailed(lastError)
         }
     }
@@ -887,7 +1102,25 @@ final class StampDatabase {
         try addColumnIfNeeded(named: "gum_type", definition: "TEXT")
         try addColumnIfNeeded(named: "interesting_facts", definition: "TEXT")
         try addColumnIfNeeded(named: "collectionid", definition: "INTEGER")
+        try addColumnIfNeeded(named: "albumID", definition: "TEXT")
+        try addColumnIfNeeded(named: "AlbumPage", definition: "INTEGER DEFAULT 1")
+        try addColumnIfNeeded(named: "xColumn", definition: "INTEGER DEFAULT 1")
+        try addColumnIfNeeded(named: "yRow", definition: "INTEGER DEFAULT 1")
+        try backfillAlbumPositionDefaultsIfNeeded()
         try backfillStampCollectionIDsIfNeeded()
+    }
+
+    private func backfillAlbumPositionDefaultsIfNeeded() throws {
+        let sql = """
+        UPDATE stamps
+        SET AlbumPage = CASE WHEN AlbumPage IS NULL OR AlbumPage < 1 THEN 1 ELSE AlbumPage END,
+            xColumn = CASE WHEN xColumn IS NULL OR xColumn < 1 THEN 1 ELSE xColumn END,
+            yRow = CASE WHEN yRow IS NULL OR yRow < 1 THEN 1 ELSE yRow END;
+        """
+
+        guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
     }
 
     private func backfillStampCollectionIDsIfNeeded() throws {
@@ -960,8 +1193,12 @@ final class StampDatabase {
     }
 
     private func addColumnIfNeeded(named columnName: String, definition: String) throws {
-        guard !columnExists(columnName, in: "stamps") else { return }
-        let sql = "ALTER TABLE stamps ADD COLUMN \(columnName) \(definition);"
+        try addColumnIfNeeded(named: columnName, definition: definition, tableName: "stamps")
+    }
+
+    private func addColumnIfNeeded(named columnName: String, definition: String, tableName: String) throws {
+        guard !columnExists(columnName, in: tableName) else { return }
+        let sql = "ALTER TABLE \(tableName) ADD COLUMN \(columnName) \(definition);"
         guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else {
             throw StampDatabaseError.executeFailed(lastError)
         }
@@ -982,6 +1219,23 @@ final class StampDatabase {
         }
 
         return false
+    }
+
+    private func columnType(_ columnName: String, in tableName: String) -> String {
+        let sql = "PRAGMA table_info(\(tableName));"
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            return ""
+        }
+        defer { sqlite3_finalize(statement) }
+
+        while sqlite3_step(statement) == SQLITE_ROW {
+            if text(statement, 1) == columnName {
+                return text(statement, 2)
+            }
+        }
+
+        return ""
     }
 
     private func ensureOpen() throws {

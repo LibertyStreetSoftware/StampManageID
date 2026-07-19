@@ -38,6 +38,7 @@ final class AppState: ObservableObject {
     @Published var browseTopicSelectionRequest: BrowseTopicSelectionRequest?
     @Published var savedStamps: [StampRecord] = []
     @Published var stampCollections: [StampCollection] = []
+    @Published var stampAlbums: [StampAlbum] = []
     @Published var selectedCollectionID: Int?
     @Published var dailyStampStats: DailyStampStats = .empty
     @Published var countryNames: [String] = []
@@ -96,6 +97,7 @@ final class AppState: ObservableObject {
             databaseStatus = "Ready"
             refreshStampCollections()
             resetDailyStatsIfNeeded()
+            refreshStampAlbums()
             refreshSavedStamps()
             refreshDailyStats()
             refreshCountryNames()
@@ -194,6 +196,14 @@ final class AppState: ObservableObject {
         }
     }
 
+    func refreshStampAlbums() {
+        do {
+            stampAlbums = try database.fetchStampAlbums()
+        } catch {
+            databaseStatus = error.localizedDescription
+        }
+    }
+
     var selectedCollection: StampCollection? {
         guard let selectedCollectionID else { return nil }
         return stampCollections.first { $0.id == selectedCollectionID }
@@ -268,6 +278,23 @@ final class AppState: ObservableObject {
     func updateCountry(for record: StampRecord, to country: String) throws {
         try database.updateStampCountry(id: record.id, country: country)
         refreshSavedStamps()
+    }
+
+    func updateAlbum(for record: StampRecord, to albumID: String) throws {
+        try database.updateStampAlbumID(id: record.id, albumID: albumID)
+        refreshSavedStamps()
+    }
+
+    func updateAlbumPosition(for record: StampRecord, albumPage: Int, xColumn: Int, yRow: Int) throws {
+        try database.updateStampAlbumPosition(id: record.id, albumPage: albumPage, xColumn: xColumn, yRow: yRow)
+        refreshSavedStamps()
+    }
+
+    @discardableResult
+    func createStampAlbum(description: String, image1: UIImage?, image2: UIImage?) throws -> StampAlbum {
+        let album = try database.createStampAlbum(description: description, image1: image1, image2: image2)
+        refreshStampAlbums()
+        return album
     }
 
     func updateTopics(for record: StampRecord, to topics: [String]) throws {

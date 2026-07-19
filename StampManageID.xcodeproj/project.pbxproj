@@ -185,8 +185,8 @@
 			children = (
 				98208457E63F6AF50BC597D4 /* GeminiStampIdentifier.swift */,
 				A88263599E48878A23D07664 /* ImageStorage.swift */,
-				B47857DBEEC6A2CDC4716FB9 /* KeychainStore.swift */,
 				B57CA9561D965620329C7029 /* PDFExporter.swift */,
+				B47857DBEEC6A2CDC4716FB9 /* KeychainStore.swift */,
 				19B5D64B3E96A6BCA238EA3D /* StampDatabase.swift */,
 				E84EBBCF2FDF4DFC00830D73 /* SubscriptionService.swift */,
 				E8B592C52FE03216009FE538 /* StampImageSegmenter.swift */,
