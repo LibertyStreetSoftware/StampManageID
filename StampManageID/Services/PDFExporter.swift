@@ -1209,7 +1209,7 @@ private struct PDFAlbumPageGroup {
     }
 
     var title: String {
-        "Album Page \(page) - \(quantity) stamp\(quantity == 1 ? "" : "s")"
+        "Page \(page) - \(quantity) stamp\(quantity == 1 ? "" : "s")"
     }
 }
 

@@ -55,6 +55,7 @@ enum StampImageSegmenter {
                 && candidate.normalizedArea >= 0.015
                 && candidate.normalizedArea <= 0.8
         }
+        candidates = splitLikelyMultiStampCandidates(candidates, in: cgImage, imageSize: imageSize)
         candidates = removeMultiStampContainerCandidates(candidates)
         candidates.sort { $0.confidence > $1.confidence }
 
@@ -80,9 +81,11 @@ enum StampImageSegmenter {
     }
 
     private static let segmentationMaxDimension: CGFloat = 1800
-    private static let maximumStampSegments = 18
+    private static let maximumStampSegments = 32
     private static let perforationMarginRatio: CGFloat = 0.14
     private static let minimumPerforationMargin: CGFloat = 10
+    private static let multiStampAspectRatio: CGFloat = 1.55
+    private static let maximumSplitDepth = 2
 
     private static func candidate(from observation: VNRectangleObservation, imageSize: CGSize) -> SegmentCandidate {
         let boundingBox = observation.boundingBox
@@ -151,6 +154,153 @@ enum StampImageSegmenter {
         }
     }
 
+    private static func splitLikelyMultiStampCandidates(
+        _ candidates: [SegmentCandidate],
+        in cgImage: CGImage,
+        imageSize: CGSize
+    ) -> [SegmentCandidate] {
+        candidates.flatMap { candidate in
+            splitLikelyMultiStampCandidate(candidate, in: cgImage, imageSize: imageSize, depth: 0)
+        }
+    }
+
+    private static func splitLikelyMultiStampCandidate(
+        _ candidate: SegmentCandidate,
+        in cgImage: CGImage,
+        imageSize: CGSize,
+        depth: Int
+    ) -> [SegmentCandidate] {
+        guard depth < maximumSplitDepth else { return [candidate] }
+
+        let rect = candidate.pixelRect.integral.clamped(to: imageSize)
+        guard rect.width >= 240, rect.height >= 240 else { return [candidate] }
+
+        if rect.width / rect.height >= multiStampAspectRatio,
+           let splitX = splitPosition(in: rect, axis: .vertical, cgImage: cgImage),
+           splitX - rect.minX >= 120,
+           rect.maxX - splitX >= 120 {
+            let left = SegmentCandidate(
+                pixelRect: CGRect(x: rect.minX, y: rect.minY, width: splitX - rect.minX, height: rect.height),
+                normalizedArea: (splitX - rect.minX) * rect.height / (imageSize.width * imageSize.height),
+                confidence: candidate.confidence
+            )
+            let right = SegmentCandidate(
+                pixelRect: CGRect(x: splitX, y: rect.minY, width: rect.maxX - splitX, height: rect.height),
+                normalizedArea: (rect.maxX - splitX) * rect.height / (imageSize.width * imageSize.height),
+                confidence: candidate.confidence
+            )
+
+            return splitLikelyMultiStampCandidate(left, in: cgImage, imageSize: imageSize, depth: depth + 1)
+                + splitLikelyMultiStampCandidate(right, in: cgImage, imageSize: imageSize, depth: depth + 1)
+        }
+
+        if rect.height / rect.width >= multiStampAspectRatio,
+           let splitY = splitPosition(in: rect, axis: .horizontal, cgImage: cgImage),
+           splitY - rect.minY >= 120,
+           rect.maxY - splitY >= 120 {
+            let top = SegmentCandidate(
+                pixelRect: CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: splitY - rect.minY),
+                normalizedArea: rect.width * (splitY - rect.minY) / (imageSize.width * imageSize.height),
+                confidence: candidate.confidence
+            )
+            let bottom = SegmentCandidate(
+                pixelRect: CGRect(x: rect.minX, y: splitY, width: rect.width, height: rect.maxY - splitY),
+                normalizedArea: rect.width * (rect.maxY - splitY) / (imageSize.width * imageSize.height),
+                confidence: candidate.confidence
+            )
+
+            return splitLikelyMultiStampCandidate(top, in: cgImage, imageSize: imageSize, depth: depth + 1)
+                + splitLikelyMultiStampCandidate(bottom, in: cgImage, imageSize: imageSize, depth: depth + 1)
+        }
+
+        return [candidate]
+    }
+
+    private static func splitPosition(in rect: CGRect, axis: SplitAxis, cgImage: CGImage) -> CGFloat? {
+        let sampleWidth = min(160, max(32, Int(rect.width / 3)))
+        let sampleHeight = min(160, max(32, Int(rect.height / 3)))
+        let colorSpace = CGColorSpaceCreateDeviceGray()
+        guard let context = CGContext(
+            data: nil,
+            width: sampleWidth,
+            height: sampleHeight,
+            bitsPerComponent: 8,
+            bytesPerRow: sampleWidth,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.none.rawValue
+        ),
+              let croppedImage = cgImage.cropping(to: rect.integral),
+              let data = context.data?.assumingMemoryBound(to: UInt8.self) else {
+            return nil
+        }
+
+        context.interpolationQuality = .low
+        context.draw(croppedImage, in: CGRect(x: 0, y: 0, width: sampleWidth, height: sampleHeight))
+
+        let scoreCount = axis == .vertical ? sampleWidth : sampleHeight
+        var scores = Array(repeating: CGFloat.zero, count: scoreCount)
+
+        for y in 1..<sampleHeight {
+            for x in 1..<sampleWidth {
+                let offset = y * sampleWidth + x
+                let pixel = Int(data[offset])
+                let left = Int(data[offset - 1])
+                let up = Int(data[offset - sampleWidth])
+                let energy = CGFloat(abs(pixel - left) + abs(pixel - up))
+
+                if axis == .vertical {
+                    scores[x] += energy
+                } else {
+                    scores[y] += energy
+                }
+            }
+        }
+
+        let divisor = CGFloat(axis == .vertical ? sampleHeight : sampleWidth)
+        scores = scores.map { $0 / divisor }
+        scores = smoothed(scores)
+
+        let totalAverageScore = scores.reduce(CGFloat.zero, +) / CGFloat(scores.count)
+        guard totalAverageScore > 6 else { return nil }
+
+        let lowerIndex = max(1, Int(CGFloat(scoreCount) * 0.25))
+        let upperIndex = min(scoreCount - 2, Int(CGFloat(scoreCount) * 0.75))
+        guard lowerIndex < upperIndex else { return nil }
+
+        let valley = (lowerIndex...upperIndex).min { lhs, rhs in
+            scores[lhs] < scores[rhs]
+        }
+        guard let valley else { return nil }
+
+        let leftAverage = averageScore(in: scores, range: lowerIndex..<max(lowerIndex + 1, valley))
+        let rightAverage = averageScore(in: scores, range: min(valley + 1, upperIndex)..<upperIndex)
+        let surroundingAverage = max(leftAverage, rightAverage)
+        let hasStrongGap = scores[valley] < surroundingAverage * 0.55
+        guard hasStrongGap else { return nil }
+
+        if axis == .vertical {
+            return rect.minX + (CGFloat(valley) / CGFloat(sampleWidth)) * rect.width
+        } else {
+            return rect.minY + (CGFloat(valley) / CGFloat(sampleHeight)) * rect.height
+        }
+    }
+
+    private static func smoothed(_ values: [CGFloat]) -> [CGFloat] {
+        values.indices.map { index in
+            let start = max(values.startIndex, index - 2)
+            let end = min(values.endIndex - 1, index + 2)
+            let range = start...end
+            return range.reduce(CGFloat.zero) { $0 + values[$1] } / CGFloat(range.count)
+        }
+    }
+
+    private static func averageScore(in scores: [CGFloat], range: Range<Int>) -> CGFloat {
+        guard !range.isEmpty else { return 0 }
+        let boundedRange = max(scores.startIndex, range.lowerBound)..<min(scores.endIndex, range.upperBound)
+        guard !boundedRange.isEmpty else { return 0 }
+        return boundedRange.reduce(CGFloat.zero) { $0 + scores[$1] } / CGFloat(boundedRange.count)
+    }
+
     private static func removeOverlappingCandidates(_ candidates: [SegmentCandidate]) -> [SegmentCandidate] {
         var selected: [SegmentCandidate] = []
 
@@ -176,6 +326,11 @@ private struct SegmentCandidate {
     let pixelRect: CGRect
     let normalizedArea: CGFloat
     let confidence: VNConfidence
+}
+
+private enum SplitAxis {
+    case vertical
+    case horizontal
 }
 
 private extension CGRect {
