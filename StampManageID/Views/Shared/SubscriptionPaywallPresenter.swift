@@ -87,11 +87,11 @@ private extension View {
         if isRegularWidth {
             if #available(iOS 18.0, *) {
                 self
-                    .frame(width: 560, height: 720)
+                    .frame(width: 560, height: 780)
                     .presentationSizing(.fitted)
             } else {
                 self
-                    .presentationDetents([.height(720)])
+                    .presentationDetents([.height(780)])
             }
         } else {
             self
