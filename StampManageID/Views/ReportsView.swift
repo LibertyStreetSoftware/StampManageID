@@ -19,6 +19,14 @@ struct ReportsView: View {
         NavigationStack {
             List {
                 Section {
+                    Text("Reports & Charts")
+                        .font(.largeTitle.bold())
+                        .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
+                        .listRowBackground(Color.clear)
+                }
+                .listSectionSeparator(.hidden)
+
+                Section {
                     LabeledContent {
                         Text("\(filteredStampCount) / \(filteredCountryCount)")
                             .font(.body)
@@ -364,10 +372,15 @@ private struct RarityChartView: View {
                 .chartXScale(domain: 0.5...10.5)
                 .chartYScale(domain: 0...100)
                 .chartXAxis {
-                    AxisMarks(values: Array(1...10)) {
+                    AxisMarks(values: Array(1...10)) { value in
                         AxisGridLine()
                         AxisTick()
-                        AxisValueLabel()
+                        if let rarity = value.as(Int.self) {
+                            AxisValueLabel {
+                                Text("\(rarity)")
+                                    .offset(x: -6)
+                            }
+                        }
                     }
                 }
                 .chartYAxis {
@@ -427,8 +440,9 @@ private struct RarityChartDataPoint: Identifiable {
 
     var formattedTotalValue: String {
         let formatter = NumberFormatter()
-        formatter.numberStyle = .currency
-        formatter.locale = .current
+        formatter.numberStyle = .decimal
+        formatter.maximumFractionDigits = 0
+        formatter.minimumFractionDigits = 0
         return formatter.string(from: totalValue as NSDecimalNumber) ?? "\(totalValue)"
     }
 }

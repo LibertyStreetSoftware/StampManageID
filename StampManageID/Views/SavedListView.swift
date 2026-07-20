@@ -139,6 +139,10 @@ struct SavedListView: View {
         return dictionary.keys.sorted().map { ($0, dictionary[$0] ?? []) }
     }
 
+    private var displayedRecords: [StampRecord] {
+        groupedRecords.flatMap(\.1)
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
@@ -224,7 +228,7 @@ struct SavedListView: View {
                 handleSavedStampNavigationRequest(appState.savedStampNavigationRequestID)
             }
             .navigationDestination(item: $selectedRecordForNavigation) { record in
-                StampDetailView(record: record)
+                StampDetailView(record: record, parentRecords: displayedRecords)
             }
             .confirmationDialog(
                 "Delete selected stamps?",
@@ -535,7 +539,7 @@ struct SavedListView: View {
                 .buttonStyle(.plain)
             } else {
                 NavigationLink {
-                    StampDetailView(record: record)
+                    StampDetailView(record: record, parentRecords: displayedRecords)
                 } label: {
                     SavedStampRow(record: record)
                 }

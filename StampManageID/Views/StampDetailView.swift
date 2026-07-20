@@ -7,7 +7,8 @@ struct StampDetailView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
 
-    let record: StampRecord
+    let parentRecords: [StampRecord]
+    @State private var record: StampRecord
     @State private var selectedCountry: String
     @State private var shareSheetItem: ShareSheetItem?
     @State private var errorMessage: String?
@@ -25,8 +26,9 @@ struct StampDetailView: View {
     @State private var topicPendingDeletion: String?
     @State private var isShowingDeleteConfirmation = false
 
-    init(record: StampRecord) {
-        self.record = record
+    init(record: StampRecord, parentRecords: [StampRecord] = []) {
+        self.parentRecords = parentRecords
+        _record = State(initialValue: record)
         _selectedCountry = State(initialValue: record.identification.country)
         _selectedAlbumID = State(initialValue: record.albumID)
         _albumPage = State(initialValue: max(record.albumPage, 1))
@@ -163,6 +165,7 @@ struct StampDetailView: View {
             .padding(20)
         }
         .background(Color(.systemGroupedBackground))
+        .simultaneousGesture(detailSwipeGesture)
         .navigationTitle("Stamp Details")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -221,6 +224,9 @@ struct StampDetailView: View {
             )
         }
         .overlay {
+            detailNavigationOverlay
+        }
+        .overlay {
             imageActionOverlay
         }
         .confirmationDialog(
@@ -236,15 +242,15 @@ struct StampDetailView: View {
             Text("This will permanently delete this stamp record from the database.")
         }
         .onAppear {
-            selectedCountry = record.identification.country
-            selectedAlbumID = record.albumID
-            albumPage = max(record.albumPage, 1)
-            xColumn = max(record.xColumn, 1)
-            yRow = max(record.yRow, 1)
+            syncEditableState(with: record)
             if appState.countryNames.isEmpty {
                 appState.refreshCountryNames()
             }
             appState.refreshStampAlbums()
+        }
+        .onChange(of: appState.savedStamps) { _, savedStamps in
+            guard let updatedRecord = savedStamps.first(where: { $0.id == record.id }) else { return }
+            record = updatedRecord
         }
         .alert("Could Not Complete Action", isPresented: Binding(
             get: { errorMessage != nil },
@@ -264,6 +270,89 @@ struct StampDetailView: View {
 
     private var stampIdentifier: String {
         record.recordGUID.isEmpty ? "Database ID \(record.id)" : record.recordGUID
+    }
+
+    private var resolvedParentRecords: [StampRecord] {
+        let sourceRecords = parentRecords.isEmpty ? appState.savedStamps : parentRecords
+        return sourceRecords.compactMap { parentRecord in
+            appState.savedStamps.first(where: { $0.id == parentRecord.id }) ?? parentRecord
+        }
+    }
+
+    private var currentParentIndex: Int? {
+        resolvedParentRecords.firstIndex { $0.id == record.id }
+    }
+
+    private var hasPreviousRecord: Bool {
+        guard let currentParentIndex else { return false }
+        return resolvedParentRecords.indices.contains(currentParentIndex - 1)
+    }
+
+    private var hasNextRecord: Bool {
+        guard let currentParentIndex else { return false }
+        return resolvedParentRecords.indices.contains(currentParentIndex + 1)
+    }
+
+    private var detailSwipeGesture: some Gesture {
+        DragGesture(minimumDistance: 44, coordinateSpace: .local)
+            .onEnded { value in
+                let horizontalDistance = value.translation.width
+                let verticalDistance = value.translation.height
+                guard abs(horizontalDistance) > 80,
+                      abs(horizontalDistance) > abs(verticalDistance) * 1.35 else {
+                    return
+                }
+
+                if horizontalDistance > 0 {
+                    showNextRecord()
+                } else {
+                    showPreviousRecord()
+                }
+            }
+    }
+
+    private var detailNavigationOverlay: some View {
+        HStack {
+            if hasPreviousRecord {
+                detailNavigationButton(systemImage: "chevron.left", accessibilityLabel: "Previous stamp") {
+                    showPreviousRecord()
+                }
+            } else {
+                Spacer()
+                    .frame(width: 47)
+            }
+
+            Spacer()
+
+            if hasNextRecord {
+                detailNavigationButton(systemImage: "chevron.right", accessibilityLabel: "Next stamp") {
+                    showNextRecord()
+                }
+            } else {
+                Spacer()
+                    .frame(width: 47)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.horizontal, 12)
+        .allowsHitTesting(imageActionMenuTarget == nil)
+    }
+
+    private func detailNavigationButton(systemImage: String, accessibilityLabel: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 25, weight: .bold))
+                .foregroundStyle(Color.primary.opacity(0.62))
+                .frame(width: 47, height: 58)
+                .background(Color(.systemBackground).opacity(0.24), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(Color.primary.opacity(0.12), lineWidth: 1)
+                }
+                .shadow(color: .black.opacity(0.10), radius: 6, y: 2)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityLabel)
     }
 
     @ViewBuilder
@@ -337,6 +426,45 @@ struct StampDetailView: View {
             }
         }
         .buttonStyle(.plain)
+    }
+
+    private func showNextRecord() {
+        guard let currentParentIndex else { return }
+        let records = resolvedParentRecords
+        let nextIndex = currentParentIndex + 1
+        guard records.indices.contains(nextIndex) else { return }
+        showRecord(records[nextIndex])
+    }
+
+    private func showPreviousRecord() {
+        guard let currentParentIndex else { return }
+        let records = resolvedParentRecords
+        let previousIndex = currentParentIndex - 1
+        guard records.indices.contains(previousIndex) else { return }
+        showRecord(records[previousIndex])
+    }
+
+    private func showRecord(_ newRecord: StampRecord) {
+        guard newRecord.id != record.id else { return }
+        record = newRecord
+        syncEditableState(with: newRecord)
+        shareSheetItem = nil
+        googleSearchPage = nil
+        selectedImage = nil
+        imageActionMenuTarget = nil
+        cropEditorTarget = nil
+        topicPendingDeletion = nil
+        isShowingDeleteConfirmation = false
+        imageRefreshID = UUID()
+    }
+
+    private func syncEditableState(with record: StampRecord) {
+        selectedCountry = record.identification.country
+        selectedAlbumID = record.albumID
+        albumPage = max(record.albumPage, 1)
+        xColumn = max(record.xColumn, 1)
+        yRow = max(record.yRow, 1)
+        topics = record.identification.topics
     }
 
     private var keyFactRows: [StampFieldRow] {
@@ -495,29 +623,29 @@ struct StampDetailView: View {
     private var albumSection: some View {
         VStack(spacing: 0) {
             albumDropdownRow
-            Divider()
-            AlbumIntegerRow(title: "Album Page", value: $albumPage) {
-                updateAlbumPosition()
+
+            if hasValidSelectedAlbum {
+                Divider()
+                AlbumIntegerRow(title: "Album Page", value: $albumPage) {
+                    updateAlbumPosition()
+                }
+                Divider()
+                AlbumIntegerRow(title: "X Column", value: $xColumn) {
+                    updateAlbumPosition()
+                }
+                Divider()
+                AlbumIntegerRow(title: "Y Row", value: $yRow) {
+                    updateAlbumPosition()
+                }
             }
-            .disabled(!hasSelectedAlbum)
-            Divider()
-            AlbumIntegerRow(title: "X Column", value: $xColumn) {
-                updateAlbumPosition()
-            }
-            .disabled(!hasSelectedAlbum)
-            Divider()
-            AlbumIntegerRow(title: "Y Row", value: $yRow) {
-                updateAlbumPosition()
-            }
-            .disabled(!hasSelectedAlbum)
         }
         .padding(.horizontal)
         .background(Color(.secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
-    private var hasSelectedAlbum: Bool {
-        !selectedAlbumID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    private var hasValidSelectedAlbum: Bool {
+        appState.stampAlbums.contains { $0.id == selectedAlbumID }
     }
 
     private var selectedAlbumTitle: String {
@@ -544,7 +672,7 @@ struct StampDetailView: View {
     }
 
     private func updateAlbumPosition() {
-        guard hasSelectedAlbum else { return }
+        guard hasValidSelectedAlbum else { return }
         do {
             try appState.updateAlbumPosition(for: record, albumPage: albumPage, xColumn: xColumn, yRow: yRow)
         } catch {

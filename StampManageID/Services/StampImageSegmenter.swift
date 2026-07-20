@@ -60,7 +60,9 @@ enum StampImageSegmenter {
         candidates.sort { $0.confidence > $1.confidence }
 
         let selectedCandidates = Array(removeOverlappingCandidates(candidates).prefix(maximumStampSegments))
-        guard selectedCandidates.count >= 2 else { return [] }
+        guard selectedCandidates.count >= 2 else {
+            return try foregroundCroppedStampImages(from: cgImage, imageSize: imageSize)
+        }
 
         let visibleCrops = selectedCandidates.compactMap { candidate -> (candidate: SegmentCandidate, cropRect: CGRect)? in
             guard let cropRect = cropRectForFullyVisibleStamp(for: candidate, among: selectedCandidates, imageSize: imageSize) else {
@@ -68,7 +70,9 @@ enum StampImageSegmenter {
             }
             return (candidate, cropRect)
         }
-        guard visibleCrops.count >= 2 else { return [] }
+        guard visibleCrops.count >= 2 else {
+            return try foregroundCroppedStampImages(from: cgImage, imageSize: imageSize)
+        }
 
         return try visibleCrops.map { candidate, cropRect in
             guard let croppedImage = cgImage.cropping(to: cropRect) else {
@@ -78,6 +82,179 @@ enum StampImageSegmenter {
             let cropUIImage = UIImage(cgImage: croppedImage, scale: 1, orientation: .up)
             return (cropUIImage, cropRect, candidate.confidence)
         }
+    }
+
+    private static func foregroundCroppedStampImages(from cgImage: CGImage, imageSize: CGSize) throws -> [(image: UIImage, bounds: CGRect, confidence: VNConfidence)] {
+        let sampleMaxDimension: CGFloat = 520
+        let sampleScale = min(1, sampleMaxDimension / max(imageSize.width, imageSize.height))
+        let sampleWidth = max(1, Int(imageSize.width * sampleScale))
+        let sampleHeight = max(1, Int(imageSize.height * sampleScale))
+        let bytesPerPixel = 4
+        let bytesPerRow = sampleWidth * bytesPerPixel
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+
+        guard let context = CGContext(
+            data: nil,
+            width: sampleWidth,
+            height: sampleHeight,
+            bitsPerComponent: 8,
+            bytesPerRow: bytesPerRow,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ),
+              let data = context.data?.assumingMemoryBound(to: UInt8.self) else {
+            return []
+        }
+
+        context.interpolationQuality = .medium
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: sampleWidth, height: sampleHeight))
+
+        var mask = Array(repeating: false, count: sampleWidth * sampleHeight)
+        for y in 0..<sampleHeight {
+            for x in 0..<sampleWidth {
+                let offset = y * bytesPerRow + x * bytesPerPixel
+                let red = CGFloat(data[offset]) / 255
+                let green = CGFloat(data[offset + 1]) / 255
+                let blue = CGFloat(data[offset + 2]) / 255
+                let maximum = max(red, green, blue)
+                let minimum = min(red, green, blue)
+                let brightness = maximum
+                let saturation = maximum > 0 ? (maximum - minimum) / maximum : 0
+
+                mask[y * sampleWidth + x] = (saturation > 0.10 && brightness < 0.98) || brightness < 0.72
+            }
+        }
+
+        let dilationRadius = max(4, min(sampleWidth, sampleHeight) / 80)
+        let connectedMask = dilatedMask(mask, width: sampleWidth, height: sampleHeight, radius: dilationRadius)
+        let components = connectedComponents(in: connectedMask, width: sampleWidth, height: sampleHeight)
+        let minimumSide = max(54, Int(min(CGFloat(sampleWidth), CGFloat(sampleHeight)) * 0.045))
+        let sourceBounds = CGRect(origin: .zero, size: imageSize)
+
+        var candidates = components.compactMap { component -> SegmentCandidate? in
+            let sampleRect = component.rect
+            guard sampleRect.width >= CGFloat(minimumSide),
+                  sampleRect.height >= CGFloat(minimumSide),
+                  component.area >= minimumSide * minimumSide / 2 else {
+                return nil
+            }
+
+            let pixelRect = CGRect(
+                x: CGFloat(sampleRect.minX) / sampleScale,
+                y: CGFloat(sampleRect.minY) / sampleScale,
+                width: CGFloat(sampleRect.width) / sampleScale,
+                height: CGFloat(sampleRect.height) / sampleScale
+            )
+            let aspectRatio = pixelRect.width / max(pixelRect.height, 1)
+            let normalizedArea = pixelRect.area / max(imageSize.width * imageSize.height, 1)
+
+            guard aspectRatio >= 0.28,
+                  aspectRatio <= 3.2,
+                  normalizedArea >= 0.006,
+                  normalizedArea <= 0.45 else {
+                return nil
+            }
+
+            let margin = max(min(pixelRect.width, pixelRect.height) * 0.22, minimumPerforationMargin)
+            let cropRect = pixelRect
+                .insetBy(dx: -margin, dy: -margin)
+                .integral
+                .clamped(to: imageSize)
+
+            guard cropRect.width >= 80,
+                  cropRect.height >= 80,
+                  sourceBounds.intersects(cropRect) else {
+                return nil
+            }
+
+            return SegmentCandidate(
+                pixelRect: cropRect,
+                normalizedArea: cropRect.area / max(imageSize.width * imageSize.height, 1),
+                confidence: 0.5
+            )
+        }
+
+        candidates = Array(removeOverlappingCandidates(candidates).prefix(maximumStampSegments))
+        guard candidates.count >= 2 else { return [] }
+
+        return try candidates.map { candidate in
+            let cropRect = candidate.pixelRect.integral.clamped(to: imageSize)
+            guard let croppedImage = cgImage.cropping(to: cropRect) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+
+            let cropUIImage = UIImage(cgImage: croppedImage, scale: 1, orientation: .up)
+            return (cropUIImage, cropRect, candidate.confidence)
+        }
+    }
+
+    private static func dilatedMask(_ mask: [Bool], width: Int, height: Int, radius: Int) -> [Bool] {
+        guard radius > 0 else { return mask }
+
+        var dilated = Array(repeating: false, count: mask.count)
+        for y in 0..<height {
+            for x in 0..<width where mask[y * width + x] {
+                let minY = max(0, y - radius)
+                let maxY = min(height - 1, y + radius)
+                let minX = max(0, x - radius)
+                let maxX = min(width - 1, x + radius)
+
+                for targetY in minY...maxY {
+                    for targetX in minX...maxX {
+                        dilated[targetY * width + targetX] = true
+                    }
+                }
+            }
+        }
+        return dilated
+    }
+
+    private static func connectedComponents(in mask: [Bool], width: Int, height: Int) -> [MaskComponent] {
+        var visited = Array(repeating: false, count: mask.count)
+        var components: [MaskComponent] = []
+
+        for index in mask.indices where mask[index] && !visited[index] {
+            var queue = [index]
+            var cursor = 0
+            visited[index] = true
+            var minX = index % width
+            var maxX = minX
+            var minY = index / width
+            var maxY = minY
+
+            while cursor < queue.count {
+                let currentIndex = queue[cursor]
+                cursor += 1
+
+                let x = currentIndex % width
+                let y = currentIndex / width
+                minX = min(minX, x)
+                maxX = max(maxX, x)
+                minY = min(minY, y)
+                maxY = max(maxY, y)
+
+                for neighbor in neighboringMaskIndices(x: x, y: y, width: width, height: height) where mask[neighbor] && !visited[neighbor] {
+                    visited[neighbor] = true
+                    queue.append(neighbor)
+                }
+            }
+
+            components.append(MaskComponent(
+                rect: CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1),
+                area: queue.count
+            ))
+        }
+
+        return components
+    }
+
+    private static func neighboringMaskIndices(x: Int, y: Int, width: Int, height: Int) -> [Int] {
+        var indices: [Int] = []
+        if x > 0 { indices.append(y * width + x - 1) }
+        if x < width - 1 { indices.append(y * width + x + 1) }
+        if y > 0 { indices.append((y - 1) * width + x) }
+        if y < height - 1 { indices.append((y + 1) * width + x) }
+        return indices
     }
 
     private static let segmentationMaxDimension: CGFloat = 1800
@@ -326,6 +503,11 @@ private struct SegmentCandidate {
     let pixelRect: CGRect
     let normalizedArea: CGFloat
     let confidence: VNConfidence
+}
+
+private struct MaskComponent {
+    let rect: CGRect
+    let area: Int
 }
 
 private enum SplitAxis {

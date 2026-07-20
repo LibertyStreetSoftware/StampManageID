@@ -121,9 +121,8 @@ struct IdentificationResultView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Done") { dismiss() }
                 }
-                ToolbarItemGroup(placement: .bottomBar) {
-                    Spacer()
 
+                ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         saveStamp()
                     } label: {
@@ -137,21 +136,30 @@ struct IdentificationResultView: View {
                         }
                     }
                     .disabled(isSaving)
-
-                    Spacer()
-
-                    Button {
-                        sharePDF()
-                    } label: {
-                        if isPreparingShare {
-                            ProgressView()
-                        } else {
-                            Image(systemName: "square.and.arrow.up")
-                        }
-                    }
-                    .disabled(isPreparingShare)
-                    .accessibilityLabel("Share")
                 }
+            }
+            .safeAreaInset(edge: .bottom, alignment: .trailing) {
+                Button {
+                    sharePDF()
+                } label: {
+                    if isPreparingShare {
+                        ProgressView()
+                            .frame(width: 24, height: 24)
+                    } else {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.title2.weight(.semibold))
+                    }
+                }
+                .frame(width: 52, height: 52)
+                .background(.regularMaterial, in: Circle())
+                .overlay {
+                    Circle()
+                        .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+                }
+                .padding(.trailing, 20)
+                .padding(.bottom, 12)
+                .disabled(isPreparingShare)
+                .accessibilityLabel("Share")
             }
             .sheet(item: $shareItem) { item in
                 ActivityView(activityItems: [item.url])

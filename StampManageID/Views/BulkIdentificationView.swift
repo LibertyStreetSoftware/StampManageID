@@ -279,9 +279,12 @@ struct BulkIdentificationView: View {
                             ProgressView()
                         } else {
                             Text("Identify")
+                                .font(.subheadline.weight(.semibold))
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.85)
                         }
                     }
+                    .frame(minWidth: 108)
                     .buttonStyle(.borderedProminent)
                     .disabled(identifyingID != nil || isLoadingSelection || isBatchAdding)
                 }

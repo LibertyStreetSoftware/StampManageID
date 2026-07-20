@@ -234,7 +234,31 @@ struct ScanView: View {
                 return
             }
 
-            result = try await identifier.identify(obverse: obverseImage, reverse: nil)
+            let segments = try await Task.detached(priority: .userInitiated) {
+                try StampImageSegmenter.segments(from: obverseImage)
+            }.value
+
+            if segments.count >= 2 {
+                do {
+                    result = try await identifySegments(segments)
+                    return
+                } catch {
+                    // Keep the crop files available; the whole-image fallback can still attach them to matching tabs.
+                }
+            }
+
+            let wholeImageResult = try await identifier.identify(obverse: obverseImage, reverse: nil)
+            if wholeImageResult.hasMultipleIdentifications,
+               segments.count == wholeImageResult.identifications.count {
+                result = IdentificationResult(
+                    identifications: wholeImageResult.identifications,
+                    rawResponse: wholeImageResult.rawResponse,
+                    obverseImageURLs: segments.map(\.temporaryImageURL)
+                )
+            } else {
+                segments.forEach { ImageStorage.deleteTemporaryFile(at: $0.temporaryImageURL) }
+                result = wholeImageResult
+            }
         } catch {
             errorMessage = error.localizedDescription
         }
