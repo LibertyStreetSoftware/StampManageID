@@ -206,7 +206,8 @@ struct SavedListView: View {
                                 }
                             }
                             .padding(.horizontal, 20)
-                            .padding(.vertical, 8)
+                            .padding(.top, 8)
+                            .padding(.bottom, 156)
                         }
                     }
 

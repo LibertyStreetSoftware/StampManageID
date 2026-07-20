@@ -75,13 +75,18 @@ private struct StampTabBar: View {
         }
         .padding(6)
         .frame(maxWidth: 430)
-        .background(.regularMaterial)
+        .background {
+            Capsule()
+                .fill(.regularMaterial)
+            Capsule()
+                .fill(Color(.systemBackground).opacity(0.86))
+        }
         .clipShape(Capsule())
         .overlay {
             Capsule()
-                .stroke(Color.white.opacity(0.14), lineWidth: 1)
+                .stroke(Color.white.opacity(0.18), lineWidth: 1)
         }
-        .shadow(color: .black.opacity(0.22), radius: 18, x: 0, y: 8)
+        .shadow(color: .black.opacity(0.28), radius: 18, x: 0, y: 8)
         .padding(.horizontal, 18)
         .padding(.top, 8)
     }

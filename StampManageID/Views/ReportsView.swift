@@ -362,11 +362,16 @@ private struct RarityChartView: View {
                     )
                     .foregroundStyle(item.rarity == selectedRarity ? Color.stampBlue : .green)
                     .annotation(position: .top) {
-                        Text(item.formattedTotalValue)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
+                        HStack(alignment: .firstTextBaseline, spacing: 1) {
+                            Text("$")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(.tertiary)
+                            Text(item.formattedTotalValue)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                     }
                 }
                 .chartXScale(domain: 0.5...10.5)
