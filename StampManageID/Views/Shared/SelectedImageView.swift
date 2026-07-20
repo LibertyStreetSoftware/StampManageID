@@ -21,7 +21,7 @@ struct SelectedImageView: View {
                     VStack(spacing: 10) {
                         Image(systemName: "photo")
                             .font(.system(size: 32, weight: .semibold))
-                        Text("No image selected")
+                        Text("Add a stamp image")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }

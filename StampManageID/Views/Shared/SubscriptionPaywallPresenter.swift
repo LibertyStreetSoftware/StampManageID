@@ -6,6 +6,7 @@ import RevenueCatUI
 
 struct SubscriptionPaywallPresenter: ViewModifier {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Binding var isPresented: Bool
     @State private var isSheetPresented = false
     #if canImport(RevenueCatUI)
@@ -29,17 +30,30 @@ struct SubscriptionPaywallPresenter: ViewModifier {
                     await appState.refreshSubscriptionStatus()
                 }
             }) {
-                #if canImport(RevenueCatUI)
-                if let offering {
-                    PaywallView(offering: offering, displayCloseButton: true)
-                } else {
-                    PaywallView(displayCloseButton: true)
-                }
-                #else
-                SubscriptionPaywallView()
-                    .environmentObject(appState)
-                #endif
+                paywallContent
+                    .paywallSheetSizing(isRegularWidth: horizontalSizeClass == .regular)
             }
+    }
+
+    @ViewBuilder
+    private var paywallContent: some View {
+        #if canImport(RevenueCatUI)
+        if let offering {
+            PaywallView(offering: offering, displayCloseButton: true)
+                .onRequestedDismissal(dismissPaywall)
+        } else {
+            PaywallView(displayCloseButton: true)
+                .onRequestedDismissal(dismissPaywall)
+        }
+        #else
+        SubscriptionPaywallView()
+            .environmentObject(appState)
+        #endif
+    }
+
+    private func dismissPaywall() {
+        isPresented = false
+        isSheetPresented = false
     }
 
     private func prepareAndPresentPaywall() {
@@ -67,3 +81,22 @@ extension View {
         modifier(SubscriptionPaywallPresenter(isPresented: isPresented))
     }
 }
+private extension View {
+    @ViewBuilder
+    func paywallSheetSizing(isRegularWidth: Bool) -> some View {
+        if isRegularWidth {
+            if #available(iOS 18.0, *) {
+                self
+                    .frame(width: 560, height: 720)
+                    .presentationSizing(.fitted)
+            } else {
+                self
+                    .presentationDetents([.height(720)])
+            }
+        } else {
+            self
+                .presentationDetents([.large])
+        }
+    }
+}
+

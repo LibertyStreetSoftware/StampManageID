@@ -146,11 +146,7 @@ struct ScanView: View {
 
     private var capturePanel: some View {
         VStack(spacing: 14) {
-            Picker("Stamp side", selection: $selectedPickerTarget) {
-                Text("OBVERSE").tag(PickerTarget.obverse)
-                Text("REVERSE").tag(PickerTarget.reverse)
-            }
-            .pickerStyle(.segmented)
+            StampSideSelector(selection: $selectedPickerTarget)
 
             SelectedImageView(
                 title: selectedPickerTarget.title,
@@ -300,6 +296,67 @@ private struct ActiveImagePicker: Identifiable {
     let source: ImagePicker.Source
 
     var id: String { "\(target.rawValue)-\(source.id)" }
+}
+
+private struct StampSideSelector: View {
+    @Binding var selection: PickerTarget
+
+    var body: some View {
+        HStack(spacing: 2) {
+            StampSideSegment(
+                title: "OBVERSE",
+                systemImage: "rectangle.portrait",
+                isSelected: selection == .obverse
+            ) {
+                selection = .obverse
+            }
+
+            StampSideSegment(
+                title: "REVERSE",
+                systemImage: "arrow.triangle.2.circlepath",
+                isSelected: selection == .reverse
+            ) {
+                selection = .reverse
+            }
+        }
+        .padding(3)
+        .background(Color(.secondarySystemFill), in: Capsule())
+        .accessibilityElement(children: .contain)
+    }
+}
+
+private struct StampSideSegment: View {
+    let title: String
+    let systemImage: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label {
+                Text(title)
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            } icon: {
+                Image(systemName: systemImage)
+                    .font(.caption.weight(.semibold))
+            }
+            .labelStyle(.titleAndIcon)
+            .frame(maxWidth: .infinity)
+            .frame(height: 42)
+            .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+            .background {
+                if isSelected {
+                    Capsule()
+                        .fill(Color(.systemGray3))
+                }
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
 }
 
 private enum PickerTarget: String {
