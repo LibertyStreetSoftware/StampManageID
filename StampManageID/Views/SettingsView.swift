@@ -3,11 +3,11 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
+    var onSubscribe: (() -> Void)? = nil
     @AppStorage("saveCameraCapturesToPhotoLibrary") private var saveCameraCapturesToPhotoLibrary = false
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = true
     @State private var isShowingResetConfirmation = false
     @State private var resetErrorMessage: String?
-    @State private var isShowingPaywall = false
 
     var body: some View {
         NavigationStack {
@@ -15,7 +15,10 @@ struct SettingsView: View {
                 if !appState.hasActiveSubscription {
                     Section {
                         Button {
-                            isShowingPaywall = true
+                            if let onSubscribe {
+                                dismiss()
+                                onSubscribe()
+                            }
                         } label: {
                             HStack {
                                 Spacer()
@@ -119,7 +122,6 @@ struct SettingsView: View {
             } message: {
                 Text(resetErrorMessage ?? "")
             }
-            .subscriptionPaywall(isPresented: $isShowingPaywall)
         }
     }
 

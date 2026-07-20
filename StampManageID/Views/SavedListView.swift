@@ -14,6 +14,7 @@ struct SavedListView: View {
     @State private var isShowingDeleteConfirmation = false
     @State private var isShowingAbout = false
     @State private var isShowingSettings = false
+    @State private var isShowingPaywall = false
     @State private var isShowingNewCollectionPrompt = false
     @State private var isShowingDeleteCollectionList = false
     @State private var collectionPendingDeletion: StampCollection?
@@ -289,9 +290,12 @@ struct SavedListView: View {
                 AboutView()
             }
             .sheet(isPresented: $isShowingSettings) {
-                SettingsView()
-                    .environmentObject(appState)
+                SettingsView {
+                    presentPaywallFromSettings()
+                }
+                .environmentObject(appState)
             }
+            .subscriptionPaywall(isPresented: $isShowingPaywall)
         }
     }
 
@@ -591,6 +595,14 @@ struct SavedListView: View {
             newCollectionName = ""
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    private func presentPaywallFromSettings() {
+        isShowingSettings = false
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(250))
+            isShowingPaywall = true
         }
     }
 
