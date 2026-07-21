@@ -125,7 +125,6 @@ struct OnboardingView: View {
                 .padding(.vertical, 16)
                 .padding(.bottom, 10)
             }
-            .ignoresSafeArea()
         }
         #if canImport(UIKit)
         .onAppear {
@@ -152,15 +151,21 @@ struct OnboardingView: View {
     @ViewBuilder
     private func slideImage(_ slide: OnboardingSlide) -> some View {
         GeometryReader { geometry in
+            let usesFittedPresentation = geometry.size.width / max(geometry.size.height, 1) > 0.62
+
             #if canImport(UIKit)
             let hasAsset = UIImage(named: slide.imageName) != nil
             Group {
                 if hasAsset {
-                    Image(slide.imageName)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .clipped()
+                    if usesFittedPresentation {
+                        fittedSlideImage(slide, size: geometry.size)
+                    } else {
+                        Image(slide.imageName)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: geometry.size.width, height: geometry.size.height)
+                            .clipped()
+                    }
                 } else {
                     missingImageFallback(slide, size: geometry.size)
                 }
@@ -173,6 +178,24 @@ struct OnboardingView: View {
                 .clipped()
             #endif
         }
+    }
+
+    private func fittedSlideImage(_ slide: OnboardingSlide, size: CGSize) -> some View {
+        ZStack {
+            Image(slide.imageName)
+                .resizable()
+                .scaledToFill()
+                .frame(width: size.width, height: size.height)
+                .blur(radius: 18)
+                .overlay(Color.black.opacity(0.34))
+                .clipped()
+
+            Image(slide.imageName)
+                .resizable()
+                .scaledToFit()
+                .frame(width: size.width, height: size.height)
+        }
+        .frame(width: size.width, height: size.height)
     }
 
     private func missingImageFallback(_ slide: OnboardingSlide, size: CGSize) -> some View {

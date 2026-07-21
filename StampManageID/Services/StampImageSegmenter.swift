@@ -46,45 +46,28 @@ enum StampImageSegmenter {
 
         let imageSize = CGSize(width: cgImage.width, height: cgImage.height)
         let rectangleObservations = request.results ?? []
-        var candidates = rectangleObservations.map { observation in
+        var rectangleCandidates = rectangleObservations.map { observation in
             candidate(from: observation, imageSize: imageSize)
         }
-        candidates = candidates.filter { candidate in
+        rectangleCandidates = rectangleCandidates.filter { candidate in
             candidate.pixelRect.width >= 120
                 && candidate.pixelRect.height >= 120
                 && candidate.normalizedArea >= 0.015
                 && candidate.normalizedArea <= 0.8
         }
-        candidates = splitLikelyMultiStampCandidates(candidates, in: cgImage, imageSize: imageSize)
-        candidates = removeMultiStampContainerCandidates(candidates)
-        candidates.sort { $0.confidence > $1.confidence }
+        rectangleCandidates = splitLikelyMultiStampCandidates(rectangleCandidates, in: cgImage, imageSize: imageSize)
+        rectangleCandidates = removeMultiStampContainerCandidates(rectangleCandidates)
+        rectangleCandidates.sort { $0.confidence > $1.confidence }
 
-        let selectedCandidates = Array(removeOverlappingCandidates(candidates).prefix(maximumStampSegments))
-        guard selectedCandidates.count >= 2 else {
-            return try foregroundCroppedStampImages(from: cgImage, imageSize: imageSize)
-        }
+        let rectangleCropCandidates = cropCandidatesForFullyVisibleStamps(from: rectangleCandidates, imageSize: imageSize)
+        let foregroundCandidates = foregroundStampCandidates(from: cgImage, imageSize: imageSize)
+        let selectedCandidates = mergedStampCandidates(rectangleCropCandidates + foregroundCandidates)
+        guard selectedCandidates.count >= 2 else { return [] }
 
-        let visibleCrops = selectedCandidates.compactMap { candidate -> (candidate: SegmentCandidate, cropRect: CGRect)? in
-            guard let cropRect = cropRectForFullyVisibleStamp(for: candidate, among: selectedCandidates, imageSize: imageSize) else {
-                return nil
-            }
-            return (candidate, cropRect)
-        }
-        guard visibleCrops.count >= 2 else {
-            return try foregroundCroppedStampImages(from: cgImage, imageSize: imageSize)
-        }
-
-        return try visibleCrops.map { candidate, cropRect in
-            guard let croppedImage = cgImage.cropping(to: cropRect) else {
-                throw CocoaError(.fileReadCorruptFile)
-            }
-
-            let cropUIImage = UIImage(cgImage: croppedImage, scale: 1, orientation: .up)
-            return (cropUIImage, cropRect, candidate.confidence)
-        }
+        return try croppedStampImages(from: cgImage, candidates: selectedCandidates, imageSize: imageSize)
     }
 
-    private static func foregroundCroppedStampImages(from cgImage: CGImage, imageSize: CGSize) throws -> [(image: UIImage, bounds: CGRect, confidence: VNConfidence)] {
+    private static func foregroundStampCandidates(from cgImage: CGImage, imageSize: CGSize) -> [SegmentCandidate] {
         let sampleMaxDimension: CGFloat = 520
         let sampleScale = min(1, sampleMaxDimension / max(imageSize.width, imageSize.height))
         let sampleWidth = max(1, Int(imageSize.width * sampleScale))
@@ -131,7 +114,7 @@ enum StampImageSegmenter {
         let minimumSide = max(54, Int(min(CGFloat(sampleWidth), CGFloat(sampleHeight)) * 0.045))
         let sourceBounds = CGRect(origin: .zero, size: imageSize)
 
-        var candidates = components.compactMap { component -> SegmentCandidate? in
+        let candidates = components.compactMap { component -> SegmentCandidate? in
             let sampleRect = component.rect
             guard sampleRect.width >= CGFloat(minimumSide),
                   sampleRect.height >= CGFloat(minimumSide),
@@ -174,10 +157,60 @@ enum StampImageSegmenter {
             )
         }
 
-        candidates = Array(removeOverlappingCandidates(candidates).prefix(maximumStampSegments))
-        guard candidates.count >= 2 else { return [] }
+        return candidates
+    }
 
-        return try candidates.map { candidate in
+    private static func cropCandidatesForFullyVisibleStamps(from candidates: [SegmentCandidate], imageSize: CGSize) -> [SegmentCandidate] {
+        let selectedCandidates = Array(removeOverlappingCandidates(candidates).prefix(maximumStampSegments))
+        return selectedCandidates.compactMap { candidate in
+            guard let cropRect = cropRectForFullyVisibleStamp(for: candidate, among: selectedCandidates, imageSize: imageSize) else {
+                return nil
+            }
+
+            return SegmentCandidate(
+                pixelRect: cropRect,
+                normalizedArea: cropRect.area / max(imageSize.width * imageSize.height, 1),
+                confidence: candidate.confidence
+            )
+        }
+    }
+
+    private static func mergedStampCandidates(_ candidates: [SegmentCandidate]) -> [SegmentCandidate] {
+        let plausibleCandidates = candidates.filter { candidate in
+            candidate.pixelRect.width >= 80
+                && candidate.pixelRect.height >= 80
+                && candidate.normalizedArea >= 0.004
+                && candidate.normalizedArea <= 0.55
+        }
+        let preferredCandidates = plausibleCandidates.sorted {
+            if abs($0.normalizedArea - $1.normalizedArea) > 0.02 {
+                return $0.normalizedArea < $1.normalizedArea
+            }
+            return $0.confidence > $1.confidence
+        }
+
+        var selected: [SegmentCandidate] = []
+        for candidate in preferredCandidates {
+            let overlapsExisting = selected.contains { existing in
+                candidate.pixelRect.intersectionRatio(with: existing.pixelRect) > 0.42
+            }
+            if !overlapsExisting {
+                selected.append(candidate)
+            }
+        }
+
+        return selected.sorted {
+            if abs($0.pixelRect.minY - $1.pixelRect.minY) > 30 {
+                return $0.pixelRect.minY < $1.pixelRect.minY
+            }
+            return $0.pixelRect.minX < $1.pixelRect.minX
+        }
+        .prefix(maximumStampSegments)
+        .map { $0 }
+    }
+
+    private static func croppedStampImages(from cgImage: CGImage, candidates: [SegmentCandidate], imageSize: CGSize) throws -> [(image: UIImage, bounds: CGRect, confidence: VNConfidence)] {
+        try candidates.map { candidate in
             let cropRect = candidate.pixelRect.integral.clamped(to: imageSize)
             guard let croppedImage = cgImage.cropping(to: cropRect) else {
                 throw CocoaError(.fileReadCorruptFile)
