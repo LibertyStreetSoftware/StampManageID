@@ -5,7 +5,7 @@ struct FieldValueView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(row.label)
+            Text(LocalizedStringKey(row.label))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .textCase(.uppercase)
@@ -18,4 +18,3 @@ struct FieldValueView: View {
         .padding(.vertical, 8)
     }
 }
-

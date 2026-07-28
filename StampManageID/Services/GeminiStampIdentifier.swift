@@ -129,7 +129,22 @@ final class GeminiStampIdentifier {
               let prompt = try? String(contentsOf: promptURL) else {
             throw StampIdentificationError.missingPrompt
         }
-        return prompt
+        return Self.prompt(prompt, localizedFor: Locale.autoupdatingCurrent)
+    }
+
+    private static func prompt(_ basePrompt: String, localizedFor locale: Locale) -> String {
+        let localeIdentifier = locale.identifier
+        let languageCode = locale.language.languageCode?.identifier
+            ?? Locale.preferredLanguages.first.flatMap { Locale(identifier: $0).language.languageCode?.identifier }
+            ?? "en"
+        let englishLanguageName = Locale(identifier: "en").localizedString(forLanguageCode: languageCode) ?? languageCode
+
+        return """
+        \(basePrompt.trimmingCharacters(in: .whitespacesAndNewlines))
+
+        Localization Rule:
+        The user's current app/device locale is \(localeIdentifier). Return all human-readable string values in \(englishLanguageName). Keep the JSON field names exactly as specified in English. Do not translate text that is physically printed on the stamp; transcribe printed stamp text in `text_on_stamp` exactly as seen. Keep catalog abbreviations, grading abbreviations, measurements, certification numbers, and currency codes in their standard philatelic form.
+        """
     }
 
     private static let geminiImageMaxDimension: CGFloat = 1200
