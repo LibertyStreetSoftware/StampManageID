@@ -37,6 +37,7 @@
 		D981B4A4BE9ED7152458A3FF /* StampIdentification.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4C68B7F9658DFDBADC710FE /* StampIdentification.swift */; };
 		E21A6730E6EAF0D048A97011 /* IdentificationResultView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10441B62F95C07E7C7C2D05C /* IdentificationResultView.swift */; };
 		E80E39022FDBF30D00CF4C76 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E80E39012FDBF30D00CF4C76 /* Assets.xcassets */; };
+		E82B42E03017276600415ECF /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = E82B42DF3017276600415ECF /* Localizable.xcstrings */; };
 		E84EBBCB2FDD1D0400830D73 /* BulkIdentificationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E84EBBCA2FDD1D0400830D73 /* BulkIdentificationView.swift */; };
 		E84EBBCE2FDE2D7F00830D73 /* RevenueCat in Frameworks */ = {isa = PBXBuildFile; productRef = E84EBBCD2FDE2D7F00830D73 /* RevenueCat */; };
 		E84EBBD02FDF4DFC00830D73 /* SubscriptionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E84EBBCF2FDF4DFC00830D73 /* SubscriptionService.swift */; };
@@ -80,6 +81,7 @@
 		E27C678E41853E7B8283768F /* SelectedImageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectedImageView.swift; sourceTree = "<group>"; };
 		E4C68B7F9658DFDBADC710FE /* StampIdentification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StampIdentification.swift; sourceTree = "<group>"; };
 		E80E39012FDBF30D00CF4C76 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		E82B42DF3017276600415ECF /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		E84EBBCA2FDD1D0400830D73 /* BulkIdentificationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BulkIdentificationView.swift; sourceTree = "<group>"; };
 		E84EBBCF2FDF4DFC00830D73 /* SubscriptionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionService.swift; sourceTree = "<group>"; };
 		E84EBBD12FDF583A00830D73 /* SubscriptionPaywallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionPaywallView.swift; sourceTree = "<group>"; };
@@ -123,6 +125,7 @@
 		5928955287B8089ED2177128 = {
 			isa = PBXGroup;
 			children = (
+				E82B42DF3017276600415ECF /* Localizable.xcstrings */,
 				D2553A7ED56BB6FA7D4ED2BF /* StampManageID */,
 				56EB916B211D26E8E0D37E62 /* Security.framework */,
 				7B0E2F3B23839783F3311ADA /* libsqlite3.tbd */,
@@ -276,6 +279,7 @@
 			knownRegions = (
 				en,
 				Base,
+				fr,
 			);
 			mainGroup = 5928955287B8089ED2177128;
 			packageReferences = (
@@ -297,6 +301,7 @@
 			files = (
 				C2F20B92EFC03822D92B16D8 /* prompt1.txt in Resources */,
 				29F74E996AD765946C3F5F4F /* stampdata.db in Resources */,
+				E82B42E03017276600415ECF /* Localizable.xcstrings in Resources */,
 				E80E39022FDBF30D00CF4C76 /* Assets.xcassets in Resources */,
 				E8B592CA2FE0CC71009FE538 /* LaunchScreen.storyboard in Resources */,
 				931F324BC6FE08AFA58257C1 /* coinmng.png in Resources */,
@@ -458,6 +463,7 @@
 				MTL_FAST_MATH = YES;
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 			};
 			name = Debug;
@@ -510,6 +516,7 @@
 				MTL_FAST_MATH = YES;
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				VALIDATE_PRODUCT = YES;
 			};

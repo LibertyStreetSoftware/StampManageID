@@ -510,19 +510,19 @@ private enum ReportKind {
     var title: String {
         switch self {
         case .mostValuable:
-            return "Most Valuable 25 Stamps"
+            return String(localized: "Most Valuable 25 Stamps")
         case .countryCategory:
-            return "Stamps by Country and Category"
+            return String(localized: "Stamps - Country & Category")
         case .valueBreakdown:
-            return "Stamp Value Breakdown"
+            return String(localized: "Stamp value breakdown")
         case .album:
-            return "Stamps by Album"
+            return String(localized: "Stamps by Album")
         case .topic:
-            return "Stamps by Topic"
+            return String(localized: "Stamps by Topic")
         case .era:
-            return "Stamps by Era"
+            return String(localized: "Stamps by Era")
         case .decade:
-            return "Stamps by Decade"
+            return String(localized: "Stamps by Decade")
         }
     }
 

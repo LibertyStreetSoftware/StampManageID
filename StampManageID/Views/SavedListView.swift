@@ -346,7 +346,7 @@ struct SavedListView: View {
                 }
             } label: {
                 filterLabel(
-                    selectedCountry.map(countryDisplayName) ?? "Country",
+                    selectedCountry.map(countryDisplayName) ?? String(localized: "Country"),
                     isSelected: grouping == .country
                 )
             }
@@ -379,7 +379,7 @@ struct SavedListView: View {
                 }
             } label: {
                 filterLabel(
-                    "Category",
+                    String(localized: "Category"),
                     isSelected: grouping == .countryAndCategory
                 )
             }
@@ -408,7 +408,7 @@ struct SavedListView: View {
                 }
             } label: {
                 filterLabel(
-                    selectedTopic ?? "Topic",
+                    selectedTopic ?? String(localized: "Topic"),
                     isSelected: grouping == .topic
                 )
             }
@@ -868,7 +868,11 @@ struct SavedListView: View {
     }
 
     private var collectionSummaryText: String {
-        "\(appState.savedStamps.count) stamps - \(formattedCollectionValue)"
+        let count = appState.savedStamps.count
+        if count == 1 {
+            return String(localized: "1 stamp - \(formattedCollectionValue)")
+        }
+        return String(localized: "\(count) stamps - \(formattedCollectionValue)")
     }
 
     private var formattedCollectionValue: String {

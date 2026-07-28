@@ -134,7 +134,7 @@ private struct StampTabButton: View {
 
 private struct StampTabItem: Identifiable {
     let tab: AppTab
-    let title: String
+    let title: LocalizedStringKey
     let systemImage: String
     let selectedWidth: CGFloat
     var requiresIdentificationAccess = false
