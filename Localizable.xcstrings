@@ -31,6 +31,17 @@
         }
       }
     },
+    "%lld - %@" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld - %2$@"
+          }
+        }
+      }
+    },
     "%lld / %lld" : {
       "localizations" : {
         "en" : {
@@ -53,6 +64,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld sélectionné(s)"
+          }
+        }
+      }
+    },
+    "%lld stamps" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld timbres"
           }
         }
       }
@@ -127,6 +149,17 @@
         }
       }
     },
+    "1 stamp" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 timbre"
+          }
+        }
+      }
+    },
     "1 stamp - %@" : {
       "localizations" : {
         "fr" : {
@@ -153,6 +186,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "10 Très rare"
+          }
+        }
+      }
+    },
+    "2000 - Present" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2000 à aujourd’hui"
           }
         }
       }
@@ -401,6 +445,17 @@
         }
       }
     },
+    "Characterized by a large increase in commemorative issues, colorful topical stamps including animals, space, and sports, and the introduction of greeting-card style stamps." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caractérisée par une forte augmentation des émissions commémoratives, des timbres thématiques colorés, notamment sur les animaux, l’espace et les sports, ainsi que par l’introduction de timbres de type carte de vœux."
+          }
+        }
+      }
+    },
     "Choose the collection to delete." : {
       "localizations" : {
         "fr" : {
@@ -417,6 +472,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choisissez jusqu’à 2 images"
+          }
+        }
+      }
+    },
+    "Col %lld" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Col. %lld"
           }
         }
       }
@@ -494,6 +560,17 @@
         }
       }
     },
+    "Covers WWII overprints, major geopolitical border shifts, and the transition from traditional steel engraving to high-volume photogravure printing." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couvre les surcharges de la Seconde Guerre mondiale, les grands changements de frontières géopolitiques et la transition de la gravure traditionnelle sur acier vers l’impression en photogravure à grand tirage."
+          }
+        }
+      }
+    },
     "Create" : {
       "localizations" : {
         "fr" : {
@@ -550,6 +627,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Base de données"
+          }
+        }
+      }
+    },
+    "Date Created" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Date de création"
+          }
+        }
+      }
+    },
+    "Date Modified" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Date de modification"
           }
         }
       }
@@ -762,6 +861,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Format"
+          }
+        }
+      }
+    },
+    "From the Penny Black in 1840 to the turn of the century. These are almost exclusively line-engraved or typographed stamps, mostly imperforate early on, and highly valuable." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du Penny Black de 1840 au tournant du siècle. Il s’agit presque exclusivement de timbres gravés en taille-douce ou typographiés, souvent non dentelés au début, et de grande valeur."
+          }
+        }
+      }
+    },
+    "Generated %@" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Généré %@"
           }
         }
       }
@@ -1051,6 +1172,17 @@
         }
       }
     },
+    "No parseable issue year" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune année d’émission analysable"
+          }
+        }
+      }
+    },
     "No rarity data available." : {
       "localizations" : {
         "fr" : {
@@ -1071,12 +1203,56 @@
         }
       }
     },
+    "No stamps assigned to an album were found." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun timbre affecté à un album n’a été trouvé."
+          }
+        }
+      }
+    },
+    "No stamps found." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun timbre trouvé."
+          }
+        }
+      }
+    },
+    "No stamps with parseable issue years from 1840 onward were found." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun timbre avec une année d’émission analysable à partir de 1840 n’a été trouvé."
+          }
+        }
+      }
+    },
     "No subscription packages are available. Check the current RevenueCat offering and products." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucune offre d’abonnement n’est disponible. Vérifiez l’offre et les produits RevenueCat actuels."
+          }
+        }
+      }
+    },
+    "No Topic" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun thème"
           }
         }
       }
@@ -1107,6 +1283,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Autres apps"
+          }
+        }
+      }
+    },
+    "Page %1$lld - %2$lld stamps" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Page %1$lld - %2$lld timbres"
+          }
+        }
+      }
+    },
+    "Page %lld" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Page %lld"
+          }
+        }
+      }
+    },
+    "Page %lld - 1 stamp" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Page %lld - 1 timbre"
           }
         }
       }

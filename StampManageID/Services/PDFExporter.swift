@@ -1,6 +1,14 @@
 import Foundation
 import UIKit
 
+private func pdfLocalized(_ key: String) -> String {
+    Bundle.main.localizedString(forKey: key, value: key, table: nil)
+}
+
+private func pdfLocalized(_ key: String, _ arguments: CVarArg...) -> String {
+    String(format: pdfLocalized(key), locale: Locale.current, arguments: arguments)
+}
+
 enum PDFExporter {
     static func export(
         identification: StampIdentification,
@@ -60,7 +68,7 @@ enum PDFExporter {
                     drawFooter()
                     y = 36
                 }
-                field.label.draw(in: CGRect(x: 36, y: y, width: 150, height: 18), withAttributes: labelAttributes)
+                pdfLocalized(field.label).draw(in: CGRect(x: 36, y: y, width: 150, height: 18), withAttributes: labelAttributes)
                 field.value.draw(in: CGRect(x: 190, y: y, width: 380, height: 32), withAttributes: bodyAttributes)
                 y += max(20, field.value.height(constrainedTo: 380, attributes: bodyAttributes) + 8)
             }
@@ -71,15 +79,15 @@ enum PDFExporter {
                     context.beginPage()
                     y = 36
                 }
-                "Topics".draw(in: CGRect(x: 36, y: y, width: 150, height: 18), withAttributes: labelAttributes)
+                pdfLocalized("Topics").draw(in: CGRect(x: 36, y: y, width: 150, height: 18), withAttributes: labelAttributes)
                 topics.draw(in: CGRect(x: 190, y: y, width: 380, height: 18), withAttributes: bodyAttributes)
                 y += 20
             }
 
             let metadataRows = [
-                ("Stamp ID", recordGUID),
-                ("Date Created", formattedTimestamp(createdAt)),
-                ("Date Modified", formattedTimestamp(updatedAt))
+                (pdfLocalized("Stamp ID"), recordGUID),
+                (pdfLocalized("Date Created"), formattedTimestamp(createdAt)),
+                (pdfLocalized("Date Modified"), formattedTimestamp(updatedAt))
             ].filter { !$0.1.isEmpty }
 
             if !metadataRows.isEmpty {
@@ -134,18 +142,18 @@ enum PDFExporter {
                 context.beginPage()
                 pageNumber += 1
                 y = margins.top
-                "Stamps by Country and Category".draw(
+                pdfLocalized("Stamps by Country and Category").draw(
                     at: CGPoint(x: margins.left, y: y),
                     withAttributes: titleAttributes
                 )
 
-                let generated = "Generated \(Date().formatted(date: .abbreviated, time: .shortened))"
+                let generated = pdfLocalized("Generated %@", Date().formatted(date: .abbreviated, time: .shortened))
                 generated.draw(
                     in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
                     withAttributes: rowDetailAttributes
                 )
 
-                "Page \(pageNumber)".draw(
+                pdfLocalized("Page %lld", pageNumber).draw(
                     in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
                     withAttributes: subtotalAttributes.rightAligned
                 )
@@ -162,7 +170,7 @@ enum PDFExporter {
             beginPage()
 
             if groups.isEmpty {
-                "No stamps found.".draw(
+                pdfLocalized("No stamps found.").draw(
                     in: CGRect(x: margins.left, y: y, width: contentWidth, height: 24),
                     withAttributes: rowBodyAttributes
                 )
@@ -242,18 +250,18 @@ enum PDFExporter {
                 context.beginPage()
                 pageNumber += 1
                 y = margins.top
-                "Stamps by Topic".draw(
+                pdfLocalized("Stamps by Topic").draw(
                     at: CGPoint(x: margins.left, y: y),
                     withAttributes: titleAttributes
                 )
 
-                let generated = "Generated \(Date().formatted(date: .abbreviated, time: .shortened))"
+                let generated = pdfLocalized("Generated %@", Date().formatted(date: .abbreviated, time: .shortened))
                 generated.draw(
                     in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
                     withAttributes: rowDetailAttributes
                 )
 
-                "Page \(pageNumber)".draw(
+                pdfLocalized("Page %lld", pageNumber).draw(
                     in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
                     withAttributes: subtotalAttributes.rightAligned
                 )
@@ -270,7 +278,7 @@ enum PDFExporter {
             beginPage()
 
             if groups.isEmpty {
-                "No stamps found.".draw(
+                pdfLocalized("No stamps found.").draw(
                     in: CGRect(x: margins.left, y: y, width: contentWidth, height: 24),
                     withAttributes: rowBodyAttributes
                 )
@@ -337,18 +345,18 @@ enum PDFExporter {
                 context.beginPage()
                 pageNumber += 1
                 y = margins.top
-                "Stamps by Era".draw(
+                pdfLocalized("Stamps by Era").draw(
                     at: CGPoint(x: margins.left, y: y),
                     withAttributes: titleAttributes
                 )
 
-                let generated = "Generated \(Date().formatted(date: .abbreviated, time: .shortened))"
+                let generated = pdfLocalized("Generated %@", Date().formatted(date: .abbreviated, time: .shortened))
                 generated.draw(
                     in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
                     withAttributes: rowDetailAttributes
                 )
 
-                "Page \(pageNumber)".draw(
+                pdfLocalized("Page %lld", pageNumber).draw(
                     in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
                     withAttributes: subtotalAttributes.rightAligned
                 )
@@ -365,7 +373,7 @@ enum PDFExporter {
             beginPage()
 
             if groups.allSatisfy(\.records.isEmpty) {
-                "No stamps found.".draw(
+                pdfLocalized("No stamps found.").draw(
                     in: CGRect(x: margins.left, y: y, width: contentWidth, height: 24),
                     withAttributes: rowBodyAttributes
                 )
@@ -447,18 +455,18 @@ enum PDFExporter {
                 context.beginPage()
                 pageNumber += 1
                 y = margins.top
-                "Stamps by Decade".draw(
+                pdfLocalized("Stamps by Decade").draw(
                     at: CGPoint(x: margins.left, y: y),
                     withAttributes: titleAttributes
                 )
 
-                let generated = "Generated \(Date().formatted(date: .abbreviated, time: .shortened))"
+                let generated = pdfLocalized("Generated %@", Date().formatted(date: .abbreviated, time: .shortened))
                 generated.draw(
                     in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
                     withAttributes: rowDetailAttributes
                 )
 
-                "Page \(pageNumber)".draw(
+                pdfLocalized("Page %lld", pageNumber).draw(
                     in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
                     withAttributes: subtotalAttributes.rightAligned
                 )
@@ -475,7 +483,7 @@ enum PDFExporter {
             beginPage()
 
             if groups.isEmpty {
-                "No stamps with parseable issue years from 1840 onward were found.".draw(
+                pdfLocalized("No stamps with parseable issue years from 1840 onward were found.").draw(
                     in: CGRect(x: margins.left, y: y, width: contentWidth, height: 24),
                     withAttributes: rowBodyAttributes
                 )
@@ -548,18 +556,18 @@ enum PDFExporter {
                 context.beginPage()
                 pageNumber += 1
                 y = margins.top
-                "Most Valuable 25 Stamps".draw(
+                pdfLocalized("Most Valuable 25 Stamps").draw(
                     at: CGPoint(x: margins.left, y: y),
                     withAttributes: titleAttributes
                 )
 
-                let generated = "Generated \(Date().formatted(date: .abbreviated, time: .shortened))"
+                let generated = pdfLocalized("Generated %@", Date().formatted(date: .abbreviated, time: .shortened))
                 generated.draw(
                     in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
                     withAttributes: rowDetailAttributes
                 )
 
-                "Page \(pageNumber)".draw(
+                pdfLocalized("Page %lld", pageNumber).draw(
                     in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
                     withAttributes: subtotalAttributes.rightAligned
                 )
@@ -576,7 +584,7 @@ enum PDFExporter {
             beginPage()
 
             if sortedRecords.isEmpty {
-                "No stamps found.".draw(
+                pdfLocalized("No stamps found.").draw(
                     in: CGRect(x: margins.left, y: y, width: contentWidth, height: 24),
                     withAttributes: rowBodyAttributes
                 )
@@ -630,18 +638,18 @@ enum PDFExporter {
                 context.beginPage()
                 pageNumber += 1
                 y = margins.top
-                "Stamp Value Breakdown".draw(
+                pdfLocalized("Stamp Value Breakdown").draw(
                     at: CGPoint(x: margins.left, y: y),
                     withAttributes: titleAttributes
                 )
 
-                let generated = "Generated \(Date().formatted(date: .abbreviated, time: .shortened))"
+                let generated = pdfLocalized("Generated %@", Date().formatted(date: .abbreviated, time: .shortened))
                 generated.draw(
                     in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
                     withAttributes: rowDetailAttributes
                 )
 
-                "Page \(pageNumber)".draw(
+                pdfLocalized("Page %lld", pageNumber).draw(
                     in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
                     withAttributes: subtotalAttributes.rightAligned
                 )
@@ -658,7 +666,7 @@ enum PDFExporter {
             beginPage()
 
             if groups.allSatisfy(\.records.isEmpty) {
-                "No stamps found.".draw(
+                pdfLocalized("No stamps found.").draw(
                     in: CGRect(x: margins.left, y: y, width: contentWidth, height: 24),
                     withAttributes: rowBodyAttributes
                 )
@@ -724,18 +732,18 @@ enum PDFExporter {
                 context.beginPage()
                 pageNumber += 1
                 y = margins.top
-                "Stamps by Album".draw(
+                pdfLocalized("Stamps by Album").draw(
                     at: CGPoint(x: margins.left, y: y),
                     withAttributes: titleAttributes
                 )
 
-                let generated = "Generated \(Date().formatted(date: .abbreviated, time: .shortened))"
+                let generated = pdfLocalized("Generated %@", Date().formatted(date: .abbreviated, time: .shortened))
                 generated.draw(
                     in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
                     withAttributes: rowDetailAttributes
                 )
 
-                "Page \(pageNumber)".draw(
+                pdfLocalized("Page %lld", pageNumber).draw(
                     in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
                     withAttributes: rowGroupAttributes.rightAligned
                 )
@@ -752,7 +760,7 @@ enum PDFExporter {
             beginPage()
 
             if groups.isEmpty {
-                "No stamps assigned to an album were found.".draw(
+                pdfLocalized("No stamps assigned to an album were found.").draw(
                     in: CGRect(x: margins.left, y: y, width: contentWidth, height: 24),
                     withAttributes: rowBodyAttributes
                 )
@@ -789,7 +797,7 @@ enum PDFExporter {
 
                         for record in rowGroup.records {
                             ensureSpace(88)
-                            "Col \(record.xColumn)".draw(
+                            pdfLocalized("Col %lld", record.xColumn).draw(
                                 in: CGRect(x: margins.left + 24, y: y + 2, width: 46, height: 16),
                                 withAttributes: rowDetailAttributes
                             )
@@ -873,7 +881,7 @@ enum PDFExporter {
     private static func countryCategoryGroups(from records: [StampRecord]) -> [PDFCountryGroup] {
         let recordsByCountry = Dictionary(grouping: records) { record in
             let country = record.identification.country.trimmingCharacters(in: .whitespacesAndNewlines)
-            return country.isEmpty ? "Unknown Country" : country
+            return country.isEmpty ? pdfLocalized("Unknown Country") : country
         }
 
         return recordsByCountry.keys.sorted().map { country in
@@ -890,7 +898,7 @@ enum PDFExporter {
             }.filter { !$0.isEmpty })
 
             if topics.isEmpty {
-                recordsByTopic["No Topic", default: []].append(record)
+                recordsByTopic[pdfLocalized("No Topic"), default: []].append(record)
             } else {
                 for topic in topics {
                     recordsByTopic[topic, default: []].append(record)
@@ -977,7 +985,7 @@ enum PDFExporter {
         }.map { albumID in
             PDFAlbumGroup(
                 albumID: albumID,
-                albumTitle: albumsByID[albumID]?.displayTitle ?? "Unknown Album",
+                albumTitle: albumsByID[albumID]?.displayTitle ?? pdfLocalized("Unknown Album"),
                 records: recordsByAlbum[albumID] ?? []
             )
         }
@@ -1031,7 +1039,10 @@ private struct PDFCountryGroup {
     }
 
     var summaryText: String {
-        "\(quantity) stamp\(quantity == 1 ? "" : "s") - \(PDFReportValue.formatted(totalValue))"
+        if quantity == 1 {
+            return pdfLocalized("1 stamp - %@", PDFReportValue.formatted(totalValue))
+        }
+        return pdfLocalized("%lld stamps - %@", quantity, PDFReportValue.formatted(totalValue))
     }
 }
 
@@ -1051,7 +1062,7 @@ private struct PDFCategoryGroup {
     }
 
     var summaryText: String {
-        "\(quantity) - \(PDFReportValue.formatted(totalValue))"
+        pdfLocalized("%lld - %@", quantity, PDFReportValue.formatted(totalValue))
     }
 }
 
@@ -1069,7 +1080,7 @@ private struct PDFTopicGroup {
     }
 
     var summaryText: String {
-        "\(quantity) stamp\(quantity == 1 ? "" : "s")"
+        quantity == 1 ? pdfLocalized("1 stamp") : pdfLocalized("%lld stamps", quantity)
     }
 }
 
@@ -1084,56 +1095,60 @@ private struct PDFEraGroup {
     static var defaultGroups: [PDFEraGroup] {
         [
             PDFEraGroup(
-                title: "The 19th Century / Early Classic",
+                title: pdfLocalized("The 19th Century / Early Classic"),
                 rangeText: "1840 - 1899",
                 lowerYear: 1840,
                 upperYear: 1899,
-                reason: "From the Penny Black in 1840 to the turn of the century. These are almost exclusively line-engraved or typographed stamps, mostly imperforate early on, and highly valuable."
+                reason: pdfLocalized("From the Penny Black in 1840 to the turn of the century. These are almost exclusively line-engraved or typographed stamps, mostly imperforate early on, and highly valuable.")
             ),
             PDFEraGroup(
-                title: "The Late Classic Era",
+                title: pdfLocalized("The Late Classic Era"),
                 rangeText: "1900 - 1940",
                 lowerYear: 1900,
                 upperYear: 1940,
-                reason: "The golden age of beautifully engraved stamps and the rise of the first commemoratives. 1940 is the universal cutoff used by major worldwide classic catalogs."
+                reason: pdfLocalized("The golden age of beautifully engraved stamps and the rise of the first commemoratives. 1940 is the universal cutoff used by major worldwide classic catalogs.")
             ),
             PDFEraGroup(
-                title: "The Semi-Modern / Post-War Era",
+                title: pdfLocalized("The Semi-Modern / Post-War Era"),
                 rangeText: "1941 - 1960",
                 lowerYear: 1941,
                 upperYear: 1960,
-                reason: "Covers WWII overprints, major geopolitical border shifts, and the transition from traditional steel engraving to high-volume photogravure printing."
+                reason: pdfLocalized("Covers WWII overprints, major geopolitical border shifts, and the transition from traditional steel engraving to high-volume photogravure printing.")
             ),
             PDFEraGroup(
-                title: "The Modern Era",
+                title: pdfLocalized("The Modern Era"),
                 rangeText: "1961 - 1999",
                 lowerYear: 1961,
                 upperYear: 1999,
-                reason: "Characterized by a large increase in commemorative issues, colorful topical stamps including animals, space, and sports, and the introduction of greeting-card style stamps."
+                reason: pdfLocalized("Characterized by a large increase in commemorative issues, colorful topical stamps including animals, space, and sports, and the introduction of greeting-card style stamps.")
             ),
             PDFEraGroup(
-                title: "The Contemporary / 21st Century",
-                rangeText: "2000 - Present",
+                title: pdfLocalized("The Contemporary / 21st Century"),
+                rangeText: pdfLocalized("2000 - Present"),
                 lowerYear: 2000,
                 upperYear: nil,
-                reason: "The era of self-adhesive stamps, die-cut perforations, hidden security features, and digital barcodes."
+                reason: pdfLocalized("The era of self-adhesive stamps, die-cut perforations, hidden security features, and digital barcodes.")
             )
         ]
     }
 
     static func unknown(records: [StampRecord]) -> PDFEraGroup {
         PDFEraGroup(
-            title: "Unknown Era",
-            rangeText: "No parseable issue year",
+            title: pdfLocalized("Unknown Era"),
+            rangeText: pdfLocalized("No parseable issue year"),
             lowerYear: nil,
             upperYear: nil,
-            reason: "These stamps do not have a recognized four-digit issue year in the saved identification data.",
+            reason: pdfLocalized("These stamps do not have a recognized four-digit issue year in the saved identification data."),
             records: records
         )
     }
 
     var summaryText: String {
-        "\(records.count) stamp\(records.count == 1 ? "" : "s") - \(PDFReportValue.formatted(PDFReportValue.total(for: records)))"
+        let totalValue = PDFReportValue.formatted(PDFReportValue.total(for: records))
+        if records.count == 1 {
+            return pdfLocalized("1 stamp - %@", totalValue)
+        }
+        return pdfLocalized("%lld stamps - %@", records.count, totalValue)
     }
 
     func contains(year: Int) -> Bool {
@@ -1165,7 +1180,10 @@ private struct PDFDecadeGroup {
     }
 
     var summaryText: String {
-        "\(quantity) stamp\(quantity == 1 ? "" : "s") - \(PDFReportValue.formatted(totalValue))"
+        if quantity == 1 {
+            return pdfLocalized("1 stamp - %@", PDFReportValue.formatted(totalValue))
+        }
+        return pdfLocalized("%lld stamps - %@", quantity, PDFReportValue.formatted(totalValue))
     }
 }
 
@@ -1190,7 +1208,7 @@ private struct PDFAlbumGroup {
     }
 
     var summaryText: String {
-        "\(quantity) stamp\(quantity == 1 ? "" : "s")"
+        quantity == 1 ? pdfLocalized("1 stamp") : pdfLocalized("%lld stamps", quantity)
     }
 }
 
@@ -1209,7 +1227,7 @@ private struct PDFAlbumPageGroup {
     }
 
     var title: String {
-        "Page \(page) - \(quantity) stamp\(quantity == 1 ? "" : "s")"
+        quantity == 1 ? pdfLocalized("Page %lld - 1 stamp", page) : pdfLocalized("Page %1$lld - %2$lld stamps", page, quantity)
     }
 }
 
@@ -1230,7 +1248,7 @@ private struct PDFAlbumRowGroup {
     }
 
     var title: String {
-        "Row \(row)"
+        pdfLocalized("Row %lld", row)
     }
 }
 
@@ -1243,19 +1261,23 @@ private struct PDFValueBreakdownGroup {
 
     static var defaultGroups: [PDFValueBreakdownGroup] {
         [
-            PDFValueBreakdownGroup(title: "Stamps worth $1000 or more", lowerBound: 1000, upperBound: nil, acceptsFaceValue: false),
-            PDFValueBreakdownGroup(title: "Stamps worth $500 or more", lowerBound: 500, upperBound: 1000, acceptsFaceValue: false),
-            PDFValueBreakdownGroup(title: "Stamps worth $100 or more", lowerBound: 100, upperBound: 500, acceptsFaceValue: false),
-            PDFValueBreakdownGroup(title: "Stamps worth $25 or more", lowerBound: 25, upperBound: 100, acceptsFaceValue: false),
-            PDFValueBreakdownGroup(title: "Stamps worth $10 or more", lowerBound: 10, upperBound: 25, acceptsFaceValue: false),
-            PDFValueBreakdownGroup(title: "Stamps worth $5 or more", lowerBound: 5, upperBound: 10, acceptsFaceValue: false),
-            PDFValueBreakdownGroup(title: "Stamps worth $2 or more", lowerBound: 2, upperBound: 5, acceptsFaceValue: false),
-            PDFValueBreakdownGroup(title: "Stamps worth Face Value or less", lowerBound: 0, upperBound: 2, acceptsFaceValue: true)
+            PDFValueBreakdownGroup(title: pdfLocalized("Stamps worth $1000 or more"), lowerBound: 1000, upperBound: nil, acceptsFaceValue: false),
+            PDFValueBreakdownGroup(title: pdfLocalized("Stamps worth $500 or more"), lowerBound: 500, upperBound: 1000, acceptsFaceValue: false),
+            PDFValueBreakdownGroup(title: pdfLocalized("Stamps worth $100 or more"), lowerBound: 100, upperBound: 500, acceptsFaceValue: false),
+            PDFValueBreakdownGroup(title: pdfLocalized("Stamps worth $25 or more"), lowerBound: 25, upperBound: 100, acceptsFaceValue: false),
+            PDFValueBreakdownGroup(title: pdfLocalized("Stamps worth $10 or more"), lowerBound: 10, upperBound: 25, acceptsFaceValue: false),
+            PDFValueBreakdownGroup(title: pdfLocalized("Stamps worth $5 or more"), lowerBound: 5, upperBound: 10, acceptsFaceValue: false),
+            PDFValueBreakdownGroup(title: pdfLocalized("Stamps worth $2 or more"), lowerBound: 2, upperBound: 5, acceptsFaceValue: false),
+            PDFValueBreakdownGroup(title: pdfLocalized("Stamps worth Face Value or less"), lowerBound: 0, upperBound: 2, acceptsFaceValue: true)
         ]
     }
 
     var summaryText: String {
-        "\(records.count) stamp\(records.count == 1 ? "" : "s") - \(PDFReportValue.formatted(PDFReportValue.total(for: records)))"
+        let totalValue = PDFReportValue.formatted(PDFReportValue.total(for: records))
+        if records.count == 1 {
+            return pdfLocalized("1 stamp - %@", totalValue)
+        }
+        return pdfLocalized("%lld stamps - %@", records.count, totalValue)
     }
 
     func contains(value: Decimal, isFaceValue: Bool) -> Bool {
@@ -1386,7 +1408,7 @@ private extension StampIdentification {
     var pdfReportTitle: String {
         let yearPrefix = year.isEmpty ? "" : "\(year) "
         let title = shortDesc.isEmpty ? designSubject : shortDesc
-        return yearPrefix + (title.isEmpty ? "Unidentified stamp" : title)
+        return yearPrefix + (title.isEmpty ? pdfLocalized("Unidentified stamp") : title)
     }
 
     var pdfReportSubtitle: String {
@@ -1398,7 +1420,7 @@ private extension StampIdentification {
     }
 
     var pdfReportGradingDetail: String {
-        let rarityText = rarity == 0 ? "" : "Rarity \(rarity)/10"
+        let rarityText = rarity == 0 ? "" : pdfLocalized("Rarity %lld/10", rarity)
         return [rarityText, centering, variety].filter { !$0.isEmpty }.joined(separator: " - ")
     }
 
