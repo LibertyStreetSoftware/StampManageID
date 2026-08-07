@@ -1,5 +1,16 @@
 import Foundation
 
+func localizedTopicName(_ topic: String) -> String {
+    let canonicalName = topic.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !canonicalName.isEmpty else { return "" }
+
+    return Bundle.main.localizedString(
+        forKey: "Topic.\(canonicalName)",
+        value: canonicalName,
+        table: nil
+    )
+}
+
 struct StampFieldRow: Identifiable, Hashable {
     let id = UUID()
     let label: String
@@ -22,6 +33,10 @@ extension StampIdentification {
 
     var topics: [String] {
         [topic1, topic2, topic3].filter { !$0.isEmpty }
+    }
+
+    var localizedTopics: [String] {
+        topics.map(localizedTopicName)
     }
 
     var fieldRows: [StampFieldRow] {

@@ -38,6 +38,7 @@ struct SavedListView: View {
                 stamp.topic1,
                 stamp.topic2,
                 stamp.topic3,
+                stamp.localizedTopics.joined(separator: " "),
                 stamp.shortDesc,
                 stamp.interestingFacts,
                 stamp.denomination,
@@ -397,7 +398,7 @@ struct SavedListView: View {
                             selectedStampCategory = nil
                             selectedTopic = item.topic
                         } label: {
-                            let title = "\(item.topic) (\(item.count))"
+                            let title = "\(localizedTopicName(item.topic)) (\(item.count))"
                             if selectedTopic == item.topic {
                                 Label(title, systemImage: "checkmark")
                             } else {
@@ -408,7 +409,7 @@ struct SavedListView: View {
                 }
             } label: {
                 filterLabel(
-                    selectedTopic ?? String(localized: "Topic"),
+                    selectedTopic.map(localizedTopicName) ?? String(localized: "Topic"),
                     isSelected: grouping == .topic
                 )
             }
@@ -447,7 +448,14 @@ struct SavedListView: View {
     }
 
     private func groupHeaderTitle(_ title: String) -> String {
-        grouping == .country ? countryDisplayName(title) : title
+        switch grouping {
+        case .country:
+            return countryDisplayName(title)
+        case .topic:
+            return localizedTopicName(title)
+        case .countryAndCategory:
+            return title
+        }
     }
 
     private func countryDisplayName(_ country: String) -> String {

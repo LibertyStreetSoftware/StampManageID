@@ -143,7 +143,7 @@ final class GeminiStampIdentifier {
         \(basePrompt.trimmingCharacters(in: .whitespacesAndNewlines))
 
         Localization Rule:
-        The user's current app/device locale is \(localeIdentifier). Return all human-readable string values in \(englishLanguageName). Keep the JSON field names exactly as specified in English. Do not translate text that is physically printed on the stamp; transcribe printed stamp text in `text_on_stamp` exactly as seen. Keep catalog abbreviations, grading abbreviations, measurements, certification numbers, and currency codes in their standard philatelic form.
+        The user's current app/device locale is \(localeIdentifier). Return all human-readable string values in \(englishLanguageName). Keep the JSON field names exactly as specified in English. Treat `topic1`, `topic2`, and `topic3` as canonical taxonomy identifiers: return their exact English values from the Official Topic List because the app localizes those values for display. Do not translate text that is physically printed on the stamp; transcribe printed stamp text in `text_on_stamp` exactly as seen. Keep catalog abbreviations, grading abbreviations, measurements, certification numbers, and currency codes in their standard philatelic form.
         """
     }
 

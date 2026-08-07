@@ -958,7 +958,7 @@ private struct TopicChip: View {
 
     var body: some View {
         Button(action: handleTap) {
-            Text(topic)
+            Text(localizedTopicName(topic))
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(2)
                 .padding(.horizontal, 12)
@@ -983,12 +983,12 @@ private struct TopicChip: View {
                 }
                 .buttonStyle(.plain)
                 .offset(x: 7, y: -7)
-                .accessibilityLabel("Delete topic \(topic)")
+                .accessibilityLabel("Delete topic \(localizedTopicName(topic))")
             }
         }
         .padding(.top, showsDeleteButton ? 7 : 0)
         .padding(.trailing, showsDeleteButton ? 7 : 0)
-        .accessibilityLabel("Show topic \(topic)")
+        .accessibilityLabel("Show topic \(localizedTopicName(topic))")
         .animation(.snappy(duration: 0.12), value: isShowingTapFeedback)
     }
 

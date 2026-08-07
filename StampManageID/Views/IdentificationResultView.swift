@@ -88,7 +88,7 @@ struct IdentificationResultView: View {
                                 spacing: 8
                             ) {
                                 ForEach(selectedIdentification.topics, id: \.self) { topic in
-                                    Text(topic)
+                                    Text(localizedTopicName(topic))
                                         .font(.subheadline.weight(.semibold))
                                         .lineLimit(2)
                                         .padding(.horizontal, 12)

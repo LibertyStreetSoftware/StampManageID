@@ -2238,6 +2238,39 @@
         }
       }
     },
+    "Topic.Birds" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oiseaux"
+          }
+        }
+      }
+    },
+    "Topic.Fauna" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faune"
+          }
+        }
+      }
+    },
+    "Topic.Wildlife" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faune sauvage"
+          }
+        }
+      }
+    },
     "Topics" : {
       "localizations" : {
         "fr" : {

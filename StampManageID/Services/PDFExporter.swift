@@ -73,7 +73,7 @@ enum PDFExporter {
                 y += max(20, field.value.height(constrainedTo: 380, attributes: bodyAttributes) + 8)
             }
 
-            let topics = identification.topics.joined(separator: ", ")
+            let topics = identification.localizedTopics.joined(separator: ", ")
             if !topics.isEmpty {
                 if y > 724 {
                     context.beginPage()
@@ -907,7 +907,7 @@ enum PDFExporter {
         }
 
         return recordsByTopic.keys.sorted().map { topic in
-            PDFTopicGroup(topic: topic, records: recordsByTopic[topic] ?? [])
+            PDFTopicGroup(topic: localizedTopicName(topic), records: recordsByTopic[topic] ?? [])
         }
     }
 
