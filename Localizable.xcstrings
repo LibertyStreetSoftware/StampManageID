@@ -1444,6 +1444,17 @@
         }
       }
     },
+    "Rarity %lld/10" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rareté %lld/10"
+          }
+        }
+      }
+    },
     "Rarity Chart" : {
       "localizations" : {
         "fr" : {
@@ -1570,6 +1581,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Restaurer les achats"
+          }
+        }
+      }
+    },
+    "Row %lld" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rangée %lld"
           }
         }
       }
@@ -1797,6 +1819,17 @@
         }
       }
     },
+    "Stamp Value Breakdown" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Répartition de la valeur des timbres"
+          }
+        }
+      }
+    },
     "StampManage ID" : {
       "localizations" : {
         "fr" : {
@@ -1867,6 +1900,17 @@
         }
       }
     },
+    "Stamps by Country and Category" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timbres par pays et par catégorie"
+          }
+        }
+      }
+    },
     "Stamps by Decade" : {
       "localizations" : {
         "fr" : {
@@ -1893,6 +1937,94 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Timbres par thème"
+          }
+        }
+      }
+    },
+    "Stamps worth $2 or more" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timbres d’une valeur de 2 $ ou plus"
+          }
+        }
+      }
+    },
+    "Stamps worth $5 or more" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timbres d’une valeur de 5 $ ou plus"
+          }
+        }
+      }
+    },
+    "Stamps worth $10 or more" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timbres d’une valeur de 10 $ ou plus"
+          }
+        }
+      }
+    },
+    "Stamps worth $25 or more" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timbres d’une valeur de 25 $ ou plus"
+          }
+        }
+      }
+    },
+    "Stamps worth $100 or more" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timbres d’une valeur de 100 $ ou plus"
+          }
+        }
+      }
+    },
+    "Stamps worth $500 or more" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timbres d’une valeur de 500 $ ou plus"
+          }
+        }
+      }
+    },
+    "Stamps worth $1000 or more" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timbres d’une valeur de 1 000 $ ou plus"
+          }
+        }
+      }
+    },
+    "Stamps worth Face Value or less" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timbres valant leur valeur faciale ou moins"
           }
         }
       }
@@ -1978,6 +2110,94 @@
         }
       }
     },
+    "The 19th Century / Early Classic" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le XIXe siècle / Premiers classiques"
+          }
+        }
+      }
+    },
+    "The Contemporary / 21st Century" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’époque contemporaine / XXIe siècle"
+          }
+        }
+      }
+    },
+    "The era of self-adhesive stamps, die-cut perforations, hidden security features, and digital barcodes." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’époque des timbres autoadhésifs, des dentelures découpées à l’emporte-pièce, des dispositifs de sécurité cachés et des codes-barres numériques."
+          }
+        }
+      }
+    },
+    "The golden age of beautifully engraved stamps and the rise of the first commemoratives. 1940 is the universal cutoff used by major worldwide classic catalogs." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’âge d’or des timbres finement gravés et l’essor des premiers timbres commémoratifs. L’année 1940 est la limite universelle utilisée par les principaux catalogues mondiaux de timbres classiques."
+          }
+        }
+      }
+    },
+    "The Late Classic Era" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’époque classique tardive"
+          }
+        }
+      }
+    },
+    "The Modern Era" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’époque moderne"
+          }
+        }
+      }
+    },
+    "The Semi-Modern / Post-War Era" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’époque semi-moderne / Après-guerre"
+          }
+        }
+      }
+    },
+    "These stamps do not have a recognized four-digit issue year in the saved identification data." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ces timbres n’ont pas d’année d’émission reconnue à quatre chiffres dans les données d’identification enregistrées."
+          }
+        }
+      }
+    },
     "This will permanently delete all records in the stamps table. The collection UI will be empty afterward." : {
       "localizations" : {
         "fr" : {
@@ -2034,6 +2254,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Valeur totale"
+          }
+        }
+      }
+    },
+    "Unidentified stamp" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timbre non identifié"
+          }
+        }
+      }
+    },
+    "Unknown Album" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Album inconnu"
+          }
+        }
+      }
+    },
+    "Unknown Country" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pays inconnu"
+          }
+        }
+      }
+    },
+    "Unknown Era" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Époque inconnue"
           }
         }
       }
