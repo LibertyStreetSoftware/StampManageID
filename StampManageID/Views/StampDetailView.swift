@@ -100,14 +100,14 @@ struct StampDetailView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
                 if !record.identification.historicalNotes.isEmpty {
-                    FieldValueView(row: StampFieldRow(label: "Historical Notes", value: record.identification.historicalNotes))
+                    FieldValueView(row: StampFieldRow(label: "Historical Notes", value: record.identification.localizedValue(for: "historical_notes", fallback: record.identification.historicalNotes)))
                         .padding(.horizontal)
                         .background(Color(.secondarySystemGroupedBackground))
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
 
                 if !record.identification.interestingFacts.isEmpty {
-                    FieldValueView(row: StampFieldRow(label: "Interesting Facts", value: record.identification.interestingFacts))
+                    FieldValueView(row: StampFieldRow(label: "Interesting Facts", value: record.identification.localizedValue(for: "interesting_facts", fallback: record.identification.interestingFacts)))
                         .padding(.horizontal)
                         .background(Color(.secondarySystemGroupedBackground))
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -263,7 +263,9 @@ struct StampDetailView: View {
     }
 
     private var detailSubtitle: String {
-        [selectedCountry, record.identification.displayCategory, record.identification.denomination]
+        [selectedCountry == record.identification.country ? record.identification.displayCountry : selectedCountry,
+         record.identification.displayCategory,
+         record.identification.localizedValue(for: "denomination", fallback: record.identification.denomination)]
             .filter { !$0.isEmpty }
             .joined(separator: " - ")
     }
@@ -649,7 +651,7 @@ struct StampDetailView: View {
     }
 
     private var selectedAlbumTitle: String {
-        guard !selectedAlbumID.isEmpty else { return "No Album" }
+        guard !selectedAlbumID.isEmpty else { return String(localized: "No Album") }
         return appState.stampAlbums.first(where: { $0.id == selectedAlbumID })?.displayTitle ?? "Unknown Album"
     }
 
@@ -765,7 +767,7 @@ struct StampDetailView: View {
     private func openGoogleSearch() {
         let query = [
             record.identification.displayTitle,
-            record.identification.color
+            record.identification.localizedValue(for: "color", fallback: record.identification.color)
         ].filter { !$0.isEmpty }.joined(separator: " ")
 
         guard let encodedQuery = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),

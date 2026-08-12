@@ -1,0 +1,3 @@
+"NSCameraUsageDescription" = "StampManage ID uses the camera to capture stamp images for identification.";
+"NSPhotoLibraryUsageDescription" = "StampManage ID lets you select stamp images from your photo library.";
+"NSPhotoLibraryAddUsageDescription" = "StampManage ID saves captured stamp photos to your photo library.";

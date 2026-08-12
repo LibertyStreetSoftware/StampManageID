@@ -13,6 +13,8 @@
 		202A09F0BE821F5A2CE19665 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30CF040196DDC5D4B9C33D8 /* RootView.swift */; };
 		2504A612D70D158A94FABB84 /* IdentificationResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDB3887A55629A5F5A84C416 /* IdentificationResult.swift */; };
 		29F74E996AD765946C3F5F4F /* stampdata.db in Resources */ = {isa = PBXBuildFile; fileRef = C46F9DD6AD5AC5D26FFC3970 /* stampdata.db */; };
+		31F6A00031A0000000000001 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 31F6A00031A0000000000003 /* InfoPlist.strings */; };
+		31F6A00031A0000000000004 /* Topics.strings in Resources */ = {isa = PBXBuildFile; fileRef = 31F6A00031A0000000000006 /* Topics.strings */; };
 		3F7E1ACAF7B7C01D3336C771 /* StampDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B440D5E928D3F52C485CD281 /* StampDetailView.swift */; };
 		4EA8F0FDC3BD59FE784516A0 /* StampIdentification+Display.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAD1C5F0C0156F53C9B15E4B /* StampIdentification+Display.swift */; };
 		4FC00B1918D7D786EB878E9E /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B47857DBEEC6A2CDC4716FB9 /* KeychainStore.swift */; };
@@ -57,6 +59,12 @@
 		12571F27A28FBCC763334F4C /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		19B5D64B3E96A6BCA238EA3D /* StampDatabase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StampDatabase.swift; sourceTree = "<group>"; };
 		2B1CFDA9B0A4DE589D196913 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
+		31F6A00031A0000000000002 /* fr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = fr; path = fr.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		31F6A00031A0000000000005 /* fr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = fr; path = fr.lproj/Topics.strings; sourceTree = "<group>"; };
+		31F6A00031A0000000000007 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		31F6A00031A0000000000008 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Topics.strings; sourceTree = "<group>"; };
+		31F6A00031A0000000000009 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
+		31F6A00031A000000000000A /* fr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = fr; path = fr.lproj/LaunchScreen.strings; sourceTree = "<group>"; };
 		371B13139641164991263B5C /* coinmng.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = coinmng.png; sourceTree = "<group>"; };
 		3775DF7F111270A62D8BE1E5 /* ImagePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImagePicker.swift; sourceTree = "<group>"; };
 		39EC4A88FFD9A7E017FDAB39 /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
@@ -87,7 +95,6 @@
 		E84EBBD12FDF583A00830D73 /* SubscriptionPaywallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionPaywallView.swift; sourceTree = "<group>"; };
 		E84EBBD62FDF737D00830D73 /* SubscriptionPaywallPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionPaywallPresenter.swift; sourceTree = "<group>"; };
 		E8B592C52FE03216009FE538 /* StampImageSegmenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StampImageSegmenter.swift; sourceTree = "<group>"; };
-		E8B592C92FE0CC71009FE538 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
 		E8B592CD2FE21344009FE538 /* StampImageEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StampImageEditor.swift; sourceTree = "<group>"; };
 		E8B592CF2FE26477009FE538 /* StampImageCropView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StampImageCropView.swift; sourceTree = "<group>"; };
 		F780BA2E003A745632851D39 /* SavedListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedListView.swift; sourceTree = "<group>"; };
@@ -155,6 +162,8 @@
 		667C747CB807A21DC49BF85E /* Resources */ = {
 			isa = PBXGroup;
 			children = (
+				31F6A00031A0000000000003 /* InfoPlist.strings */,
+				31F6A00031A0000000000006 /* Topics.strings */,
 				0507042E92779B1139723F27 /* prompt1.txt */,
 				C46F9DD6AD5AC5D26FFC3970 /* stampdata.db */,
 				371B13139641164991263B5C /* coinmng.png */,
@@ -299,6 +308,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				31F6A00031A0000000000001 /* InfoPlist.strings in Resources */,
+				31F6A00031A0000000000004 /* Topics.strings in Resources */,
 				C2F20B92EFC03822D92B16D8 /* prompt1.txt in Resources */,
 				29F74E996AD765946C3F5F4F /* stampdata.db in Resources */,
 				E82B42E03017276600415ECF /* Localizable.xcstrings in Resources */,
@@ -309,6 +320,36 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXVariantGroup section */
+		31F6A00031A0000000000003 /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				31F6A00031A0000000000007 /* en */,
+				31F6A00031A0000000000002 /* fr */,
+			);
+			name = InfoPlist.strings;
+			sourceTree = "<group>";
+		};
+		31F6A00031A0000000000006 /* Topics.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				31F6A00031A0000000000008 /* en */,
+				31F6A00031A0000000000005 /* fr */,
+			);
+			name = Topics.strings;
+			sourceTree = "<group>";
+		};
+		E8B592C92FE0CC71009FE538 /* LaunchScreen.storyboard */ = {
+			isa = PBXVariantGroup;
+			children = (
+				31F6A00031A0000000000009 /* Base */,
+				31F6A00031A000000000000A /* fr */,
+			);
+			name = LaunchScreen.storyboard;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
 
 /* Begin PBXSourcesBuildPhase section */
 		E7209FB05162B7572F88D05E /* Sources */ = {

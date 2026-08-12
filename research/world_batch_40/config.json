@@ -1,0 +1,122 @@
+{
+  "countries": {
+    "Jersey": {"country_id": 94, "slug": "jersey"},
+    "Jordan": {"country_id": 95, "slug": "jordan"},
+    "Katanga": {"country_id": 1226, "slug": "katanga"},
+    "Kazakhstan": {"country_id": 96, "slug": "kazakhstan"},
+    "Kenya": {"country_id": 97, "slug": "kenya"},
+    "Kiribati": {"country_id": 98, "slug": "kiribati"},
+    "Korea (North)": {"country_id": 99, "slug": "korea_north"},
+    "Korea (South)": {"country_id": 100, "slug": "korea_south"},
+    "Kosovo": {"country_id": 566, "slug": "kosovo"},
+    "Kuwait": {"country_id": 101, "slug": "kuwait"},
+    "Kyrgyzstan": {"country_id": 102, "slug": "kyrgyzstan"},
+    "Laos": {"country_id": 103, "slug": "laos"},
+    "Latvia": {"country_id": 104, "slug": "latvia"},
+    "Lebanon": {"country_id": 105, "slug": "lebanon"},
+    "Lesotho": {"country_id": 106, "slug": "lesotho"},
+    "Liberia": {"country_id": 107, "slug": "liberia"},
+    "Libya": {"country_id": 108, "slug": "libya"},
+    "Liechtenstein": {"country_id": 1205, "slug": "liechtenstein"},
+    "Lithuania": {"country_id": 109, "slug": "lithuania"},
+    "Luxembourg": {"country_id": 110, "slug": "luxembourg"},
+    "Macau": {"country_id": 111, "slug": "macau"},
+    "Madagascar": {"country_id": 112, "slug": "madagascar"},
+    "Malawi": {"country_id": 113, "slug": "malawi"},
+    "Malaysia": {"country_id": 114, "slug": "malaysia"},
+    "Maldives": {"country_id": 115, "slug": "maldives"},
+    "Mali": {"country_id": 1206, "slug": "mali"},
+    "Malta": {"country_id": 116, "slug": "malta"},
+    "Manchukuo": {"country_id": 1227, "slug": "manchukuo"},
+    "Marshall Islands,": {"country_id": 555, "slug": "marshall_islands"},
+    "Mauritania": {"country_id": 117, "slug": "mauritania"},
+    "Mauritius": {"country_id": 118, "slug": "mauritius"},
+    "Mexico": {"country_id": 119, "slug": "mexico"},
+    "Moldova": {"country_id": 120, "slug": "moldova"},
+    "Monaco": {"country_id": 121, "slug": "monaco"},
+    "Mongolia": {"country_id": 122, "slug": "mongolia"},
+    "Montenegro": {"country_id": 123, "slug": "montenegro"},
+    "Morocco": {"country_id": 124, "slug": "morocco"},
+    "Mozambique": {"country_id": 125, "slug": "mozambique"},
+    "Myanmar": {"country_id": 126, "slug": "myanmar"},
+    "Namibia": {"country_id": 127, "slug": "namibia"}
+  },
+  "custom_matches": {
+    "Jersey": {
+      "1 new penny": "1 penny",
+      "2 new pence": "2 pence",
+      "5 new pence": "5 pence",
+      "10 new pence": "10 pence",
+      "50 new pence": "50 pence"
+    },
+    "Jordan": {
+      "1 dirham 100 fils": "100 fils",
+      "2.5 qirsh piastres": "2½ piastres",
+      "5 qirsh piastres": "5 piastres",
+      "10 qirsh piastres": "10 piastres",
+      "0.25 dirham 25 fils": "25 fils",
+      "0.5 dirham 50 fils": "50 fils"
+    },
+    "Latvia": {
+      "10 santimu": "10 santīmi",
+      "20 santimu": "20 santīmi",
+      "50 santimu": "50 santīmi",
+      "100 latu": "100 lati"
+    },
+    "Lebanon": {
+      "0.5 ghirsh piastre": "½ piastre",
+      "1 ghirsh piastre": "1 piastre",
+      "1 qirsh piastre": "1 piastre",
+      "1 lirah livre": "1 pound",
+      "2 girushan piastres": "2 piastres",
+      "2.5 girush piastres": "2½ piastres",
+      "2.5 qirush piastres": "2½ piastres",
+      "5 girush piastres": "5 piastres",
+      "5 qirush piastres": "5 piastres",
+      "10 girush piastres": "10 piastres",
+      "10 qirush piastres": "10 piastres",
+      "25 ghirsha piastres": "25 piastres",
+      "25 qirsha piastres": "25 piastres",
+      "25 lirah livres": "25 pounds",
+      "50 ghirsha piastres": "50 piastres",
+      "50 qirsha piastres": "50 piastres",
+      "50 lirah livres": "50 pounds",
+      "100 lirah livres": "100 pounds",
+      "250 lirah livres": "250 pounds",
+      "500 lirah livres": "500 pounds"
+    },
+    "Lesotho": {
+      "1 sente": "1 lisente"
+    },
+    "Libya": {
+      "1 qirsh piastre": "1 piastre",
+      "2 qirsh piastres": "2 piastres"
+    },
+    "Lithuania": {
+      "10 centu": "10 centai",
+      "20 centu": "20 centai",
+      "50 centu": "50 centai",
+      "2 litu": "2 litai",
+      "10 litu": "10 litai"
+    },
+    "Mali": {
+      "10 francs": "10 Malian Francs",
+      "50 francs": "50 Malian Francs",
+      "100 francs": "100 Malian Francs"
+    },
+    "Mexico": {
+      "1 nuevo peso": "1 Peso"
+    },
+    "Morocco": {
+      "50 santimat centimes": "50 centimes"
+    },
+    "Mozambique": {
+      "1 centimo": "1 centavo",
+      "2 centimos": "2 centavos",
+      "5 centimos": "5 centavos",
+      "10 centimos": "10 centavos",
+      "20 centimos": "20 centavos",
+      "50 centimos": "50 centavos"
+    }
+  }
+}

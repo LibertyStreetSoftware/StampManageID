@@ -41,6 +41,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
     var topic1: String
     var topic2: String
     var topic3: String
+    var localizations: [String: [String: String]]
 
     enum CodingKeys: String, CodingKey {
         case isPostalStationery = "is_postal_stationery"
@@ -82,6 +83,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         case topic1
         case topic2
         case topic3
+        case localizations
     }
 
     init(
@@ -123,7 +125,8 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         gumType: String = "",
         topic1: String = "",
         topic2: String = "",
-        topic3: String = ""
+        topic3: String = "",
+        localizations: [String: [String: String]] = [:]
     ) {
         self.isPostalStationery = isPostalStationery
         self.isBackOfBook = isBackOfBook
@@ -164,6 +167,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         self.topic1 = topic1
         self.topic2 = topic2
         self.topic3 = topic3
+        self.localizations = localizations
     }
 
     init(from decoder: Decoder) throws {
@@ -207,6 +211,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         topic1 = try values.decodeFallbackString(forKey: .topic1)
         topic2 = try values.decodeFallbackString(forKey: .topic2)
         topic3 = try values.decodeFallbackString(forKey: .topic3)
+        localizations = (try? values.decode([String: [String: String]].self, forKey: .localizations)) ?? [:]
     }
 
     static let mock = StampIdentification(

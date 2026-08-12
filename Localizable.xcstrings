@@ -58,6 +58,16 @@
         }
       }
     },
+    "%lld days remaining" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld jours restants"
+          }
+        }
+      }
+    },
     "%lld Selected" : {
       "localizations" : {
         "fr" : {
@@ -149,6 +159,16 @@
         }
       }
     },
+    "1 day remaining" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 jour restant"
+          }
+        }
+      }
+    },
     "1 stamp" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -221,12 +241,32 @@
         }
       }
     },
+    "Active" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actif"
+          }
+        }
+      }
+    },
     "Add a stamp image" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajouter une image de timbre"
+          }
+        }
+      }
+    },
+    "Add your RevenueCat public SDK key and entitlement identifier in SubscriptionService.swift." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajoutez votre clé SDK publique RevenueCat et l’identifiant d’accès dans SubscriptionService.swift."
           }
         }
       }
@@ -352,6 +392,17 @@
         }
       }
     },
+    "Build your collection" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Constituez votre collection"
+          }
+        }
+      }
+    },
     "Bulk Id" : {
       "localizations" : {
         "fr" : {
@@ -413,12 +464,32 @@
         }
       }
     },
+    "Capture multiple stamps" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photographiez plusieurs timbres"
+          }
+        }
+      }
+    },
     "Category" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Catégorie"
+          }
+        }
+      }
+    },
+    "Center stamp in the frame" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Centrez le timbre dans le cadre"
           }
         }
       }
@@ -452,6 +523,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Caractérisée par une forte augmentation des émissions commémoratives, des timbres thématiques colorés, notamment sur les animaux, l’espace et les sports, ainsi que par l’introduction de timbres de type carte de vœux."
+          }
+        }
+      }
+    },
+    "Checking..." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérification…"
           }
         }
       }
@@ -802,6 +883,36 @@
         }
       }
     },
+    "Discard" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abandonner"
+          }
+        }
+      }
+    },
+    "Discard identification" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abandonner l’identification"
+          }
+        }
+      }
+    },
+    "Discard Identification?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abandonner l’identification ?"
+          }
+        }
+      }
+    },
     "Done" : {
       "localizations" : {
         "fr" : {
@@ -832,6 +943,16 @@
         }
       }
     },
+    "Error" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erreur"
+          }
+        }
+      }
+    },
     "Estimated Value" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -839,6 +960,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Valeur estimée"
+          }
+        }
+      }
+    },
+    "Expired" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expiré"
+          }
+        }
+      }
+    },
+    "Explore stamp values" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Explorez la valeur des timbres"
           }
         }
       }
@@ -861,6 +1003,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Format"
+          }
+        }
+      }
+    },
+    "Frame Shape" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forme du cadre"
+          }
+        }
+      }
+    },
+    "FREEFORM" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LIBRE"
           }
         }
       }
@@ -898,6 +1060,7 @@
       }
     },
     "Get Started" : {
+      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -980,6 +1143,16 @@
         }
       }
     },
+    "Identify a stamp" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Identifier un timbre"
+          }
+        }
+      }
+    },
     "Identify a stamp, then save it to build your collection." : {
       "localizations" : {
         "fr" : {
@@ -1000,12 +1173,36 @@
         }
       }
     },
+    "Identify stamps instantly" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Identifiez vos timbres instantanément"
+          }
+        }
+      }
+    },
     "Identifying..." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Identification…"
+          }
+        }
+      }
+    },
+    "Illustration à venir" : {
+
+    },
+    "Inactive" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inactif"
           }
         }
       }
@@ -1032,12 +1229,42 @@
         }
       }
     },
+    "Keep Editing" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuer la modification"
+          }
+        }
+      }
+    },
+    "Landscape frame" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cadre paysage"
+          }
+        }
+      }
+    },
     "Legal" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mentions légales"
+          }
+        }
+      }
+    },
+    "Less than 1 day" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moins d’un jour"
           }
         }
       }
@@ -1082,6 +1309,16 @@
         }
       }
     },
+    "Multiple stamps full canvas" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plein cadre pour plusieurs timbres"
+          }
+        }
+      }
+    },
     "Name" : {
       "localizations" : {
         "fr" : {
@@ -1113,6 +1350,7 @@
       }
     },
     "Next" : {
+      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -1158,6 +1396,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucun pays"
+          }
+        }
+      }
+    },
+    "No expiration" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune expiration"
           }
         }
       }
@@ -1267,12 +1515,42 @@
         }
       }
     },
+    "Not configured" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non configuré"
+          }
+        }
+      }
+    },
+    "Obverse" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recto"
+          }
+        }
+      }
+    },
     "OK" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "OK"
+          }
+        }
+      }
+    },
+    "ORIGINAL" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ORIGINAL"
           }
         }
       }
@@ -1368,6 +1646,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Numéro de planche"
+          }
+        }
+      }
+    },
+    "Portrait frame" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cadre portrait"
           }
         }
       }
@@ -1585,6 +1873,38 @@
         }
       }
     },
+    "Reverse" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verso"
+          }
+        }
+      }
+    },
+    "Review estimated market values and track your collection's value." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consultez les valeurs marchandes estimées et suivez la valeur de votre collection."
+          }
+        }
+      }
+    },
+    "Review reports and see how your collection grows over time." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consultez les rapports et suivez l’évolution de votre collection."
+          }
+        }
+      }
+    },
     "Row %lld" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1596,12 +1916,43 @@
         }
       }
     },
+    "Save" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrer"
+          }
+        }
+      }
+    },
+    "Save All" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tout enregistrer"
+          }
+        }
+      }
+    },
     "Save camera photos to photo library" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enregistrer les photos prises avec l’appareil dans la photothèque"
+          }
+        }
+      }
+    },
+    "Save stamps, organize records, and browse your collection by country, category, and topic." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrez vos timbres, organisez-les et parcourez votre collection par pays, catégorie et thème."
           }
         }
       }
@@ -1737,12 +2088,43 @@
         }
       }
     },
+    "Shows a confirmation before discarding this result" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affiche une confirmation avant d’abandonner ce résultat"
+          }
+        }
+      }
+    },
     "Skip" : {
+      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Passer"
+          }
+        }
+      }
+    },
+    "SQUARE" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CARRÉ"
+          }
+        }
+      }
+    },
+    "Square frame" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cadre carré"
           }
         }
       }
@@ -2039,6 +2421,17 @@
         }
       }
     },
+    "Start scanning and managing your stamps with StampManage ID." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Commencez à numériser et à gérer vos timbres avec StampManage ID."
+          }
+        }
+      }
+    },
     "Status" : {
       "localizations" : {
         "fr" : {
@@ -2085,6 +2478,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Erreur d’abonnement"
+          }
+        }
+      }
+    },
+    "Take Photo" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prendre une photo"
+          }
+        }
+      }
+    },
+    "Take photos of your stamps" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photographiez vos timbres"
           }
         }
       }
@@ -2198,6 +2612,16 @@
         }
       }
     },
+    "This identification will be lost if you discard it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette identification sera perdue si vous l’abandonnez."
+          }
+        }
+      }
+    },
     "This will permanently delete all records in the stamps table. The collection UI will be empty afterward." : {
       "localizations" : {
         "fr" : {
@@ -2291,8 +2715,18 @@
         }
       }
     },
-    "Unidentified stamp" : {
+    "Track daily progress" : {
       "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suivez vos progrès quotidiens"
+          }
+        }
+      }
+    },
+    "Unidentified stamp" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -2331,6 +2765,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Époque inconnue"
+          }
+        }
+      }
+    },
+    "Use photos to identify stamp details, country, year, condition, and rarity." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilisez des photos pour identifier les détails, le pays, l’année, l’état et la rareté du timbre."
           }
         }
       }
@@ -2415,6 +2860,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Oui"
+          }
+        }
+      }
+    },
+    "You're ready" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tout est prêt"
           }
         }
       }

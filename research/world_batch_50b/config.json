@@ -1,0 +1,173 @@
+{
+  "countries": {
+    "Nauru": {"country_id": 511, "slug": "nauru"},
+    "Nepal": {"country_id": 128, "slug": "nepal"},
+    "Netherlands": {"country_id": 129, "slug": "netherlands"},
+    "Netherlands Antilles": {"country_id": 130, "slug": "netherlands_antilles"},
+    "New Zealand": {"country_id": 131, "slug": "new_zealand"},
+    "Nicaragua": {"country_id": 132, "slug": "nicaragua"},
+    "Niger": {"country_id": 133, "slug": "niger"},
+    "Nigeria": {"country_id": 134, "slug": "nigeria"},
+    "Niue": {"country_id": 135, "slug": "niue"},
+    "North Macedonia": {"country_id": 136, "slug": "north_macedonia"},
+    "Norway": {"country_id": 137, "slug": "norway"},
+    "Oman": {"country_id": 138, "slug": "oman"},
+    "Ottoman Empire": {"country_id": 807, "slug": "ottoman_empire"},
+    "Pakistan": {"country_id": 139, "slug": "pakistan"},
+    "Palau": {"country_id": 588, "slug": "palau"},
+    "Palestine": {"country_id": 557, "slug": "palestine"},
+    "Panama": {"country_id": 140, "slug": "panama"},
+    "Papua New Guinea": {"country_id": 141, "slug": "papua_new_guinea"},
+    "Paraguay": {"country_id": 142, "slug": "paraguay"},
+    "Peru": {"country_id": 143, "slug": "peru"},
+    "Philippines": {"country_id": 144, "slug": "philippines"},
+    "Poland": {"country_id": 145, "slug": "poland"},
+    "Portugal": {"country_id": 146, "slug": "portugal"},
+    "Qatar": {"country_id": 147, "slug": "qatar"},
+    "Rhodesia and Nyasaland": {"country_id": 1228, "slug": "rhodesia_nyasaland"},
+    "Romania": {"country_id": 148, "slug": "romania"},
+    "Russia": {"country_id": 149, "slug": "russia"},
+    "Rwanda": {"country_id": 150, "slug": "rwanda"},
+    "Saarland": {"country_id": 1229, "slug": "saarland"},
+    "Saint Helena": {"country_id": 1217, "slug": "saint_helena"},
+    "Saint Kitts and Nevis": {"country_id": 1208, "slug": "saint_kitts_nevis"},
+    "Saint Lucia": {"country_id": 1209, "slug": "saint_lucia"},
+    "Saint Vincent and the Grenadines": {"country_id": 1210, "slug": "saint_vincent_grenadines"},
+    "Samoa": {"country_id": 151, "slug": "samoa"},
+    "San Marino": {"country_id": 152, "slug": "san_marino"},
+    "Saudi Arabia": {"country_id": 153, "slug": "saudi_arabia"},
+    "Senegal": {"country_id": 154, "slug": "senegal"},
+    "Serbia": {"country_id": 155, "slug": "serbia"},
+    "Seychelles": {"country_id": 156, "slug": "seychelles"},
+    "Sierra Leone": {"country_id": 157, "slug": "sierra_leone"},
+    "Singapore": {"country_id": 158, "slug": "singapore"},
+    "Slovakia": {"country_id": 159, "slug": "slovakia"},
+    "Slovenia": {"country_id": 160, "slug": "slovenia"},
+    "Solomon Islands": {"country_id": 161, "slug": "solomon_islands"},
+    "Somalia": {"country_id": 162, "slug": "somalia"},
+    "Somaliland": {"country_id": 1218, "slug": "somaliland"},
+    "South Africa": {"country_id": 163, "slug": "south_africa"},
+    "South Sudan": {"country_id": 1211, "slug": "south_sudan"},
+    "Soviet Union": {"country_id": 164, "slug": "soviet_union"},
+    "Spain": {"country_id": 165, "slug": "spain"}
+  },
+  "custom_matches": {
+    "Netherlands": {
+      "0.5 gulden": "½ guilder",
+      "1 gulden": "1 guilder",
+      "2.5 gulden": "2½ guilders",
+      "5 gulden": "5 guilders",
+      "10 gulden": "10 guilders"
+    },
+    "Netherlands Antilles": {
+      "1 gulden": "1 guilder",
+      "2.5 gulden": "2½ guilders",
+      "5 gulden": "5 guilders"
+    },
+    "New Zealand": {
+      "3 pence": "Threepence",
+      "6 pence": "Sixpence",
+      "0.5 crown": "Half Crown",
+      "0.5 penny": "Half Penny"
+    },
+    "Pakistan": {
+      "2 paisa": "2 paise",
+      "5 paisa": "5 paise",
+      "10 paisa": "10 paise",
+      "25 paisa": "25 paise",
+      "50 paisa": "50 paise"
+    },
+    "Panama": {
+      "1 10 balboa": "10 centésimos"
+    },
+    "Paraguay": {
+      "1 centimo": "1 centésimo",
+      "5 centimos": "5 centésimos",
+      "10 centimos": "10 centésimos",
+      "25 centimos": "25 centésimos",
+      "50 centimos": "50 centésimos"
+    },
+    "Peru": {
+      "1 nuevo sol": "1 sol",
+      "2 nuevos soles": "2 soles",
+      "5 nuevos soles": "5 soles"
+    },
+    "Philippines": {
+      "1 piso": "One Peso",
+      "2 piso": "2 pesos",
+      "5 piso": "5 pesos",
+      "10 piso": "10 pesos",
+      "20 piso": "20 pesos",
+      "1 sentimo": "One Centavo",
+      "5 sentimo": "Five Centavos",
+      "5 sentimos": "Five Centavos",
+      "10 sentimo": "Ten Centavos",
+      "10 sentimos": "Ten Centavos",
+      "20 sentimo": "Twenty Centavos",
+      "20 sentimos": "Twenty Centavos",
+      "25 sentimo": "25 centavos",
+      "25 sentimos": "25 centavos",
+      "50 sentimo": "Fifty Centavos",
+      "50 sentimos": "Fifty Centavos"
+    },
+    "Poland": {
+      "1 zloty": "1 złoty",
+      "2 zlotys": "2 złote",
+      "5 zlotys": "5 złote",
+      "5 z otys": "5 złote",
+      "10 zlotys": "10 złote",
+      "20 zlotys": "20 złote",
+      "50 zlotys": "50 złote",
+      "100 zlotys": "100 złote",
+      "200 zlotys": "200 złote",
+      "500 zlotys": "500 złote",
+      "1000 zlotys": "1000 złote",
+      "2 groszy": "2 grosze",
+      "5 groszy": "5 grosze",
+      "10 groszy": "10 grosze",
+      "20 groszy": "20 grosze",
+      "50 groszy": "50 grosze"
+    },
+    "Romania": {
+      "1 banu": "1 ban"
+    },
+    "Saarland": {
+      "10 franken": "10 Francs",
+      "20 franken": "20 Francs",
+      "50 franken": "50 Francs",
+      "100 franken": "100 Francs"
+    },
+    "Saudi Arabia": {
+      "1 halalah": "1 halala",
+      "0.25 qirsh": "1/4 Ghirsh"
+    },
+    "Serbia": {
+      "20 dinara": "20 dinars"
+    },
+    "Slovakia": {
+      "10 halierov": "10 haliere",
+      "20 halierov": "20 haliere",
+      "50 halierov": "50 haliere",
+      "2 koruna": "2 koruny",
+      "5 korun": "5 koruny",
+      "10 korun": "10 koruny",
+      "20 korun": "20 koruny",
+      "50 korun": "50 koruny"
+    },
+    "Slovenia": {
+      "2 tolarja": "2 tolarjev"
+    },
+    "Somalia": {
+      "1 scellino": "1 shilling",
+      "5 senti": "5 cents",
+      "10 senti": "10 cents",
+      "50 senti": "50 cents"
+    },
+    "South Africa": {
+      "1 florin": "2 shillings"
+    },
+    "Soviet Union": {
+      "1 poltinnik": "50 kopecks"
+    }
+  }
+}

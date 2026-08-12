@@ -289,24 +289,24 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
         shutterButton.layer.cornerRadius = 38
         shutterButton.layer.borderColor = UIColor.white.withAlphaComponent(0.35).cgColor
         shutterButton.layer.borderWidth = 6
-        shutterButton.accessibilityLabel = "Take Photo"
+        shutterButton.accessibilityLabel = String(localized: "Take Photo")
         shutterButton.addTarget(self, action: #selector(capturePhoto), for: .touchUpInside)
 
         let cancelButton = UIButton(type: .system)
         cancelButton.translatesAutoresizingMaskIntoConstraints = false
         cancelButton.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal)
         cancelButton.tintColor = .white
-        cancelButton.accessibilityLabel = "Cancel"
+        cancelButton.accessibilityLabel = String(localized: "Cancel")
         cancelButton.addTarget(self, action: #selector(cancel), for: .touchUpInside)
 
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
-        titleLabel.text = "Identify a stamp"
+        titleLabel.text = String(localized: "Identify a stamp")
         titleLabel.textColor = .white
         titleLabel.font = .systemFont(ofSize: 17, weight: .semibold)
         titleLabel.textAlignment = .center
 
         instructionLabel.translatesAutoresizingMaskIntoConstraints = false
-        instructionLabel.text = "Center stamp in the frame"
+        instructionLabel.text = String(localized: "Center stamp in the frame")
         instructionLabel.textColor = .white
         instructionLabel.font = .systemFont(ofSize: 13, weight: .semibold)
         instructionLabel.textAlignment = .center
@@ -320,7 +320,7 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
             self?.framingOverlayView.frameShape = shape
             self?.updateInstructionText(for: shape)
         }
-        frameShapeControl.accessibilityLabel = "Frame Shape"
+        frameShapeControl.accessibilityLabel = String(localized: "Frame Shape")
 
         framingOverlayView.translatesAutoresizingMaskIntoConstraints = false
         framingOverlayView.isUserInteractionEnabled = true
@@ -505,13 +505,13 @@ private enum StampCameraFrameShape: String, CaseIterable {
     var accessibilityLabel: String {
         switch self {
         case .landscape:
-            return "Landscape frame"
+            return String(localized: "Landscape frame")
         case .portrait:
-            return "Portrait frame"
+            return String(localized: "Portrait frame")
         case .square:
-            return "Square frame"
+            return String(localized: "Square frame")
         case .fullCanvas:
-            return "Multiple stamps full canvas"
+            return String(localized: "Multiple stamps full canvas")
         }
     }
 
@@ -542,9 +542,9 @@ private enum StampCameraFrameShape: String, CaseIterable {
     var instructionText: String {
         switch self {
         case .fullCanvas:
-            return "Capture multiple stamps"
+            return String(localized: "Capture multiple stamps")
         default:
-            return "Center stamp in the frame"
+            return String(localized: "Center stamp in the frame")
         }
     }
 

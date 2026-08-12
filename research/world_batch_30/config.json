@@ -1,0 +1,82 @@
+{
+  "countries": {
+    "Burkina Faso": {"country_id": 1201, "slug": "burkina_faso"},
+    "Burundi": {"country_id": 30, "slug": "burundi"},
+    "Cambodia": {"country_id": 31, "slug": "cambodia"},
+    "Cameroon": {"country_id": 32, "slug": "cameroon"},
+    "Cape Verde": {"country_id": 33, "slug": "cape_verde"},
+    "Cayman Islands": {"country_id": 34, "slug": "cayman_islands"},
+    "Central African Republic": {"country_id": 35, "slug": "central_african_republic"},
+    "Central African States": {"country_id": 1213, "slug": "central_african_states"},
+    "Chad": {"country_id": 36, "slug": "chad"},
+    "Chile": {"country_id": 37, "slug": "chile"},
+    "China": {"country_id": 38, "slug": "china"},
+    "Colombia": {"country_id": 39, "slug": "colombia"},
+    "Comoros": {"country_id": 40, "slug": "comoros"},
+    "Congo (Democratic Republic)": {"country_id": 41, "slug": "congo_democratic"},
+    "Congo (Republic)": {"country_id": 42, "slug": "congo_republic"},
+    "Cook Islands": {"country_id": 43, "slug": "cook_islands"},
+    "Costa Rica": {"country_id": 44, "slug": "costa_rica"},
+    "Croatia": {"country_id": 45, "slug": "croatia"},
+    "Cuba": {"country_id": 46, "slug": "cuba"},
+    "Curaçao and Sint Maarten": {"country_id": 1216, "slug": "curacao_sint_maarten"},
+    "Cyprus": {"country_id": 47, "slug": "cyprus"},
+    "Czech Republic": {"country_id": 48, "slug": "czech_republic"},
+    "Czechia": {"country_id": 530, "slug": "czechia"},
+    "Czechoslovakia": {"country_id": 49, "slug": "czechoslovakia"},
+    "Danzig": {"country_id": 1222, "slug": "danzig"},
+    "Denmark": {"country_id": 50, "slug": "denmark"},
+    "Djibouti": {"country_id": 51, "slug": "djibouti"},
+    "Dominica": {"country_id": 1202, "slug": "dominica"},
+    "Dominican Republic": {"country_id": 52, "slug": "dominican_republic"},
+    "East Africa": {"country_id": 53, "slug": "east_africa"}
+  },
+  "custom_matches": {
+    "China": {
+      "1 chiao": "1 Jiao",
+      "2 chiao": "2 jiao",
+      "5 chiao": "5 Jiao",
+      "0.5 miscal 5 fen": "5 Fen"
+    },
+    "Comoros": {
+      "5 santimat": "5 centimes",
+      "10 santimat": "10 centimes"
+    },
+    "Cook Islands": {
+      "50 tene": "50 cents"
+    },
+    "Croatia": {
+      "2 kune": "2 kuna",
+      "2 lipe": "2 lipa"
+    },
+    "Czech Republic": {
+      "5 korun": "5 koruny",
+      "10 korun": "10 koruny",
+      "20 korun": "20 koruny",
+      "50 korun": "50 koruny",
+      "10 haleru": "10 haléře",
+      "20 haleru": "20 haléře",
+      "50 haleru": "50 haléře"
+    },
+    "Czechia": {
+      "5 korun": "5 koruny",
+      "10 korun": "10 koruny",
+      "20 korun": "20 koruny",
+      "50 korun": "50 koruny",
+      "10 haleru": "10 haléře",
+      "20 haleru": "20 haléře",
+      "50 haleru": "50 haléře"
+    },
+    "Czechoslovakia": {
+      "5 korun": "5 koruny",
+      "10 korun": "10 koruny",
+      "20 korun": "20 koruny",
+      "50 korun": "50 koruny",
+      "5 haleru": "5 haléře",
+      "10 haleru": "10 haléře",
+      "20 haleru": "20 haléře",
+      "25 haleru": "25 haléře",
+      "50 haleru": "50 haléře"
+    }
+  }
+}

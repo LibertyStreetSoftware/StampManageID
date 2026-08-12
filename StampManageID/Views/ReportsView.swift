@@ -240,7 +240,7 @@ struct ReportsView: View {
 
     private var reportCollectionSelectionTitle: String {
         guard !selectedReportCollectionIDs.isEmpty else {
-            return "All Collections"
+            return String(localized: "All Collections")
         }
 
         if selectedReportCollectionIDs.count == 1,

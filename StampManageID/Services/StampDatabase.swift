@@ -100,8 +100,8 @@ final class StampDatabase {
             cancel_type, centering, faults, grading_service, certification_number,
             condition_comments, plate_number, variety, text_on_stamp, asking_price,
             estimated_value, short_desc, rarity, historical_notes, interesting_facts, condition,
-            designers, stamp_size_mm, gum_type, topic1, topic2, topic3, AlbumPage, xColumn, yRow
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            designers, stamp_size_mm, gum_type, topic1, topic2, topic3, AlbumPage, xColumn, yRow, localizations_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
         """
 
         var statement: OpaquePointer?
@@ -158,6 +158,7 @@ final class StampDatabase {
         bind(1, to: statement, at: &index)
         bind(1, to: statement, at: &index)
         bind(1, to: statement, at: &index)
+        bind(Self.localizationJSON(for: identification.localizations), to: statement, at: &index)
 
         guard sqlite3_step(statement) == SQLITE_DONE else {
             throw StampDatabaseError.executeFailed(lastError)
@@ -177,7 +178,7 @@ final class StampDatabase {
                cancel_type, centering, faults, grading_service, certification_number,
                condition_comments, plate_number, variety, text_on_stamp, asking_price,
                estimated_value, short_desc, rarity, historical_notes, interesting_facts, condition,
-               designers, stamp_size_mm, gum_type, topic1, topic2, topic3, AlbumPage, xColumn, yRow
+               designers, stamp_size_mm, gum_type, topic1, topic2, topic3, AlbumPage, xColumn, yRow, localizations_json
         FROM stamps
         WHERE collectionid = ?
         ORDER BY datetime(created_at) DESC;
@@ -230,7 +231,8 @@ final class StampDatabase {
                 gumType: text(statement, 40),
                 topic1: text(statement, 41),
                 topic2: text(statement, 42),
-                topic3: text(statement, 43)
+                topic3: text(statement, 43),
+                localizations: Self.decodeLocalizations(from: text(statement, 47))
             )
 
             records.append(
@@ -559,10 +561,14 @@ final class StampDatabase {
         try ensureDailyStatsRow(for: Self.dayString(from: Date()))
     }
 
-    func updateStampCountry(id: Int, country: String) throws {
+    func updateStampCountry(id: Int, country: String, localizations: [String: [String: String]]) throws {
         try ensureOpen()
         let now = ISO8601DateFormatter().string(from: Date())
-        let sql = "UPDATE stamps SET country = ?, updated_at = ? WHERE id = ?;"
+        var updatedLocalizations = localizations
+        for languageCode in updatedLocalizations.keys {
+            updatedLocalizations[languageCode]?["country"] = nil
+        }
+        let sql = "UPDATE stamps SET country = ?, localizations_json = ?, updated_at = ? WHERE id = ?;"
 
         var statement: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
@@ -572,6 +578,7 @@ final class StampDatabase {
 
         var index: Int32 = 1
         bind(country, to: statement, at: &index)
+        bind(Self.localizationJSON(for: updatedLocalizations), to: statement, at: &index)
         bind(now, to: statement, at: &index)
         sqlite3_bind_int64(statement, index, sqlite3_int64(id))
 
@@ -778,7 +785,8 @@ final class StampDatabase {
             albumID TEXT,
             AlbumPage INTEGER DEFAULT 1,
             xColumn INTEGER DEFAULT 1,
-            yRow INTEGER DEFAULT 1
+            yRow INTEGER DEFAULT 1,
+            localizations_json TEXT
         );
         """
 
@@ -1106,6 +1114,7 @@ final class StampDatabase {
         try addColumnIfNeeded(named: "AlbumPage", definition: "INTEGER DEFAULT 1")
         try addColumnIfNeeded(named: "xColumn", definition: "INTEGER DEFAULT 1")
         try addColumnIfNeeded(named: "yRow", definition: "INTEGER DEFAULT 1")
+        try addColumnIfNeeded(named: "localizations_json", definition: "TEXT")
         try backfillAlbumPositionDefaultsIfNeeded()
         try backfillStampCollectionIDsIfNeeded()
     }
@@ -1254,6 +1263,18 @@ final class StampDatabase {
     private func bind(_ value: String, to statement: OpaquePointer?, at index: inout Int32) {
         sqlite3_bind_text(statement, index, value, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
         index += 1
+    }
+
+    private static func localizationJSON(for localizations: [String: [String: String]]) -> String {
+        guard !localizations.isEmpty,
+              let data = try? JSONEncoder().encode(localizations) else { return "" }
+        return String(data: data, encoding: .utf8) ?? ""
+    }
+
+    private static func decodeLocalizations(from json: String) -> [String: [String: String]] {
+        guard let data = json.data(using: .utf8),
+              let localizations = try? JSONDecoder().decode([String: [String: String]].self, from: data) else { return [:] }
+        return localizations
     }
 
     private func bind(_ value: Bool, to statement: OpaquePointer?, at index: inout Int32) {

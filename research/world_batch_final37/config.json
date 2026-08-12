@@ -1,0 +1,173 @@
+{
+  "countries": {
+    "Sri Lanka": {"country_id": 166, "slug": "sri_lanka"},
+    "Sudan": {"country_id": 167, "slug": "sudan"},
+    "Suriname": {"country_id": 168, "slug": "suriname"},
+    "Sweden": {"country_id": 169, "slug": "sweden"},
+    "Switzerland": {"country_id": 170, "slug": "switzerland"},
+    "Syria": {"country_id": 171, "slug": "syria"},
+    "São Tomé and Príncipe": {"country_id": 517, "slug": "sao_tome_principe"},
+    "Taiwan": {"country_id": 172, "slug": "taiwan"},
+    "Tajikistan": {"country_id": 173, "slug": "tajikistan"},
+    "Tanzania": {"country_id": 174, "slug": "tanzania"},
+    "Thailand": {"country_id": 175, "slug": "thailand"},
+    "Tibet": {"country_id": 1230, "slug": "tibet"},
+    "Timor-Leste": {"country_id": 513, "slug": "timor_leste"},
+    "Togo": {"country_id": 176, "slug": "togo"},
+    "Tonga": {"country_id": 177, "slug": "tonga"},
+    "Transnistria": {"country_id": 1219, "slug": "transnistria"},
+    "Trinidad and Tobago": {"country_id": 178, "slug": "trinidad_tobago"},
+    "Tunisia": {"country_id": 179, "slug": "tunisia"},
+    "Turkey": {"country_id": 180, "slug": "turkey"},
+    "Turkmenistan": {"country_id": 181, "slug": "turkmenistan"},
+    "Tuva": {"country_id": 1231, "slug": "tuva"},
+    "Tuvalu": {"country_id": 182, "slug": "tuvalu"},
+    "Uganda": {"country_id": 183, "slug": "uganda"},
+    "Ukraine": {"country_id": 184, "slug": "ukraine"},
+    "United Arab Emirates": {"country_id": 185, "slug": "united_arab_emirates"},
+    "Uruguay": {"country_id": 186, "slug": "uruguay"},
+    "Uzbekistan": {"country_id": 187, "slug": "uzbekistan"},
+    "Vanuatu": {"country_id": 1212, "slug": "vanuatu"},
+    "Vatican City": {"country_id": 188, "slug": "vatican_city"},
+    "Venezuela": {"country_id": 189, "slug": "venezuela"},
+    "Vietnam": {"country_id": 190, "slug": "vietnam"},
+    "Western African States": {"country_id": 1191, "slug": "western_african_states"},
+    "Yemen": {"country_id": 567, "slug": "yemen"},
+    "Yugoslavia": {"country_id": 192, "slug": "yugoslavia"},
+    "Zambia": {"country_id": 193, "slug": "zambia"},
+    "Zanzibar": {"country_id": 1232, "slug": "zanzibar"},
+    "Zimbabwe": {"country_id": 194, "slug": "zimbabwe"}
+  },
+  "custom_matches": {
+    "Sudan": {
+      "1 qirsh": "1 piastre",
+      "2 qirsh": "2 piastres",
+      "5 qirsh": "5 piastres",
+      "10 qirsh": "10 piastres",
+      "20 qirsh": "20 piastres",
+      "25 qirsh": "25 piastres",
+      "50 qirsh": "50 piastres",
+      "100 qirsh": "1 pound"
+    },
+    "Suriname": {
+      "1 gulden": "1 guilder"
+    },
+    "Switzerland": {
+      "0.5 franc": "1/2 Franc"
+    },
+    "Syria": {
+      "0.5 qirsh piastre": "½ piastre",
+      "1 qirsh piastre": "1 piastre",
+      "2 qirsh piastres": "2 piastres",
+      "2.5 qirsh": "2½ piastres",
+      "5 qirsh": "5 piastres",
+      "10 qirsh": "10 piastres",
+      "25 qirsh": "25 piastres",
+      "50 qirsh": "50 piastres",
+      "0.5 pound": "50 piastres"
+    },
+    "Taiwan": {
+      "0.5 new dollar": "50 cents",
+      "1 new dollar": "1 dollar",
+      "5 new dollars": "5 dollars",
+      "10 new dollars": "10 dollars",
+      "20 new dollars": "20 dollars",
+      "50 new dollars": "50 dollars"
+    },
+    "Tanzania": {
+      "1 shilingi": "1 shilling",
+      "5 shilingi": "5 shillings",
+      "10 shilingi": "10 shillings",
+      "20 shilingi": "20 shillings",
+      "50 shilingi": "50 shillings",
+      "100 shilingi": "100 shillings",
+      "200 shilingi": "200 shillings",
+      "500 shilingi": "500 shillings",
+      "5 senti": "5 cents",
+      "10 senti": "10 cents",
+      "20 senti": "20 cents",
+      "50 senti": "50 cents"
+    },
+    "Timor-Leste": {
+      "10 avos": "10 centavos",
+      "20 avos": "20 centavos",
+      "50 avos": "50 centavos"
+    },
+    "Turkey": {
+      "1 yeni kurus": "1 kuruş",
+      "5 yeni kurus": "5 kuruş",
+      "10 yeni kurus": "10 kuruş",
+      "25 yeni kurus": "25 kuruş",
+      "50 yeni kurus": "50 kuruş",
+      "1 yeni lira": "1 lira"
+    },
+    "Turkmenistan": {
+      "1 tenne": "1 tenge",
+      "2 tenne": "2 tenge",
+      "5 tenne": "5 tenge",
+      "10 tenne": "10 tenge",
+      "20 tenne": "20 tenge",
+      "50 tenne": "50 tenge"
+    },
+    "Ukraine": {
+      "2 hryvni": "2 hryvnias",
+      "5 hryven": "5 hryvnias",
+      "10 hryven": "10 hryvnias",
+      "50 kopiiok": "50 kopiykas"
+    },
+    "Uzbekistan": {
+      "50 so m": "50 sum",
+      "100 so m": "100 sum",
+      "200 so m": "200 sum",
+      "500 so m": "500 sum",
+      "1000 so m": "1000 sum"
+    },
+    "Venezuela": {
+      "1 centavo": "1 céntimo",
+      "5 centavos": "5 céntimos",
+      "10 centavos": "10 céntimos",
+      "20 centavos": "20 céntimos",
+      "50 centavos": "50 céntimos"
+    },
+    "Western African States": {
+      "1 franc cfa": "1 CFA franc",
+      "5 francs cfa": "5 CFA Francs",
+      "10 francs cfa": "10 CFA Francs",
+      "25 francs cfa": "25 CFA Francs",
+      "50 francs cfa": "50 CFA Francs",
+      "100 francs cfa": "100 CFA Francs",
+      "200 francs cfa": "200 CFA Francs",
+      "250 francs cfa": "250 CFA francs",
+      "500 francs cfa": "500 CFA Francs"
+    },
+    "Yemen": {
+      "1 buqshah": "1 buqsha",
+      "2 buqshah": "2 buqshas",
+      "5 buqshah": "5 buqshas",
+      "10 buqshah": "10 buqshas",
+      "20 buqshah": "20 buqshas",
+      "0.25 riyal": "¼ rial",
+      "0.5 ahmadi riyal": "½ rial",
+      "0.5 riyal": "½ rial",
+      "1 ahmadi riyal": "1 rial",
+      "1 riyal": "1 rial"
+    },
+    "Yugoslavia": {
+      "1 novi dinar": "1 dinar",
+      "2 dinara": "2 dinars",
+      "5 dinara": "5 dinars",
+      "10 dinara": "10 dinars",
+      "20 dinara": "20 dinars",
+      "50 dinara": "50 dinars",
+      "100 dinara": "100 dinars"
+    },
+    "Zanzibar": {
+      "pysa": "1 Pysa"
+    },
+    "Zimbabwe": {
+      "1 zig": "1 Zimbabwe Gold",
+      "2 zig": "2 Zimbabwe Gold",
+      "5 zig": "5 Zimbabwe Gold"
+    }
+  }
+}

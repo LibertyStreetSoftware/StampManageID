@@ -1,0 +1,61 @@
+{
+  "countries": {
+    "Azerbaijan": {"country_id": 14, "slug": "azerbaijan"},
+    "Bahamas": {"country_id": 15, "slug": "bahamas"},
+    "Bahrain": {"country_id": 16, "slug": "bahrain"},
+    "Bangladesh": {"country_id": 17, "slug": "bangladesh"},
+    "Barbados": {"country_id": 18, "slug": "barbados"},
+    "Belarus": {"country_id": 19, "slug": "belarus"},
+    "Belgium": {"country_id": 20, "slug": "belgium"},
+    "Belize": {"country_id": 21, "slug": "belize"},
+    "Benin": {"country_id": 1200, "slug": "benin"},
+    "Bermuda": {"country_id": 22, "slug": "bermuda"},
+    "Bhutan": {"country_id": 23, "slug": "bhutan"},
+    "Biafra": {"country_id": 1221, "slug": "biafra"},
+    "Bolivia": {"country_id": 24, "slug": "bolivia"},
+    "Bosnia and Herzegovina": {"country_id": 25, "slug": "bosnia_herzegovina"},
+    "Botswana": {"country_id": 26, "slug": "botswana"},
+    "Brazil": {"country_id": 27, "slug": "brazil"},
+    "British Virgin Islands": {"country_id": 509, "slug": "british_virgin_islands"},
+    "British West Africa": {"country_id": 505, "slug": "british_west_africa"},
+    "Brunei": {"country_id": 28, "slug": "brunei"},
+    "Bulgaria": {"country_id": 29, "slug": "bulgaria"}
+  },
+  "custom_matches": {
+    "Azerbaijan": {
+      "1 qapik": "1 qəpik",
+      "3 qapiks": "3 qəpik",
+      "5 qapiks": "5 qəpik",
+      "10 qapiks": "10 qəpik",
+      "20 qapiks": "20 qəpik",
+      "50 qapiks": "50 qəpik"
+    },
+    "Belarus": {
+      "1 rouble": "1 ruble",
+      "2 roubles": "2 rubles"
+    },
+    "Belgium": {
+      "1 belga 5 francs": "5 francs",
+      "2 belga 10 francs": "10 francs",
+      "4 belga 20 francs": "20 francs"
+    },
+    "Bhutan": {
+      "5 chetrums": "5 chhertum",
+      "10 chetrums": "10 chhertum",
+      "20 chetrums": "20 chhertum",
+      "25 chetrums": "25 chhertum"
+    },
+    "Bosnia and Herzegovina": {
+      "1 konvertibilna marka": "1 convertible mark",
+      "2 konvertibilne marke": "2 convertible marks",
+      "5 konvertibilnih maraka": "5 convertible marks",
+      "5 feninga": "5 fenings",
+      "10 feninga": "10 fenings",
+      "20 feninga": "20 fenings",
+      "50 feninga": "50 fenings"
+    },
+    "Brunei": {
+      "1 ringgit dollar": "1 dollar"
+    }
+  }
+}

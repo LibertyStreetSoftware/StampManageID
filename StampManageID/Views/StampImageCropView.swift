@@ -249,9 +249,9 @@ private enum StampCropAspectMode: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .original: "ORIGINAL"
-        case .freeform: "FREEFORM"
-        case .square: "SQUARE"
+        case .original: String(localized: "ORIGINAL")
+        case .freeform: String(localized: "FREEFORM")
+        case .square: String(localized: "SQUARE")
         case .portrait916: "9:16"
         case .portrait810: "8:10"
         }

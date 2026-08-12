@@ -17,6 +17,7 @@ struct IdentificationResultView: View {
     @State private var errorMessage: String?
     @State private var isSaving = false
     @State private var isPreparingShare = false
+    @State private var isShowingDiscardConfirmation = false
 
     private var selectedIdentification: StampIdentification {
         guard result.identifications.indices.contains(selectedIdentificationIndex) else {
@@ -30,7 +31,7 @@ struct IdentificationResultView: View {
     }
 
     private var saveButtonTitle: String {
-        result.hasMultipleIdentifications ? "Save All" : "Save"
+        result.hasMultipleIdentifications ? String(localized: "Save All") : String(localized: "Save")
     }
 
     var body: some View {
@@ -119,7 +120,18 @@ struct IdentificationResultView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Done") { dismiss() }
+                    Button {
+                        isShowingDiscardConfirmation = true
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.red)
+                            .frame(width: 38, height: 38)
+                            .background(Color.red.opacity(0.12), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Discard identification")
+                    .accessibilityHint("Shows a confirmation before discarding this result")
                 }
 
                 ToolbarItem(placement: .topBarTrailing) {
@@ -137,6 +149,18 @@ struct IdentificationResultView: View {
                     }
                     .disabled(isSaving)
                 }
+            }
+            .confirmationDialog(
+                "Discard Identification?",
+                isPresented: $isShowingDiscardConfirmation,
+                titleVisibility: .visible
+            ) {
+                Button("Discard", role: .destructive) {
+                    dismiss()
+                }
+                Button("Keep Editing", role: .cancel) {}
+            } message: {
+                Text("This identification will be lost if you discard it.")
             }
             .safeAreaInset(edge: .bottom, alignment: .trailing) {
                 Button {

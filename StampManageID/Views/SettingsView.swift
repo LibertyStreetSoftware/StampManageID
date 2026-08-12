@@ -127,12 +127,12 @@ struct SettingsView: View {
 
     private var subscriptionTimeLeftText: String {
         guard let expirationDate = appState.subscriptionExpirationDate else {
-            return "No expiration"
+            return String(localized: "No expiration")
         }
 
         let secondsRemaining = expirationDate.timeIntervalSinceNow
         guard secondsRemaining > 0 else {
-            return "Expired"
+            return String(localized: "Expired")
         }
 
         let calendar = Calendar.current
@@ -141,10 +141,13 @@ struct SettingsView: View {
         let days = calendar.dateComponents([.day], from: startOfToday, to: startOfExpirationDay).day ?? 0
 
         if days <= 0 {
-            return "Less than 1 day"
+            return String(localized: "Less than 1 day")
         }
 
-        return "\(days) day\(days == 1 ? "" : "s")"
+        if days == 1 {
+            return String(localized: "1 day remaining")
+        }
+        return String(localized: "\(days) days remaining")
     }
 
     private var websiteURL: URL? {

@@ -390,9 +390,9 @@ private enum PickerTarget: String {
     var title: String {
         switch self {
         case .obverse:
-            return "Obverse"
+            return String(localized: "Obverse")
         case .reverse:
-            return "Reverse"
+            return String(localized: "Reverse")
         }
     }
 }

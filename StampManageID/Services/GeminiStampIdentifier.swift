@@ -134,16 +134,25 @@ final class GeminiStampIdentifier {
 
     private static func prompt(_ basePrompt: String, localizedFor locale: Locale) -> String {
         let localeIdentifier = locale.identifier
-        let languageCode = locale.language.languageCode?.identifier
-            ?? Locale.preferredLanguages.first.flatMap { Locale(identifier: $0).language.languageCode?.identifier }
-            ?? "en"
-        let englishLanguageName = Locale(identifier: "en").localizedString(forLanguageCode: languageCode) ?? languageCode
-
         return """
         \(basePrompt.trimmingCharacters(in: .whitespacesAndNewlines))
 
         Localization Rule:
-        The user's current app/device locale is \(localeIdentifier). Return all human-readable string values in \(englishLanguageName). Keep the JSON field names exactly as specified in English. Treat `topic1`, `topic2`, and `topic3` as canonical taxonomy identifiers: return their exact English values from the Official Topic List because the app localizes those values for display. Do not translate text that is physically printed on the stamp; transcribe printed stamp text in `text_on_stamp` exactly as seen. Keep catalog abbreviations, grading abbreviations, measurements, certification numbers, and currency codes in their standard philatelic form.
+        The user's current app/device locale is \(localeIdentifier), but the response must be language-stable so saved records can be displayed after the app language changes.
+        Return every existing top-level field in canonical English. In particular, `country`, `category`, `stamp_category`, `condition`, `topic1`, `topic2`, and `topic3` must always use stable English values suitable for storage, grouping, and filtering. Treat `topic1`, `topic2`, and `topic3` as canonical taxonomy identifiers and return their exact English values from the Official Topic List.
+
+        In every stamp object, add this additional object:
+        "localizations": {
+          "fr": {
+            "category": "...", "stamp_category": "...", "country": "...", "issuer_type": "...",
+            "denomination": "...", "color": "...", "design_subject": "...", "format": "...",
+            "printing_method": "...", "cancel_type": "...", "centering": "...", "faults": "...",
+            "condition_comments": "...", "variety": "...", "short_desc": "...",
+            "historical_notes": "...", "interesting_facts": "...", "condition": "...",
+            "designers": "...", "gum_type": "..."
+          }
+        }
+        Fill each `fr` value with a natural French translation of the corresponding canonical English top-level value. Do not translate text physically printed on the stamp; `text_on_stamp`, catalog abbreviations, grading abbreviations, measurements, certification numbers, prices, and currency codes stay in their standard philatelic form. Do not omit `localizations`, even when the current locale is English.
         """
     }
 

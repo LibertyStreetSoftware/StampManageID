@@ -26,22 +26,22 @@ enum SubscriptionState: Equatable {
     var displayValue: String {
         switch self {
         case .notConfigured:
-            return "Not configured"
+            return String(localized: "Not configured")
         case .checking:
-            return "Checking..."
+            return String(localized: "Checking...")
         case .active:
-            return "Active"
+            return String(localized: "Active")
         case .inactive:
-            return "Inactive"
+            return String(localized: "Inactive")
         case .failed:
-            return "Error"
+            return String(localized: "Error")
         }
     }
 
     var message: String? {
         switch self {
         case .notConfigured:
-            return "Add your RevenueCat public SDK key and entitlement identifier in SubscriptionService.swift."
+            return String(localized: "Add your RevenueCat public SDK key and entitlement identifier in SubscriptionService.swift.")
         case .failed(let message):
             return message
         default:

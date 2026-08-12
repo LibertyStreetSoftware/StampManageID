@@ -31,16 +31,20 @@ struct SavedListView: View {
             let stamp = record.identification
             return [
                 stamp.country,
+                stamp.displayCountry,
                 stamp.category,
                 stamp.stampCategory,
                 stamp.designSubject,
+                stamp.localizedValue(for: "design_subject", fallback: stamp.designSubject),
                 stamp.textOnStamp,
                 stamp.topic1,
                 stamp.topic2,
                 stamp.topic3,
                 stamp.localizedTopics.joined(separator: " "),
                 stamp.shortDesc,
+                stamp.displayTitle,
                 stamp.interestingFacts,
+                stamp.localizedValue(for: "interesting_facts", fallback: stamp.interestingFacts),
                 stamp.denomination,
                 stamp.year
             ].joined(separator: " ").localizedCaseInsensitiveContains(searchText)
@@ -131,7 +135,7 @@ struct SavedListView: View {
                 return record.identification.country.isEmpty ? "Unknown Country" : record.identification.country
             case .countryAndCategory:
                 let country = record.identification.country.isEmpty ? "Unknown Country" : record.identification.country
-                let category = record.identification.displayCategory.isEmpty ? "Uncategorized" : record.identification.displayCategory
+                let category = record.identification.canonicalDisplayCategory.isEmpty ? "Uncategorized" : record.identification.canonicalDisplayCategory
                 return "\(country) - \(category)"
             case .topic:
                 return selectedTopic ?? "Topic"
@@ -358,7 +362,7 @@ struct SavedListView: View {
                     Text("No categories")
                 } else {
                     ForEach(assignedStampCategoriesByCountry, id: \.country) { group in
-                        Section(group.country) {
+                        Section(countryDisplayName(group.country)) {
                             ForEach(group.categories, id: \.category) { item in
                                 Button {
                                     grouping = .countryAndCategory
@@ -367,7 +371,7 @@ struct SavedListView: View {
                                     selectedStampCategory = item.category
                                     selectedTopic = nil
                                 } label: {
-                                    let title = "  \(item.category) (\(item.count))"
+                                    let title = "  \(categoryDisplayName(item.category, country: group.country)) (\(item.count))"
                                     if selectedCategoryCountry == group.country && selectedStampCategory == item.category {
                                         Label(title, systemImage: "checkmark")
                                     } else {
@@ -454,31 +458,42 @@ struct SavedListView: View {
         case .topic:
             return localizedTopicName(title)
         case .countryAndCategory:
-            return title
+            let parts = title.components(separatedBy: " - ")
+            guard parts.count == 2 else { return title }
+            return "\(countryDisplayName(parts[0])) - \(categoryDisplayName(parts[1], country: parts[0]))"
         }
     }
 
     private func countryDisplayName(_ country: String) -> String {
-        guard let flag = flagEmoji(for: country) else { return country }
-        return "\(flag) \(country)"
+        let recordName = appState.savedStamps.first(where: { $0.identification.country == country })?.identification.displayCountry
+        guard let regionCode = regionCode(for: country) else { return recordName ?? country }
+        let localizedName = Locale.autoupdatingCurrent.localizedString(forRegionCode: regionCode) ?? recordName ?? country
+        guard let flag = flagEmoji(forRegionCode: regionCode) else { return localizedName }
+        return "\(flag) \(localizedName)"
     }
 
-    private func flagEmoji(for country: String) -> String? {
+    private func regionCode(for country: String) -> String? {
         let normalizedCountry = normalizedCountryName(country)
         guard normalizedCountry != normalizedCountryName("Unknown Country") else { return nil }
 
         if let overrideCode = countryCodeOverrides[normalizedCountry] {
-            return flagEmoji(forRegionCode: overrideCode)
+            return overrideCode
         }
 
         for regionCode in Locale.Region.isoRegions.map(\.identifier) {
             let localeName = Locale(identifier: "en_US").localizedString(forRegionCode: regionCode) ?? ""
             if normalizedCountryName(localeName) == normalizedCountry {
-                return flagEmoji(forRegionCode: regionCode)
+                return regionCode
             }
         }
 
         return nil
+    }
+
+    private func categoryDisplayName(_ category: String, country: String) -> String {
+        appState.savedStamps.first {
+            $0.identification.country == country && $0.identification.canonicalDisplayCategory == category
+        }?.identification.displayCategory ?? category
     }
 
     private func flagEmoji(forRegionCode regionCode: String) -> String? {
@@ -1076,11 +1091,14 @@ private enum AboutURL: Identifiable {
 private extension StampIdentification {
     var rowTitle: String {
         let yearPrefix = year.isEmpty ? "" : "\(year) "
-        let title = shortDesc.isEmpty ? designSubject : shortDesc
-        return yearPrefix + (title.isEmpty ? "Unidentified stamp" : title)
+        let title = displayTitle
+        return yearPrefix + (title.isEmpty ? String(localized: "Unidentified stamp") : title)
     }
 
     var rowDetail: String {
-        [condition, color].filter { !$0.isEmpty }.joined(separator: " - ")
+        [
+            localizedValue(for: "condition", fallback: condition),
+            localizedValue(for: "color", fallback: color)
+        ].filter { !$0.isEmpty }.joined(separator: " - ")
     }
 }

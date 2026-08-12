@@ -276,7 +276,11 @@ final class AppState: ObservableObject {
     }
 
     func updateCountry(for record: StampRecord, to country: String) throws {
-        try database.updateStampCountry(id: record.id, country: country)
+        try database.updateStampCountry(
+            id: record.id,
+            country: country,
+            localizations: record.identification.localizations
+        )
         refreshSavedStamps()
     }
 
