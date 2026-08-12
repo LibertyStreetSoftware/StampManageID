@@ -63,32 +63,32 @@ struct OnboardingView: View {
         OnboardingSlide(
             title: "Découvrez vos timbres",
             message: "Identifiez les timbres de votre collection et retrouvez leurs principales caractéristiques.",
-            imageName: nil,
+            imageName: "onboardingFR1",
             symbolFallback: "magnifyingglass"
         ),
         OnboardingSlide(
             title: "Identifiez-les en photo",
             message: "Photographiez un timbre pour obtenir son pays, son année, son état et sa rareté.",
-            imageName: nil,
+            imageName: "onboardingFR2",
             symbolFallback: "camera.viewfinder"
         ),
         OnboardingSlide(
             title: "Estimez leur valeur",
             message: "Consultez une estimation de la valeur marchande de vos timbres.",
-            imageName: nil,
+            imageName: "onboardingFR3",
             symbolFallback: "tag"
         ),
         OnboardingSlide(
             title: "Organisez votre collection",
             message: "Enregistrez vos timbres et parcourez votre collection par pays, catégorie ou thème.",
-            imageName: nil,
+            imageName: "onboardingFR4",
             symbolFallback: "tray.full"
         ),
         OnboardingSlide(
-            title: "Votre collection vous attend",
-            message: "Commencez à numériser et à gérer vos timbres avec StampManage ID.",
-            imageName: nil,
-            symbolFallback: "checkmark.seal"
+            title: "Nous développons des applications de philatélie depuis 2001 !",
+            message: "Consultez vos rapports et suivez l’évolution de votre collection.",
+            imageName: "onboardingFR5",
+            symbolFallback: "chart.bar"
         )
     ]
 
@@ -110,7 +110,7 @@ struct OnboardingView: View {
                             .ignoresSafeArea()
 
                         LinearGradient(
-                            colors: [Color.black.opacity(0.70), Color.black.opacity(0.82)],
+                            gradient: dimmingGradient(for: slide),
                             startPoint: .top,
                             endPoint: .bottom
                         )
@@ -192,6 +192,25 @@ struct OnboardingView: View {
         selection >= slides.count - 1
     }
 
+    private func dimmingGradient(for slide: OnboardingSlide) -> Gradient {
+        if slide.imageName == "onboardingFR3"
+            || slide.imageName == "onboardingFR4"
+            || slide.imageName == "onboardingFR5" {
+            return Gradient(stops: [
+                .init(color: Color.black.opacity(0.10), location: 0.00),
+                .init(color: Color.black.opacity(0.16), location: 0.48),
+                .init(color: Color.black.opacity(0.58), location: 0.68),
+                .init(color: Color.black.opacity(0.94), location: 1.00)
+            ])
+        }
+
+        if slide.imageName == "onboardingFR1" || slide.imageName == "onboardingFR2" {
+            return Gradient(colors: [Color.black.opacity(0.10), Color.black.opacity(0.30)])
+        }
+
+        return Gradient(colors: [Color.black.opacity(0.70), Color.black.opacity(0.82)])
+    }
+
     private func goNext() {
         if isLast {
             onComplete()
@@ -207,7 +226,7 @@ struct OnboardingView: View {
         GeometryReader { geometry in
             #if canImport(UIKit)
             if let imageName = slide.imageName {
-                if UIImage(named: imageName) != nil {
+                if imageName == "onboardingFR5" || UIImage(named: imageName) != nil {
                     fittedSlideImage(imageName, size: geometry.size)
                 } else {
                     missingImageFallback(imageName, symbolName: slide.symbolFallback, size: geometry.size)
@@ -227,13 +246,222 @@ struct OnboardingView: View {
 
     private func fittedSlideImage(_ imageName: String, size: CGSize) -> some View {
         ZStack {
-            Image(imageName)
+            Color.black
+
+            if imageName == "onboardingFR5" {
+                frenchHistorySlideArtwork(size: size)
+            } else if imageName == "onboardingFR3" || imageName == "onboardingFR4" {
+                frenchPhoneSlideArtwork(
+                    backgroundName: imageName,
+                    phoneImageName: "\(imageName)Phone",
+                    size: size
+                )
+            } else {
+                if imageName == "onboardingFR2" {
+                    Image(imageName)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: size.width, height: size.height)
+                        .accessibilityHidden(true)
+                }
+
+                Image(imageName)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: size.width, height: size.height)
+                    .offset(y: imageName == "onboardingFR2" ? -56 : 0)
+
+                if imageName == "onboardingFR2" {
+                    Circle()
+                        .fill(Color(red: 0.35, green: 0.72, blue: 0.91))
+                        .frame(width: size.width * 0.11, height: size.width * 0.11)
+                        .position(
+                            x: size.width * 0.537,
+                            y: size.height * 0.694 - 56
+                        )
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .clipped()
+    }
+
+    private func frenchHistorySlideArtwork(size: CGSize) -> some View {
+        let panelWidth = min(size.width * 0.86, 360)
+
+        return ZStack {
+            Color(red: 0.95, green: 0.95, blue: 0.92)
+
+            Image("onboardingFR5Stamp1")
+                .resizable()
+                .scaledToFit()
+                .frame(width: size.width * 0.72)
+                .rotationEffect(.degrees(-12))
+                .offset(x: -size.width * 0.30, y: -size.height * 0.34)
+
+            Image("onboardingFR5Stamp2")
+                .resizable()
+                .scaledToFit()
+                .frame(width: size.width * 0.50)
+                .rotationEffect(.degrees(9))
+                .offset(x: size.width * 0.32, y: -size.height * 0.32)
+
+            Image("onboardingFR5Stamp3")
+                .resizable()
+                .scaledToFit()
+                .frame(width: size.width * 0.66)
+                .rotationEffect(.degrees(7))
+                .offset(x: size.width * 0.36, y: size.height * 0.01)
+
+            Image("onboardingFR5Stamp4")
+                .resizable()
+                .scaledToFit()
+                .frame(width: size.width * 0.52)
+                .rotationEffect(.degrees(-8))
+                .offset(x: -size.width * 0.36, y: size.height * 0.05)
+
+            Image("onboardingFR5Stamp5")
+                .resizable()
+                .scaledToFit()
+                .frame(width: size.width * 0.42)
+                .rotationEffect(.degrees(11))
+                .offset(x: size.width * 0.34, y: size.height * 0.35)
+
+            Image("onboardingFR5Stamp6")
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .frame(width: size.width * 0.40)
+                .rotationEffect(.degrees(-10))
+                .offset(x: -size.width * 0.35, y: size.height * 0.36)
+
+            Color.white.opacity(0.62)
+
+            VStack(spacing: -18) {
+                framedHistoryImage(
+                    "onboardingFR5Web",
+                    width: panelWidth,
+                    height: size.height * 0.30,
+                    fitEntireImage: true
+                )
+
+                polaroidHistoryImage(
+                    width: panelWidth * 0.88,
+                    height: size.height * 0.225
+                )
+                .rotationEffect(.degrees(-2.2))
+                .offset(x: -4)
+                .zIndex(1)
+            }
+            .offset(y: -size.height * 0.18)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func framedHistoryImage(
+        _ imageName: String,
+        width: CGFloat,
+        height: CGFloat,
+        fitEntireImage: Bool = false
+    ) -> some View {
+        ZStack {
+            Color.white
+
+            if fitEntireImage {
+                Image(imageName)
+                    .resizable()
+                    .scaledToFit()
+                    .padding(8)
+            } else {
+                Image(imageName)
+                    .resizable()
+                    .scaledToFill()
+            }
+        }
+            .frame(width: width, height: height)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(Color.stampBlue.opacity(0.90), lineWidth: 4)
+            }
+            .shadow(color: .black.opacity(0.22), radius: 10, y: 6)
+    }
+
+    private func polaroidHistoryImage(width: CGFloat, height: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            Image("onboardingFR5Computer")
+                .resizable()
+                .scaledToFill()
+                .frame(width: width - 22, height: height * 0.72)
+                .clipped()
+                .padding(.top, 11)
+
+            ZStack {
+                Color(red: 0.96, green: 0.95, blue: 0.90)
+
+                Text("2001")
+                    .font(.system(size: 24, weight: .medium, design: .rounded))
+                    .italic()
+                    .foregroundStyle(Color.black.opacity(0.62))
+                    .rotationEffect(.degrees(-3))
+                    .offset(x: 5, y: -1)
+            }
+            .frame(height: height * 0.28 - 11)
+        }
+        .frame(width: width, height: height)
+        .background(Color(red: 0.97, green: 0.96, blue: 0.91))
+        .overlay {
+            Rectangle()
+                .stroke(Color.black.opacity(0.10), lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.34), radius: 11, x: 3, y: 9)
+    }
+
+    private func frenchPhoneSlideArtwork(
+        backgroundName: String,
+        phoneImageName: String,
+        size: CGSize
+    ) -> some View {
+        let phoneWidth = min(size.width * 0.70, 310)
+        let phoneHeight = phoneWidth * 2.17
+        let phoneCornerRadius = phoneWidth * 0.14
+
+        return ZStack {
+            Image(backgroundName)
                 .resizable()
                 .scaledToFill()
                 .frame(width: size.width, height: size.height)
                 .clipped()
+
+            ZStack {
+                RoundedRectangle(cornerRadius: phoneCornerRadius, style: .continuous)
+                    .fill(Color.black)
+
+                Image(phoneImageName)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: phoneWidth - 12, height: phoneHeight - 12)
+                    .clipShape(
+                        RoundedRectangle(
+                            cornerRadius: phoneCornerRadius - 6,
+                            style: .continuous
+                        )
+                    )
+
+                Capsule()
+                    .fill(Color.black)
+                    .frame(width: phoneWidth * 0.31, height: phoneWidth * 0.085)
+                    .offset(y: -phoneHeight * 0.455)
+
+                RoundedRectangle(cornerRadius: phoneCornerRadius, style: .continuous)
+                    .stroke(Color.white.opacity(0.20), lineWidth: 1)
+            }
+            .frame(width: phoneWidth, height: phoneHeight)
+            .shadow(color: .black.opacity(0.48), radius: 18, y: 12)
+            .offset(y: -size.height * 0.075)
         }
-        .frame(width: size.width, height: size.height)
+        .accessibilityHidden(true)
     }
 
     private func frenchPlaceholderArtwork(for slide: OnboardingSlide, size: CGSize) -> some View {
@@ -257,7 +485,7 @@ struct OnboardingView: View {
                     .frame(width: min(size.width * 0.34, 150))
                     .foregroundStyle(.white)
 
-                Text("Illustration à venir")
+                Text("Illustration coming soon")
                     .font(.headline)
                     .foregroundStyle(.white)
                     .padding(.horizontal, 18)

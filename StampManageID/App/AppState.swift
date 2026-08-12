@@ -42,7 +42,7 @@ final class AppState: ObservableObject {
     @Published var selectedCollectionID: Int?
     @Published var dailyStampStats: DailyStampStats = .empty
     @Published var countryNames: [String] = []
-    @Published var databaseStatus = "Not loaded"
+    @Published var databaseStatus = String(localized: "Not loaded")
     @Published var subscriptionState: SubscriptionState = .notConfigured
     @Published var hasActiveSubscription = false
     @Published var subscriptionExpirationDate: Date?
@@ -94,7 +94,7 @@ final class AppState: ObservableObject {
     func prepareDatabase() {
         do {
             try database.prepare()
-            databaseStatus = "Ready"
+            databaseStatus = String(localized: "Ready")
             refreshStampCollections()
             resetDailyStatsIfNeeded()
             refreshStampAlbums()
@@ -234,7 +234,7 @@ final class AppState: ObservableObject {
 
     func deleteStampCollection(_ collection: StampCollection) throws {
         guard stampCollections.count > 1 else {
-            throw StampDatabaseError.executeFailed("At least one stamp collection must remain.")
+            throw StampDatabaseError.executeFailed(String(localized: "At least one stamp collection must remain."))
         }
 
         let deletedRecords = try database.deleteStampCollection(collectionID: collection.id)
@@ -318,7 +318,7 @@ final class AppState: ObservableObject {
         resetDailyStatsIfNeeded()
         refreshStampCollections()
         guard let selectedCollectionID else {
-            throw StampDatabaseError.executeFailed("No stamp collection is available.")
+            throw StampDatabaseError.executeFailed(String(localized: "No stamp collection is available."))
         }
         let recordID = try database.save(
             identification: identification,

@@ -153,7 +153,7 @@ enum PDFExporter {
                     withAttributes: rowDetailAttributes
                 )
 
-                pdfLocalized("Page %lld", pageNumber).draw(
+                pdfLocalized("Page %lld", Int64(pageNumber)).draw(
                     in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
                     withAttributes: subtotalAttributes.rightAligned
                 )
@@ -261,7 +261,7 @@ enum PDFExporter {
                     withAttributes: rowDetailAttributes
                 )
 
-                pdfLocalized("Page %lld", pageNumber).draw(
+                pdfLocalized("Page %lld", Int64(pageNumber)).draw(
                     in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
                     withAttributes: subtotalAttributes.rightAligned
                 )
@@ -356,7 +356,7 @@ enum PDFExporter {
                     withAttributes: rowDetailAttributes
                 )
 
-                pdfLocalized("Page %lld", pageNumber).draw(
+                pdfLocalized("Page %lld", Int64(pageNumber)).draw(
                     in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
                     withAttributes: subtotalAttributes.rightAligned
                 )
@@ -466,7 +466,7 @@ enum PDFExporter {
                     withAttributes: rowDetailAttributes
                 )
 
-                pdfLocalized("Page %lld", pageNumber).draw(
+                pdfLocalized("Page %lld", Int64(pageNumber)).draw(
                     in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
                     withAttributes: subtotalAttributes.rightAligned
                 )
@@ -567,7 +567,7 @@ enum PDFExporter {
                     withAttributes: rowDetailAttributes
                 )
 
-                pdfLocalized("Page %lld", pageNumber).draw(
+                pdfLocalized("Page %lld", Int64(pageNumber)).draw(
                     in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
                     withAttributes: subtotalAttributes.rightAligned
                 )
@@ -649,7 +649,7 @@ enum PDFExporter {
                     withAttributes: rowDetailAttributes
                 )
 
-                pdfLocalized("Page %lld", pageNumber).draw(
+                pdfLocalized("Page %lld", Int64(pageNumber)).draw(
                     in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
                     withAttributes: subtotalAttributes.rightAligned
                 )
@@ -743,7 +743,7 @@ enum PDFExporter {
                     withAttributes: rowDetailAttributes
                 )
 
-                pdfLocalized("Page %lld", pageNumber).draw(
+                pdfLocalized("Page %lld", Int64(pageNumber)).draw(
                     in: CGRect(x: margins.left, y: y + 28, width: contentWidth, height: 16),
                     withAttributes: rowGroupAttributes.rightAligned
                 )
@@ -797,7 +797,7 @@ enum PDFExporter {
 
                         for record in rowGroup.records {
                             ensureSpace(88)
-                            pdfLocalized("Col %lld", record.xColumn).draw(
+                            pdfLocalized("Col %lld", Int64(record.xColumn)).draw(
                                 in: CGRect(x: margins.left + 24, y: y + 2, width: 46, height: 16),
                                 withAttributes: rowDetailAttributes
                             )
@@ -1042,7 +1042,7 @@ private struct PDFCountryGroup {
         if quantity == 1 {
             return pdfLocalized("1 stamp - %@", PDFReportValue.formatted(totalValue))
         }
-        return pdfLocalized("%lld stamps - %@", quantity, PDFReportValue.formatted(totalValue))
+        return pdfLocalized("%lld stamps - %@", Int64(quantity), PDFReportValue.formatted(totalValue))
     }
 }
 
@@ -1062,7 +1062,7 @@ private struct PDFCategoryGroup {
     }
 
     var summaryText: String {
-        pdfLocalized("%lld - %@", quantity, PDFReportValue.formatted(totalValue))
+        pdfLocalized("%lld - %@", Int64(quantity), PDFReportValue.formatted(totalValue))
     }
 }
 
@@ -1080,7 +1080,7 @@ private struct PDFTopicGroup {
     }
 
     var summaryText: String {
-        quantity == 1 ? pdfLocalized("1 stamp") : pdfLocalized("%lld stamps", quantity)
+        quantity == 1 ? pdfLocalized("1 stamp") : pdfLocalized("%lld stamps", Int64(quantity))
     }
 }
 
@@ -1148,7 +1148,7 @@ private struct PDFEraGroup {
         if records.count == 1 {
             return pdfLocalized("1 stamp - %@", totalValue)
         }
-        return pdfLocalized("%lld stamps - %@", records.count, totalValue)
+        return pdfLocalized("%lld stamps - %@", Int64(records.count), totalValue)
     }
 
     func contains(year: Int) -> Bool {
@@ -1183,7 +1183,7 @@ private struct PDFDecadeGroup {
         if quantity == 1 {
             return pdfLocalized("1 stamp - %@", PDFReportValue.formatted(totalValue))
         }
-        return pdfLocalized("%lld stamps - %@", quantity, PDFReportValue.formatted(totalValue))
+        return pdfLocalized("%lld stamps - %@", Int64(quantity), PDFReportValue.formatted(totalValue))
     }
 }
 
@@ -1208,7 +1208,7 @@ private struct PDFAlbumGroup {
     }
 
     var summaryText: String {
-        quantity == 1 ? pdfLocalized("1 stamp") : pdfLocalized("%lld stamps", quantity)
+        quantity == 1 ? pdfLocalized("1 stamp") : pdfLocalized("%lld stamps", Int64(quantity))
     }
 }
 
@@ -1227,7 +1227,7 @@ private struct PDFAlbumPageGroup {
     }
 
     var title: String {
-        quantity == 1 ? pdfLocalized("Page %lld - 1 stamp", page) : pdfLocalized("Page %1$lld - %2$lld stamps", page, quantity)
+        quantity == 1 ? pdfLocalized("Page %lld - 1 stamp", Int64(page)) : pdfLocalized("Page %1$lld - %2$lld stamps", Int64(page), Int64(quantity))
     }
 }
 
@@ -1248,7 +1248,7 @@ private struct PDFAlbumRowGroup {
     }
 
     var title: String {
-        pdfLocalized("Row %lld", row)
+        pdfLocalized("Row %lld", Int64(row))
     }
 }
 
@@ -1277,7 +1277,7 @@ private struct PDFValueBreakdownGroup {
         if records.count == 1 {
             return pdfLocalized("1 stamp - %@", totalValue)
         }
-        return pdfLocalized("%lld stamps - %@", records.count, totalValue)
+        return pdfLocalized("%lld stamps - %@", Int64(records.count), totalValue)
     }
 
     func contains(value: Decimal, isFaceValue: Bool) -> Bool {
@@ -1420,7 +1420,7 @@ private extension StampIdentification {
     }
 
     var pdfReportGradingDetail: String {
-        let rarityText = rarity == 0 ? "" : pdfLocalized("Rarity %lld/10", rarity)
+        let rarityText = rarity == 0 ? "" : pdfLocalized("Rarity %lld/10", Int64(rarity))
         return [rarityText, centering, variety].filter { !$0.isEmpty }.joined(separator: " - ")
     }
 

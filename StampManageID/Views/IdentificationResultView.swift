@@ -124,10 +124,11 @@ struct IdentificationResultView: View {
                         isShowingDiscardConfirmation = true
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(.red)
-                            .frame(width: 38, height: 38)
-                            .background(Color.red.opacity(0.12), in: Circle())
+                            .font(.title2.weight(.semibold))
+                            .foregroundStyle(Color(.label))
+                            .frame(width: 44, height: 44)
+                            .background(Color(.systemBackground), in: Circle())
+                            .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Discard identification")

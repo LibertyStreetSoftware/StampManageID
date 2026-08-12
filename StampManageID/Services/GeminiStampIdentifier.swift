@@ -12,15 +12,15 @@ enum StampIdentificationError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .missingAPIKey:
-            return "Add your Gemini API key in Settings before identifying a stamp."
+            return String(localized: "Add your Gemini API key in Settings before identifying a stamp.")
         case .missingImage:
-            return "Please add a front image of the stamp before identifying it."
+            return String(localized: "Please add a front image of the stamp before identifying it.")
         case .missingPrompt:
-            return "The identification prompt could not be loaded."
+            return String(localized: "The identification prompt could not be loaded.")
         case .invalidResponse:
-            return "Gemini returned a response the app could not read."
+            return String(localized: "Gemini returned a response the app could not read.")
         case .malformedJSON:
-            return "Gemini returned text that was not valid JSON."
+            return String(localized: "Gemini returned text that was not valid JSON.")
         case .identificationFailed(let message):
             return message
         }

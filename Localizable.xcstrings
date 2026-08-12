@@ -58,6 +58,16 @@
         }
       }
     },
+    "%lld Collections" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld collections"
+          }
+        }
+      }
+    },
     "%lld days remaining" : {
       "localizations" : {
         "fr" : {
@@ -221,6 +231,9 @@
         }
       }
     },
+    "2001" : {
+
+    },
     "About" : {
       "localizations" : {
         "fr" : {
@@ -257,6 +270,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajouter une image de timbre"
+          }
+        }
+      }
+    },
+    "Add your Gemini API key in Settings before identifying a stamp." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajoutez votre clé API Gemini dans Réglages avant d’identifier un timbre."
           }
         }
       }
@@ -368,6 +391,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inventaire domestique AssetManage ID"
+          }
+        }
+      }
+    },
+    "At least one stamp collection must remain." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Au moins une collection de timbres doit rester."
           }
         }
       }
@@ -1038,6 +1071,26 @@
         }
       }
     },
+    "Gemini returned a response the app could not read." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gemini a renvoyé une réponse que l’app n’a pas pu lire."
+          }
+        }
+      }
+    },
+    "Gemini returned text that was not valid JSON." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gemini a renvoyé un texte qui n’était pas du JSON valide."
+          }
+        }
+      }
+    },
     "Generated %@" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1194,8 +1247,15 @@
         }
       }
     },
-    "Illustration à venir" : {
-
+    "Illustration coming soon" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Illustration à venir"
+          }
+        }
+      }
     },
     "Inactive" : {
       "localizations" : {
@@ -1451,6 +1511,16 @@
         }
       }
     },
+    "No stamp collection is available." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune collection de timbres n’est disponible."
+          }
+        }
+      }
+    },
     "No stamps assigned to an album were found." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1521,6 +1591,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Non configuré"
+          }
+        }
+      }
+    },
+    "Not loaded" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non chargée"
           }
         }
       }
@@ -1646,6 +1726,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Numéro de planche"
+          }
+        }
+      }
+    },
+    "Please add a front image of the stamp before identifying it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajoutez une image du recto du timbre avant de l’identifier."
           }
         }
       }
@@ -2535,6 +2625,16 @@
         }
       }
     },
+    "The bundled stampdata.db file could not be found." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le fichier stampdata.db inclus est introuvable."
+          }
+        }
+      }
+    },
     "The Contemporary / 21st Century" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2568,6 +2668,16 @@
         }
       }
     },
+    "The identification prompt could not be loaded." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’invite d’identification n’a pas pu être chargée."
+          }
+        }
+      }
+    },
     "The Late Classic Era" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2597,6 +2707,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "L’époque semi-moderne / Après-guerre"
+          }
+        }
+      }
+    },
+    "The stamp database could not be opened." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La base de données des timbres n’a pas pu être ouverte."
           }
         }
       }
@@ -2765,6 +2885,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Époque inconnue"
+          }
+        }
+      }
+    },
+    "Untitled Album" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Album sans titre"
           }
         }
       }

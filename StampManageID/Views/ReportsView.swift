@@ -248,7 +248,7 @@ struct ReportsView: View {
             return collection.name
         }
 
-        return "\(selectedReportCollectionIDs.count) Collections"
+        return String(localized: "\(selectedReportCollectionIDs.count) Collections")
     }
 
     private var rarityChartData: [RarityChartDataPoint] {

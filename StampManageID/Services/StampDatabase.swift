@@ -23,7 +23,7 @@ struct StampAlbum: Identifiable, Hashable {
         }
 
         let trimmedBrand = brandName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmedBrand.isEmpty ? "Untitled Album" : trimmedBrand
+        return trimmedBrand.isEmpty ? String(localized: "Untitled Album") : trimmedBrand
     }
 }
 
@@ -36,9 +36,9 @@ enum StampDatabaseError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .bundledDatabaseMissing:
-            return "The bundled stampdata.db file could not be found."
+            return String(localized: "The bundled stampdata.db file could not be found.")
         case .openFailed:
-            return "The stamp database could not be opened."
+            return String(localized: "The stamp database could not be opened.")
         case .executeFailed(let message), .prepareFailed(let message):
             return message
         }
