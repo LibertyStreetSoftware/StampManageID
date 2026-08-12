@@ -16,6 +16,12 @@ struct OnboardingView: View {
 
     private static let englishSlides = [
         OnboardingSlide(
+            title: "Discover your stamps",
+            message: "Identify the stamps in your collection and uncover their key details.",
+            imageName: "onboardingEN1",
+            symbolFallback: "magnifyingglass"
+        ),
+        OnboardingSlide(
             title: "Explore stamp values",
             message: "Review estimated market values and track your collection's value.",
             imageName: "onboarding1",
@@ -24,7 +30,7 @@ struct OnboardingView: View {
         OnboardingSlide(
             title: "Take photos of your stamps",
             message: "Use photos to identify stamp details, country, year, condition, and rarity.",
-            imageName: "onboarding7",
+            imageName: "onboardingENIdentify",
             symbolFallback: "camera.viewfinder"
         ),
         OnboardingSlide(
@@ -34,15 +40,15 @@ struct OnboardingView: View {
             symbolFallback: "camera.viewfinder"
         ),
         OnboardingSlide(
-            title: "Build your collection",
-            message: "Save stamps, organize records, and browse your collection by country, category, and topic.",
-            imageName: "onboarding3",
-            symbolFallback: "tray.full"
+            title: "Understand your collection",
+            message: "Explore reports, compare stamp values, and follow how your collection grows.",
+            imageName: "onboardingENReports",
+            symbolFallback: "chart.bar"
         ),
         OnboardingSlide(
             title: "Build your collection",
             message: "Save stamps, organize records, and browse your collection by country, category, and topic.",
-            imageName: "onboarding6",
+            imageName: "onboardingENCollection",
             symbolFallback: "tray.full"
         ),
         OnboardingSlide(
@@ -195,7 +201,10 @@ struct OnboardingView: View {
     private func dimmingGradient(for slide: OnboardingSlide) -> Gradient {
         if slide.imageName == "onboardingFR3"
             || slide.imageName == "onboardingFR4"
-            || slide.imageName == "onboardingFR5" {
+            || slide.imageName == "onboardingFR5"
+            || slide.imageName == "onboardingENIdentify"
+            || slide.imageName == "onboardingENCollection"
+            || slide.imageName == "onboardingENReports" {
             return Gradient(stops: [
                 .init(color: Color.black.opacity(0.10), location: 0.00),
                 .init(color: Color.black.opacity(0.16), location: 0.48),
@@ -204,7 +213,9 @@ struct OnboardingView: View {
             ])
         }
 
-        if slide.imageName == "onboardingFR1" || slide.imageName == "onboardingFR2" {
+        if slide.imageName == "onboardingEN1"
+            || slide.imageName == "onboardingFR1"
+            || slide.imageName == "onboardingFR2" {
             return Gradient(colors: [Color.black.opacity(0.10), Color.black.opacity(0.30)])
         }
 
@@ -226,7 +237,11 @@ struct OnboardingView: View {
         GeometryReader { geometry in
             #if canImport(UIKit)
             if let imageName = slide.imageName {
-                if imageName == "onboardingFR5" || UIImage(named: imageName) != nil {
+                if imageName == "onboardingENIdentify"
+                    || imageName == "onboardingENCollection"
+                    || imageName == "onboardingENReports"
+                    || imageName == "onboardingFR5"
+                    || UIImage(named: imageName) != nil {
                     fittedSlideImage(imageName, size: geometry.size)
                 } else {
                     missingImageFallback(imageName, symbolName: slide.symbolFallback, size: geometry.size)
@@ -248,7 +263,22 @@ struct OnboardingView: View {
         ZStack {
             Color.black
 
-            if imageName == "onboardingFR5" {
+            if imageName == "onboardingENIdentify" {
+                englishPhoneCollageSlideArtwork(
+                    phoneImageName: "onboardingENIdentifyPhone",
+                    size: size
+                )
+            } else if imageName == "onboardingENCollection" {
+                englishPhoneCollageSlideArtwork(
+                    phoneImageName: "onboardingENCollectionPhone",
+                    size: size
+                )
+            } else if imageName == "onboardingENReports" {
+                englishPhoneCollageSlideArtwork(
+                    phoneImageName: "onboardingENReportsPhone",
+                    size: size
+                )
+            } else if imageName == "onboardingFR5" {
                 frenchHistorySlideArtwork(size: size)
             } else if imageName == "onboardingFR3" || imageName == "onboardingFR4" {
                 frenchPhoneSlideArtwork(
@@ -285,6 +315,122 @@ struct OnboardingView: View {
         }
         .frame(width: size.width, height: size.height)
         .clipped()
+    }
+
+    private func englishPhoneCollageSlideArtwork(
+        phoneImageName: String,
+        size: CGSize
+    ) -> some View {
+        let phoneWidth = min(size.width * 0.62, 270)
+        let phoneHeight = phoneWidth * 2.17
+        let phoneCornerRadius = phoneWidth * 0.14
+
+        return ZStack {
+            Color(red: 0.80, green: 0.76, blue: 0.67)
+
+            onboardingStamp(
+                "onboardingFR5Stamp1",
+                width: size.width * 0.72,
+                rotation: -12,
+                x: -size.width * 0.30,
+                y: -size.height * 0.34,
+                opacity: 0.58
+            )
+
+            onboardingStamp(
+                "onboardingFR5Stamp2",
+                width: size.width * 0.50,
+                rotation: 9,
+                x: size.width * 0.32,
+                y: -size.height * 0.31,
+                opacity: 0.54
+            )
+
+            onboardingStamp(
+                "onboardingFR5Stamp3",
+                width: size.width * 0.62,
+                rotation: 7,
+                x: size.width * 0.35,
+                y: -size.height * 0.02,
+                opacity: 0.42
+            )
+
+            onboardingStamp(
+                "onboardingFR5Stamp4",
+                width: size.width * 0.50,
+                rotation: -8,
+                x: -size.width * 0.37,
+                y: size.height * 0.03,
+                opacity: 0.44
+            )
+
+            onboardingStamp(
+                "onboardingFR5Stamp5",
+                width: size.width * 0.44,
+                rotation: 11,
+                x: size.width * 0.34,
+                y: size.height * 0.35,
+                opacity: 0.50
+            )
+
+            onboardingStamp(
+                "onboardingFR5Stamp6",
+                width: size.width * 0.40,
+                rotation: -10,
+                x: -size.width * 0.35,
+                y: size.height * 0.36,
+                opacity: 0.52
+            )
+
+            Color(red: 0.10, green: 0.12, blue: 0.15).opacity(0.18)
+
+            ZStack {
+                RoundedRectangle(cornerRadius: phoneCornerRadius, style: .continuous)
+                    .fill(Color.black)
+
+                Image(phoneImageName)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: phoneWidth - 12, height: phoneHeight - 12)
+                    .clipShape(
+                        RoundedRectangle(
+                            cornerRadius: phoneCornerRadius - 6,
+                            style: .continuous
+                        )
+                    )
+
+                Capsule()
+                    .fill(Color.black)
+                    .frame(width: phoneWidth * 0.31, height: phoneWidth * 0.085)
+                    .offset(y: -phoneHeight * 0.455)
+
+                RoundedRectangle(cornerRadius: phoneCornerRadius, style: .continuous)
+                    .stroke(Color.white.opacity(0.22), lineWidth: 1)
+            }
+            .frame(width: phoneWidth, height: phoneHeight)
+            .shadow(color: .black.opacity(0.52), radius: 20, y: 13)
+            .offset(y: -size.height * 0.115)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func onboardingStamp(
+        _ imageName: String,
+        width: CGFloat,
+        rotation: Double,
+        x: CGFloat,
+        y: CGFloat,
+        opacity: Double
+    ) -> some View {
+        Image(imageName)
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: width)
+            .rotationEffect(.degrees(rotation))
+            .offset(x: x, y: y)
+            .opacity(opacity)
+            .blendMode(.multiply)
     }
 
     private func frenchHistorySlideArtwork(size: CGSize) -> some View {

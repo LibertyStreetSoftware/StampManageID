@@ -23,7 +23,7 @@ struct ScanView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 14) {
+                VStack(spacing: 10) {
                     scanHero
 
                     capturePanel
@@ -46,7 +46,7 @@ struct ScanView: View {
                     .disabled(obverseImage == nil || isIdentifying)
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, 8)
+                .padding(.top, 2)
                 .padding(.bottom, 96)
             }
             .background(Color(.systemGroupedBackground))
@@ -135,17 +135,18 @@ struct ScanView: View {
     }
 
     private var scanHero: some View {
-        Text("Scan stamp obverse, add the reverse when gum, hinge marks, or faults matter.")
+        Text("Photograph the front. Add the back for gum, hinges, or faults.")
             .font(.subheadline)
+            .lineLimit(2)
             .multilineTextAlignment(.center)
             .foregroundStyle(.secondary)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
-        .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 2)
+            .padding(.horizontal, 8)
     }
 
     private var capturePanel: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 10) {
             StampSideSelector(selection: $selectedPickerTarget)
 
             SelectedImageView(

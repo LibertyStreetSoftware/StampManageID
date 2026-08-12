@@ -2067,12 +2067,12 @@
         }
       }
     },
-    "Scan stamp obverse, add the reverse when gum, hinge marks, or faults matter." : {
+    "Photograph the front. Add the back for gum, hinges, or faults." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Numérisez le recto du timbre ; ajoutez le verso lorsque la gomme, les traces de charnière ou les défauts sont importants."
+            "value" : "Photographiez le recto. Ajoutez le verso pour la gomme, les charnières ou les défauts."
           }
         }
       }
