@@ -52,10 +52,10 @@ private struct StampTabBar: View {
     let isIdentificationAccessAllowed: Bool
 
     private let tabs: [StampTabItem] = [
-        StampTabItem(tab: .browse, title: "Browse", systemImage: "rectangle.stack", selectedWidth: 126),
-        StampTabItem(tab: .identification, title: "Identify", systemImage: "viewfinder", selectedWidth: 126, requiresIdentificationAccess: true),
-        StampTabItem(tab: .bulkIdentification, title: "Bulk Id", systemImage: "rectangle.stack.badge.plus", selectedWidth: 126, requiresIdentificationAccess: true),
-        StampTabItem(tab: .reports, title: "Reports", systemImage: "chart.bar", selectedWidth: 118)
+        StampTabItem(tab: .browse, title: "Browse", systemImage: "rectangle.stack", selectedWidth: 110),
+        StampTabItem(tab: .identification, title: "Identify", systemImage: "viewfinder", selectedWidth: 110, requiresIdentificationAccess: true),
+        StampTabItem(tab: .bulkIdentification, title: "Bulk Id", systemImage: "rectangle.stack.badge.plus", selectedWidth: 110, requiresIdentificationAccess: true),
+        StampTabItem(tab: .reports, title: "Reports", systemImage: "chart.bar", selectedWidth: 110)
     ]
 
     var body: some View {
@@ -107,11 +107,12 @@ private struct StampTabButton: View {
             Text(item.title)
                 .font(.caption.weight(.semibold))
                 .lineLimit(1)
-                .minimumScaleFactor(0.85)
-                .fixedSize(horizontal: true, vertical: false)
+                .minimumScaleFactor(0.7)
+                .allowsTightening(true)
+                .frame(maxWidth: .infinity)
         }
         .foregroundStyle(foregroundColor)
-        .frame(width: isSelected ? item.selectedWidth : 74, height: 64)
+        .frame(width: isSelected ? item.selectedWidth : 70, height: 64)
         .background {
             if isSelected {
                 Capsule()
