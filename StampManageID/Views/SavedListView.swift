@@ -994,7 +994,7 @@ private struct AboutView: View {
             Form {
                 Section("App") {
                     LabeledContent("Name", value: "StampManage Identifier")
-                    LabeledContent("Version", value: "2026.3")
+                    LabeledContent("Version", value: "2026.4")
                 }
 
                 Section("Videos") {

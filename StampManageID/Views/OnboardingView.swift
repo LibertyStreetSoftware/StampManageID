@@ -16,22 +16,23 @@ struct OnboardingView: View {
 
     private static let englishSlides = [
         OnboardingSlide(
-            title: "Discover your stamps",
-            message: "Identify the stamps in your collection and uncover their key details.",
+            title: "What’s Hidden in Your Album?",
+            message: "Behind every stamp is a story—and potentially surprising value. Stamp Manage ID helps you uncover the finer points that make a stamp valuable.",
             imageName: "onboardingEN1",
             symbolFallback: "magnifyingglass"
+        ),
+       
+        OnboardingSlide(
+            title: "Snap & Identify Instantly",
+            message: "Just take a photo to automatically uncover the country, year, value, condition, and rarity.",
+            imageName: "onboardingENIdentify",
+            symbolFallback: "camera.viewfinder"
         ),
         OnboardingSlide(
             title: "Explore stamp values",
             message: "Review estimated market values and track your collection's value.",
             imageName: "onboardingENValue",
             symbolFallback: "tag"
-        ),
-        OnboardingSlide(
-            title: "Take photos of your stamps",
-            message: "Use photos to identify stamp details, country, year, condition, and rarity.",
-            imageName: "onboardingENIdentify",
-            symbolFallback: "camera.viewfinder"
         ),
         OnboardingSlide(
             title: "Identify stamps in batches",
@@ -53,19 +54,19 @@ struct OnboardingView: View {
         ),
         OnboardingSlide(
             title: "Perfect for topical collectors",
-            message: "Topics are assigned automatically, making your stamps easy to explore.",
+            message: "Topics are assigned automatically by analyzing the stamp design",
             imageName: "onboardingENTopics",
             symbolFallback: "tag"
         ),
         OnboardingSlide(
-            title: "Create PDF reports",
-            message: "Generate reports you can share or print.",
+            title: "Protect Your Investment",
+            message: "Instantly export clean, professional reports to safeguard your collection for insurance or estate planning.",
             imageName: "onboardingENPDF",
             symbolFallback: "doc.richtext"
         ),
         OnboardingSlide(
-            title: "Track your progress",
-            message: "Review your reports and watch your collection grow.",
+            title: "Trusted Since 2001",
+            message: "We've been building desktop stamp collecting apps since 2001 to help you track, organize, and grow your collection.",
             imageName: "onboardingENHistory",
             symbolFallback: "chart.bar"
         )

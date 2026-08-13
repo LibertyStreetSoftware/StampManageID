@@ -1,0 +1,21 @@
+{
+  "platform": "Apple App Store Connect",
+  "device_class": "6.9-inch iPhone",
+  "orientation": "portrait",
+  "pixel_dimensions": {
+    "width": 1320,
+    "height": 2868
+  },
+  "exports": [
+    {
+      "filename": "whats-hidden-stamp-albums-6.9.png",
+      "headline": "What's Hidden In Your Stamp Albums?",
+      "background_stamp_sources": [
+        "sources/49.jpg",
+        "sources/2397c.jpg",
+        "sources/312.jpg",
+        "sources/s-l1600-3.jpg"
+      ]
+    }
+  ]
+}
