@@ -956,6 +956,16 @@
         }
       }
     },
+    "Touch and hold to adjust" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchez longuement pour ajuster"
+          }
+        }
+      }
+    },
     "Double tap to open full screen. Long press for image edits." : {
       "localizations" : {
         "fr" : {

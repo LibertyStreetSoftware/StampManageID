@@ -136,11 +136,13 @@ struct ScanView: View {
 
     private var scanHero: some View {
         Text("Photograph the front. Add the back for gum, hinges, or faults.")
-            .font(.subheadline)
-            .lineLimit(2)
+            .font(.footnote)
+            .lineLimit(3)
+            .minimumScaleFactor(0.85)
             .multilineTextAlignment(.center)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity)
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.vertical, 2)
             .padding(.horizontal, 8)
     }
@@ -229,37 +231,7 @@ struct ScanView: View {
         do {
             guard let obverseImage else { throw StampIdentificationError.missingImage }
             ImageStorage.clearTemporarySegmentFiles()
-
-            if let reverseImage {
-                result = try await identifySingleStamp(obverse: obverseImage, reverse: reverseImage)
-                return
-            }
-
-            let segments = try await Task.detached(priority: .userInitiated) {
-                try StampImageSegmenter.segments(from: obverseImage)
-            }.value
-
-            if segments.count >= 2 {
-                do {
-                    result = try await identifySegments(segments)
-                    return
-                } catch {
-                    // Keep the crop files available; the whole-image fallback can still attach them to matching tabs.
-                }
-            }
-
-            let wholeImageResult = try await identifier.identify(obverse: obverseImage, reverse: nil)
-            if wholeImageResult.hasMultipleIdentifications,
-               segments.count == wholeImageResult.identifications.count {
-                result = IdentificationResult(
-                    identifications: wholeImageResult.identifications,
-                    rawResponse: wholeImageResult.rawResponse,
-                    obverseImageURLs: segments.map(\.temporaryImageURL)
-                )
-            } else {
-                segments.forEach { ImageStorage.deleteTemporaryFile(at: $0.temporaryImageURL) }
-                result = wholeImageResult
-            }
+            result = try await identifySingleStamp(obverse: obverseImage, reverse: reverseImage)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -282,36 +254,13 @@ struct ScanView: View {
         }
     }
 
-    private func identifySingleStamp(obverse: UIImage, reverse: UIImage) async throws -> IdentificationResult {
+    private func identifySingleStamp(obverse: UIImage, reverse: UIImage?) async throws -> IdentificationResult {
         let identificationResult = try await identifier.identify(obverse: obverse, reverse: reverse)
         guard identificationResult.hasMultipleIdentifications else { return identificationResult }
 
         return IdentificationResult(
             identification: identificationResult.identification,
             rawResponse: identificationResult.rawResponse
-        )
-    }
-
-    private func identifySegments(_ segments: [StampImageSegment]) async throws -> IdentificationResult {
-        var identifications: [StampIdentification] = []
-        var obverseImageURLs: [URL?] = []
-        var rawResponses: [String] = []
-
-        for segment in segments {
-            let segmentResult = try await identifier.identify(obverseImageURL: segment.temporaryImageURL)
-            rawResponses.append(segmentResult.rawResponse)
-
-            for identification in segmentResult.identifications {
-                identifications.append(identification)
-                obverseImageURLs.append(segment.temporaryImageURL)
-            }
-        }
-
-        guard !identifications.isEmpty else { throw StampIdentificationError.invalidResponse }
-        return IdentificationResult(
-            identifications: identifications,
-            rawResponse: rawResponses.joined(separator: "\n\n"),
-            obverseImageURLs: obverseImageURLs
         )
     }
 }
@@ -329,7 +278,7 @@ private struct StampSideSelector: View {
     var body: some View {
         HStack(spacing: 2) {
             StampSideSegment(
-                title: "OBVERSE",
+                title: PickerTarget.obverse.title.uppercased(),
                 systemImage: "rectangle.portrait",
                 isSelected: selection == .obverse
             ) {
@@ -337,7 +286,7 @@ private struct StampSideSelector: View {
             }
 
             StampSideSegment(
-                title: "REVERSE",
+                title: PickerTarget.reverse.title.uppercased(),
                 systemImage: "arrow.triangle.2.circlepath",
                 isSelected: selection == .reverse
             ) {

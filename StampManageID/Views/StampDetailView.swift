@@ -495,7 +495,7 @@ struct StampDetailView: View {
     }
 
     private func detailImageButton(title: String, image: UIImage?, path: String) -> some View {
-        SelectedImageView(title: title, image: image)
+        SelectedImageView(title: title, image: image, showsAdjustmentHint: true)
             .id("\(path)-\(imageRefreshID)")
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .onTapGesture(count: 2) {

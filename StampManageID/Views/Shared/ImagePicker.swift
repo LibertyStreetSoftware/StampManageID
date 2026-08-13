@@ -305,12 +305,26 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
 
         let shutterButton = UIButton(type: .system)
         shutterButton.translatesAutoresizingMaskIntoConstraints = false
-        shutterButton.backgroundColor = .white
-        shutterButton.layer.cornerRadius = 38
-        shutterButton.layer.borderColor = UIColor.white.withAlphaComponent(0.35).cgColor
-        shutterButton.layer.borderWidth = 6
+        shutterButton.backgroundColor = UIColor(white: 0.16, alpha: 1)
+        shutterButton.layer.cornerRadius = 44
+        shutterButton.layer.borderColor = UIColor.white.withAlphaComponent(0.28).cgColor
+        shutterButton.layer.borderWidth = 1.5
         shutterButton.accessibilityLabel = String(localized: "Take Photo")
         shutterButton.addTarget(self, action: #selector(capturePhoto), for: .touchUpInside)
+
+        let shutterInnerCircle = UIView()
+        shutterInnerCircle.translatesAutoresizingMaskIntoConstraints = false
+        shutterInnerCircle.backgroundColor = .white
+        shutterInnerCircle.layer.cornerRadius = 35
+        shutterInnerCircle.isUserInteractionEnabled = false
+        shutterButton.addSubview(shutterInnerCircle)
+
+        NSLayoutConstraint.activate([
+            shutterInnerCircle.widthAnchor.constraint(equalToConstant: 70),
+            shutterInnerCircle.heightAnchor.constraint(equalToConstant: 70),
+            shutterInnerCircle.centerXAnchor.constraint(equalTo: shutterButton.centerXAnchor),
+            shutterInnerCircle.centerYAnchor.constraint(equalTo: shutterButton.centerYAnchor)
+        ])
 
         let cancelButton = UIButton(type: .system)
         cancelButton.translatesAutoresizingMaskIntoConstraints = false
@@ -385,14 +399,14 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
             framingOverlayView.topAnchor.constraint(equalTo: view.topAnchor),
             framingOverlayView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
-            shutterButton.widthAnchor.constraint(equalToConstant: 76),
-            shutterButton.heightAnchor.constraint(equalToConstant: 76),
+            shutterButton.widthAnchor.constraint(equalToConstant: 88),
+            shutterButton.heightAnchor.constraint(equalToConstant: 88),
             shutterButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             shutterButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -28),
 
             controlsBackgroundView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 40),
             controlsBackgroundView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -40),
-            controlsBackgroundView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -20),
+            controlsBackgroundView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -28),
             controlsBackgroundView.heightAnchor.constraint(equalToConstant: 92),
 
             cancelButton.widthAnchor.constraint(equalToConstant: 48),

@@ -2,25 +2,7 @@ import CoreGraphics
 import UIKit
 import Vision
 
-struct StampImageSegment {
-    let temporaryImageURL: URL
-    let bounds: CGRect
-    let confidence: VNConfidence
-}
-
 enum StampImageSegmenter {
-    static func segments(from image: UIImage) throws -> [StampImageSegment] {
-        let croppedImages = try autoreleasepool {
-            try croppedStampImages(from: image)
-        }
-        guard croppedImages.count >= 2 else { return [] }
-
-        return try croppedImages.map { croppedImage, bounds, confidence in
-            let url = try ImageStorage.saveTemporaryJPEG(croppedImage)
-            return StampImageSegment(temporaryImageURL: url, bounds: bounds, confidence: confidence)
-        }
-    }
-
     static func images(from image: UIImage) throws -> [UIImage] {
         try autoreleasepool {
             try croppedStampImages(from: image).map(\.image)

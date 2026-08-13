@@ -4,13 +4,29 @@ struct SelectedImageView: View {
     let title: String
     let image: UIImage?
     var showsTitle = true
+    var showsAdjustmentHint = false
     var isScanning = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if showsTitle {
-                Text(title)
-                    .font(.headline)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(title)
+                        .font(.headline)
+                        .layoutPriority(1)
+
+                    if showsAdjustmentHint, image != nil {
+                        Spacer(minLength: 4)
+
+                        Text("Touch and hold to adjust")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                            .multilineTextAlignment(.trailing)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             ZStack {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)

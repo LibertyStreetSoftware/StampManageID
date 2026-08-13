@@ -137,6 +137,9 @@ final class GeminiStampIdentifier {
         return """
         \(basePrompt.trimmingCharacters(in: .whitespacesAndNewlines))
 
+        Single-Item Input Rule:
+        The supplied obverse image represents exactly one complete philatelic item. Analyze the entire bounded image as one item and return exactly one stamp JSON object. Never interpret rectangular artwork, flags, portraits, labels, selvage details, printed stamp-on-stamp designs, or other internal design elements as separate stamps. If the item is a pair, block, plate block, pane, souvenir sheet, cover, or postal stationery, describe that complete item in one object using the appropriate `format`; do not split it into multiple objects.
+
         Localization Rule:
         The user's current app/device locale is \(localeIdentifier), but the response must be language-stable so saved records can be displayed after the app language changes.
         Return every existing top-level field in canonical English. In particular, `country`, `category`, `stamp_category`, `condition`, `topic1`, `topic2`, and `topic3` must always use stable English values suitable for storage, grouping, and filtering. Treat `topic1`, `topic2`, and `topic3` as canonical taxonomy identifiers and return their exact English values from the Official Topic List.
