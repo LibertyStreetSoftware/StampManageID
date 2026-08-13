@@ -765,13 +765,42 @@ struct StampDetailView: View {
     }
 
     private func openGoogleSearch() {
-        let query = [
-            record.identification.displayTitle,
-            record.identification.localizedValue(for: "color", fallback: record.identification.color)
-        ].filter { !$0.isEmpty }.joined(separator: " ")
+        let configuration = GoogleStampSearchConfiguration.current
+        let identification = record.identification
+        let query: String
 
-        guard let encodedQuery = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-              let url = URL(string: "https://www.google.com/search?q=\(encodedQuery)") else {
+        if configuration.languageCode == "fr" {
+            let frenchTitle = identification.localizations["fr"]?["short_desc"]
+                .flatMap { $0.isEmpty ? nil : $0 }
+                ?? identification.shortDesc
+            let frenchColor = identification.localizations["fr"]?["color"]
+                .flatMap { $0.isEmpty ? nil : $0 }
+                ?? identification.color
+            query = [frenchTitle, frenchColor, "timbre-poste"]
+                .filter { !$0.isEmpty }
+                .joined(separator: " ")
+        } else {
+            let englishTitle = identification.shortDesc.isEmpty
+                ? [identification.year, identification.country, identification.designSubject]
+                    .filter { !$0.isEmpty }
+                    .joined(separator: " ")
+                : identification.shortDesc
+            query = [englishTitle, identification.color, "postage stamp"]
+                .filter { !$0.isEmpty }
+                .joined(separator: " ")
+        }
+
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = configuration.googleHost
+        components.path = "/search"
+        components.queryItems = [
+            URLQueryItem(name: "q", value: query),
+            URLQueryItem(name: "hl", value: configuration.languageCode),
+            URLQueryItem(name: "gl", value: configuration.regionCode)
+        ]
+
+        guard let url = components.url else {
             errorMessage = "Could not create the Google search URL."
             return
         }
@@ -793,6 +822,44 @@ struct StampDetailView: View {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+}
+
+private struct GoogleStampSearchConfiguration {
+    let languageCode: String
+    let regionCode: String
+    let googleHost: String
+
+    static var current: GoogleStampSearchConfiguration {
+        let preferredLanguage = Locale.preferredLanguages.first ?? "en"
+        let languageCode = Locale(identifier: preferredLanguage).language.languageCode?.identifier == "fr" ? "fr" : "en"
+        let regionCode = Locale.autoupdatingCurrent.region?.identifier.uppercased() ?? "US"
+        return GoogleStampSearchConfiguration(
+            languageCode: languageCode,
+            regionCode: regionCode,
+            googleHost: googleHost(for: regionCode)
+        )
+    }
+
+    private static func googleHost(for regionCode: String) -> String {
+        let domains: [String: String] = [
+            "AR": "google.com.ar", "AT": "google.at", "AU": "google.com.au",
+            "BE": "google.be", "BR": "google.com.br", "CA": "google.ca",
+            "CH": "google.ch", "CL": "google.cl", "CO": "google.com.co",
+            "CZ": "google.cz", "DE": "google.de", "DK": "google.dk",
+            "ES": "google.es", "FI": "google.fi", "FR": "google.fr",
+            "GR": "google.gr", "HK": "google.com.hk", "HU": "google.hu",
+            "ID": "google.co.id", "IE": "google.ie", "IL": "google.co.il",
+            "IN": "google.co.in", "IT": "google.it", "JP": "google.co.jp",
+            "KR": "google.co.kr", "MX": "google.com.mx", "MY": "google.com.my",
+            "NL": "google.nl", "NO": "google.no", "NZ": "google.co.nz",
+            "PH": "google.com.ph", "PL": "google.pl", "PT": "google.pt",
+            "RO": "google.ro", "SE": "google.se", "SG": "google.com.sg",
+            "TH": "google.co.th", "TR": "google.com.tr", "TW": "google.com.tw",
+            "UA": "google.com.ua", "GB": "google.co.uk", "UK": "google.co.uk",
+            "US": "google.com", "VN": "google.com.vn", "ZA": "google.co.za"
+        ]
+        return "www.\(domains[regionCode] ?? "google.com")"
     }
 }
 
