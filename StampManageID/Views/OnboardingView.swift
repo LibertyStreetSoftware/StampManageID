@@ -34,10 +34,10 @@ struct OnboardingView: View {
             symbolFallback: "camera.viewfinder"
         ),
         OnboardingSlide(
-            title: "Identify stamps instantly",
-            message: "Use photos to identify stamp details, country, year, condition, and rarity.",
-            imageName: "onboarding2",
-            symbolFallback: "camera.viewfinder"
+            title: "Identify stamps in batches",
+            message: "Process multiple stamps at once and add them to your collection together.",
+            imageName: "onboardingENBulk",
+            symbolFallback: "rectangle.stack.badge.plus"
         ),
         OnboardingSlide(
             title: "Understand your collection",
@@ -52,16 +52,16 @@ struct OnboardingView: View {
             symbolFallback: "tray.full"
         ),
         OnboardingSlide(
-            title: "Track daily progress",
-            message: "Review reports and see how your collection grows over time.",
-            imageName: "onboarding4",
-            symbolFallback: "chart.bar"
+            title: "Perfect for topical collectors",
+            message: "Topics are assigned automatically, making your stamps easy to explore.",
+            imageName: "onboardingENTopics",
+            symbolFallback: "tag"
         ),
         OnboardingSlide(
-            title: "You're ready",
-            message: "Start scanning and managing your stamps with StampManage ID.",
-            imageName: "onboarding5",
-            symbolFallback: "checkmark.seal"
+            title: "Create PDF reports",
+            message: "Generate reports you can share or print.",
+            imageName: "onboardingENPDF",
+            symbolFallback: "doc.richtext"
         ),
         OnboardingSlide(
             title: "Track your progress",
@@ -211,8 +211,11 @@ struct OnboardingView: View {
             || slide.imageName == "onboardingENHistory"
             || slide.imageName == "onboardingENValue"
             || slide.imageName == "onboardingENIdentify"
+            || slide.imageName == "onboardingENBulk"
             || slide.imageName == "onboardingENCollection"
-            || slide.imageName == "onboardingENReports" {
+            || slide.imageName == "onboardingENReports"
+            || slide.imageName == "onboardingENTopics"
+            || slide.imageName == "onboardingENPDF" {
             return Gradient(stops: [
                 .init(color: Color.black.opacity(0.10), location: 0.00),
                 .init(color: Color.black.opacity(0.16), location: 0.48),
@@ -248,8 +251,11 @@ struct OnboardingView: View {
                 if imageName == "onboardingENHistory"
                     || imageName == "onboardingENValue"
                     || imageName == "onboardingENIdentify"
+                    || imageName == "onboardingENBulk"
                     || imageName == "onboardingENCollection"
                     || imageName == "onboardingENReports"
+                    || imageName == "onboardingENTopics"
+                    || imageName == "onboardingENPDF"
                     || imageName == "onboardingFR5"
                     || UIImage(named: imageName) != nil {
                     fittedSlideImage(imageName, size: geometry.size)
@@ -282,6 +288,11 @@ struct OnboardingView: View {
                     phoneImageName: "onboardingENIdentifyPhone",
                     size: size
                 )
+            } else if imageName == "onboardingENBulk" {
+                englishPhoneCollageSlideArtwork(
+                    phoneImageName: "onboardingENBulkPhone",
+                    size: size
+                )
             } else if imageName == "onboardingENCollection" {
                 englishPhoneCollageSlideArtwork(
                     phoneImageName: "onboardingENCollectionPhone",
@@ -290,6 +301,16 @@ struct OnboardingView: View {
             } else if imageName == "onboardingENReports" {
                 englishPhoneCollageSlideArtwork(
                     phoneImageName: "onboardingENReportsPhone",
+                    size: size
+                )
+            } else if imageName == "onboardingENTopics" {
+                englishPhoneCollageSlideArtwork(
+                    phoneImageName: "onboardingENTopicsPhone",
+                    size: size
+                )
+            } else if imageName == "onboardingENPDF" {
+                englishPhoneCollageSlideArtwork(
+                    phoneImageName: "onboardingENPDFPhone",
                     size: size
                 )
             } else if imageName == "onboardingFR5" {
