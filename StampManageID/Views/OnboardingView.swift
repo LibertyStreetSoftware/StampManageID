@@ -24,7 +24,7 @@ struct OnboardingView: View {
         OnboardingSlide(
             title: "Explore stamp values",
             message: "Review estimated market values and track your collection's value.",
-            imageName: "onboarding1",
+            imageName: "onboardingENValue",
             symbolFallback: "tag"
         ),
         OnboardingSlide(
@@ -62,6 +62,12 @@ struct OnboardingView: View {
             message: "Start scanning and managing your stamps with StampManage ID.",
             imageName: "onboarding5",
             symbolFallback: "checkmark.seal"
+        ),
+        OnboardingSlide(
+            title: "Track your progress",
+            message: "Review your reports and watch your collection grow.",
+            imageName: "onboardingENHistory",
+            symbolFallback: "chart.bar"
         )
     ]
 
@@ -202,6 +208,8 @@ struct OnboardingView: View {
         if slide.imageName == "onboardingFR3"
             || slide.imageName == "onboardingFR4"
             || slide.imageName == "onboardingFR5"
+            || slide.imageName == "onboardingENHistory"
+            || slide.imageName == "onboardingENValue"
             || slide.imageName == "onboardingENIdentify"
             || slide.imageName == "onboardingENCollection"
             || slide.imageName == "onboardingENReports" {
@@ -237,7 +245,9 @@ struct OnboardingView: View {
         GeometryReader { geometry in
             #if canImport(UIKit)
             if let imageName = slide.imageName {
-                if imageName == "onboardingENIdentify"
+                if imageName == "onboardingENHistory"
+                    || imageName == "onboardingENValue"
+                    || imageName == "onboardingENIdentify"
                     || imageName == "onboardingENCollection"
                     || imageName == "onboardingENReports"
                     || imageName == "onboardingFR5"
@@ -263,7 +273,11 @@ struct OnboardingView: View {
         ZStack {
             Color.black
 
-            if imageName == "onboardingENIdentify" {
+            if imageName == "onboardingENHistory" {
+                frenchHistorySlideArtwork(size: size)
+            } else if imageName == "onboardingENValue" {
+                englishValueSlideArtwork(size: size)
+            } else if imageName == "onboardingENIdentify" {
                 englishPhoneCollageSlideArtwork(
                     phoneImageName: "onboardingENIdentifyPhone",
                     size: size
@@ -315,6 +329,39 @@ struct OnboardingView: View {
         }
         .frame(width: size.width, height: size.height)
         .clipped()
+    }
+
+    private func englishValueSlideArtwork(size: CGSize) -> some View {
+        let phoneWidth = min(size.width * 0.66, 285)
+        let phoneHeight = phoneWidth * 2.17
+        let phoneCornerRadius = phoneWidth * 0.14
+        let calloutWidth = min(size.width * 0.82, 350)
+
+        return ZStack {
+            englishStampCollage(size: size)
+
+            onboardingPhone(
+                imageName: "onboardingENValuePhone",
+                width: phoneWidth,
+                height: phoneHeight,
+                cornerRadius: phoneCornerRadius
+            )
+            .offset(y: -size.height * 0.095)
+
+            Image("onboardingENValueCallout")
+                .resizable()
+                .scaledToFill()
+                .frame(width: calloutWidth, height: calloutWidth * 0.221)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(Color.stampBlue, lineWidth: 4)
+                }
+                .shadow(color: .black.opacity(0.72), radius: 18, x: 4, y: 12)
+                .offset(x: size.width * 0.035, y: -size.height * 0.135)
+                .zIndex(2)
+        }
+        .accessibilityHidden(true)
     }
 
     private func englishPhoneCollageSlideArtwork(
@@ -412,6 +459,101 @@ struct OnboardingView: View {
             .offset(y: -size.height * 0.115)
         }
         .accessibilityHidden(true)
+    }
+
+    private func englishStampCollage(size: CGSize) -> some View {
+        ZStack {
+            Color(red: 0.80, green: 0.76, blue: 0.67)
+
+            onboardingStamp(
+                "onboardingFR5Stamp1",
+                width: size.width * 0.72,
+                rotation: -12,
+                x: -size.width * 0.30,
+                y: -size.height * 0.34,
+                opacity: 0.58
+            )
+
+            onboardingStamp(
+                "onboardingFR5Stamp2",
+                width: size.width * 0.50,
+                rotation: 9,
+                x: size.width * 0.32,
+                y: -size.height * 0.31,
+                opacity: 0.54
+            )
+
+            onboardingStamp(
+                "onboardingFR5Stamp3",
+                width: size.width * 0.62,
+                rotation: 7,
+                x: size.width * 0.35,
+                y: -size.height * 0.02,
+                opacity: 0.42
+            )
+
+            onboardingStamp(
+                "onboardingFR5Stamp4",
+                width: size.width * 0.50,
+                rotation: -8,
+                x: -size.width * 0.37,
+                y: size.height * 0.03,
+                opacity: 0.44
+            )
+
+            onboardingStamp(
+                "onboardingFR5Stamp5",
+                width: size.width * 0.44,
+                rotation: 11,
+                x: size.width * 0.34,
+                y: size.height * 0.35,
+                opacity: 0.50
+            )
+
+            onboardingStamp(
+                "onboardingFR5Stamp6",
+                width: size.width * 0.40,
+                rotation: -10,
+                x: -size.width * 0.35,
+                y: size.height * 0.36,
+                opacity: 0.52
+            )
+
+            Color(red: 0.10, green: 0.12, blue: 0.15).opacity(0.18)
+        }
+    }
+
+    private func onboardingPhone(
+        imageName: String,
+        width: CGFloat,
+        height: CGFloat,
+        cornerRadius: CGFloat
+    ) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(Color.black)
+
+            Image(imageName)
+                .resizable()
+                .scaledToFill()
+                .frame(width: width - 12, height: height - 12)
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: cornerRadius - 6,
+                        style: .continuous
+                    )
+                )
+
+            Capsule()
+                .fill(Color.black)
+                .frame(width: width * 0.31, height: width * 0.085)
+                .offset(y: -height * 0.455)
+
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .stroke(Color.white.opacity(0.22), lineWidth: 1)
+        }
+        .frame(width: width, height: height)
+        .shadow(color: .black.opacity(0.52), radius: 20, y: 13)
     }
 
     private func onboardingStamp(
@@ -528,10 +670,10 @@ struct OnboardingView: View {
             .frame(width: width, height: height)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(Color.stampBlue.opacity(0.90), lineWidth: 4)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(Color.black.opacity(0.14), lineWidth: 1)
             }
-            .shadow(color: .black.opacity(0.22), radius: 10, y: 6)
+            .shadow(color: .black.opacity(0.28), radius: 14, y: 8)
     }
 
     private func polaroidHistoryImage(width: CGFloat, height: CGFloat) -> some View {
@@ -559,9 +701,10 @@ struct OnboardingView: View {
         .background(Color(red: 0.97, green: 0.96, blue: 0.91))
         .overlay {
             Rectangle()
-                .stroke(Color.black.opacity(0.10), lineWidth: 1)
+                .stroke(Color.black.opacity(0.24), lineWidth: 1.5)
         }
-        .shadow(color: .black.opacity(0.34), radius: 11, x: 3, y: 9)
+        .shadow(color: .black.opacity(0.20), radius: 3, x: 1, y: 3)
+        .shadow(color: .black.opacity(0.52), radius: 18, x: 5, y: 15)
     }
 
     private func frenchPhoneSlideArtwork(
