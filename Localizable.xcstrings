@@ -1699,6 +1699,16 @@
         }
       }
     },
+    "Photograph the front. Add the back for gum, hinges, or faults." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photographiez le recto. Ajoutez le verso pour la gomme, les charnières ou les défauts."
+          }
+        }
+      }
+    },
     "Photos" : {
       "localizations" : {
         "fr" : {
@@ -2063,16 +2073,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enregistrements sauvegardés"
-          }
-        }
-      }
-    },
-    "Photograph the front. Add the back for gum, hinges, or faults." : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Photographiez le recto. Ajoutez le verso pour la gomme, les charnières ou les défauts."
           }
         }
       }
@@ -3004,6 +3004,9 @@
           }
         }
       }
+    },
+    "Zoom" : {
+
     }
   },
   "version" : "1.2"

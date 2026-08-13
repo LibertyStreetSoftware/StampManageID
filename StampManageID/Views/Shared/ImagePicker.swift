@@ -96,6 +96,9 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
     private let instructionLabel = UILabel()
     private let titleLabel = UILabel()
     private let frameShapeControl = StampCameraFrameShapeControl()
+    private let zoomControlBackground = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
+    private let zoomSlider = UISlider()
+    private let zoomValueLabel = UILabel()
 
     init(saveCapturesToPhotoLibrary: Bool, onImage: @escaping (UIImage) -> Void, onMultiStampImage: @escaping (UIImage) -> Void, onCancel: @escaping () -> Void) {
         self.saveCapturesToPhotoLibrary = saveCapturesToPhotoLibrary
@@ -182,6 +185,7 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
             session.addOutput(photoOutput)
             videoDevice = camera
             configureCameraForStampCapture(camera)
+            configureZoom(for: camera)
             NotificationCenter.default.addObserver(
                 self,
                 selector: #selector(subjectAreaDidChange),
@@ -248,6 +252,22 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
     private func configureTapToFocus() {
         let tapGesture = UITapGestureRecognizer(target: self, action: #selector(focusOnTap(_:)))
         view.addGestureRecognizer(tapGesture)
+    }
+
+    private func configureZoom(for camera: AVCaptureDevice) {
+        let minimumZoom = max(camera.minAvailableVideoZoomFactor, 1)
+        let maximumZoom = min(camera.maxAvailableVideoZoomFactor, 5)
+        let initialZoom = min(max(camera.videoZoomFactor, minimumZoom), maximumZoom)
+
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            zoomSlider.minimumValue = Float(minimumZoom)
+            zoomSlider.maximumValue = Float(maximumZoom)
+            zoomSlider.value = Float(initialZoom)
+            zoomSlider.isEnabled = maximumZoom > minimumZoom
+            zoomSlider.alpha = zoomSlider.isEnabled ? 1 : 0.45
+            updateZoomAccessibilityValue(initialZoom)
+        }
     }
 
     private func focus(at devicePoint: CGPoint) {
@@ -322,6 +342,29 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
         }
         frameShapeControl.accessibilityLabel = String(localized: "Frame Shape")
 
+        zoomControlBackground.translatesAutoresizingMaskIntoConstraints = false
+        zoomControlBackground.layer.cornerRadius = 22
+        zoomControlBackground.clipsToBounds = true
+
+        zoomSlider.translatesAutoresizingMaskIntoConstraints = false
+        zoomSlider.minimumValue = 1
+        zoomSlider.maximumValue = 1
+        zoomSlider.minimumTrackTintColor = .white
+        zoomSlider.maximumTrackTintColor = UIColor.white.withAlphaComponent(0.28)
+        zoomSlider.accessibilityLabel = String(localized: "Zoom")
+        zoomSlider.isEnabled = false
+        zoomSlider.alpha = 0.45
+        zoomSlider.addTarget(self, action: #selector(zoomChanged(_:)), for: .valueChanged)
+
+        zoomValueLabel.translatesAutoresizingMaskIntoConstraints = false
+        zoomValueLabel.text = "1.0×"
+        zoomValueLabel.textColor = .white
+        zoomValueLabel.font = .monospacedDigitSystemFont(ofSize: 15, weight: .semibold)
+        zoomValueLabel.textAlignment = .right
+        zoomValueLabel.setContentHuggingPriority(.required, for: .horizontal)
+        zoomValueLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        zoomValueLabel.accessibilityElementsHidden = true
+
         framingOverlayView.translatesAutoresizingMaskIntoConstraints = false
         framingOverlayView.isUserInteractionEnabled = true
 
@@ -329,6 +372,9 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
         view.addSubview(titleLabel)
         view.addSubview(cancelButton)
         view.addSubview(frameShapeControl)
+        view.addSubview(zoomControlBackground)
+        view.addSubview(zoomSlider)
+        view.addSubview(zoomValueLabel)
         view.addSubview(instructionLabel)
         view.addSubview(controlsBackgroundView)
         view.addSubview(shutterButton)
@@ -362,6 +408,20 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
             frameShapeControl.widthAnchor.constraint(equalToConstant: 232),
             frameShapeControl.heightAnchor.constraint(equalToConstant: 32),
 
+            zoomControlBackground.widthAnchor.constraint(equalToConstant: 260),
+            zoomControlBackground.heightAnchor.constraint(equalToConstant: 44),
+            zoomControlBackground.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            zoomControlBackground.bottomAnchor.constraint(equalTo: controlsBackgroundView.topAnchor, constant: -12),
+
+            zoomSlider.leadingAnchor.constraint(equalTo: zoomControlBackground.leadingAnchor, constant: 16),
+            zoomSlider.centerYAnchor.constraint(equalTo: zoomControlBackground.centerYAnchor),
+            zoomSlider.heightAnchor.constraint(equalToConstant: 32),
+
+            zoomValueLabel.leadingAnchor.constraint(equalTo: zoomSlider.trailingAnchor, constant: 12),
+            zoomValueLabel.trailingAnchor.constraint(equalTo: zoomControlBackground.trailingAnchor, constant: -14),
+            zoomValueLabel.centerYAnchor.constraint(equalTo: zoomControlBackground.centerYAnchor),
+            zoomValueLabel.widthAnchor.constraint(equalToConstant: 44),
+
             instructionLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             instructionLabel.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: 36),
             instructionLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 188),
@@ -373,6 +433,29 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
 
     private func updateInstructionText(for shape: StampCameraFrameShape) {
         instructionLabel.text = shape.instructionText
+    }
+
+    @objc private func zoomChanged(_ sender: UISlider) {
+        let requestedZoom = CGFloat(sender.value)
+        updateZoomAccessibilityValue(requestedZoom)
+
+        guard let camera = videoDevice else { return }
+        sessionQueue.async {
+            let zoom = min(max(requestedZoom, camera.minAvailableVideoZoomFactor), camera.maxAvailableVideoZoomFactor)
+            do {
+                try camera.lockForConfiguration()
+                camera.videoZoomFactor = zoom
+                camera.unlockForConfiguration()
+            } catch {
+                return
+            }
+        }
+    }
+
+    private func updateZoomAccessibilityValue(_ zoom: CGFloat) {
+        let formattedZoom = String(format: "%.1f×", zoom)
+        zoomSlider.accessibilityValue = formattedZoom
+        zoomValueLabel.text = formattedZoom
     }
 
     @objc private func focusOnTap(_ gesture: UITapGestureRecognizer) {
