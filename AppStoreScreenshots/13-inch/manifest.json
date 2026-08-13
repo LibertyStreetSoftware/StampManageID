@@ -1,0 +1,67 @@
+{
+  "platform": "Apple App Store Connect",
+  "device_class": "13-inch iPad",
+  "orientation": "portrait",
+  "pixel_dimensions": {
+    "width": 2064,
+    "height": 2752
+  },
+  "exports": [
+    {
+      "filename": "whats-hidden-stamp-albums-13-inch-ipad.png",
+      "headline": "What's Hidden In Your Stamp Albums?",
+      "mockup_source": "sources/bulk-id-ipad-fr.png",
+      "photographic_base": "sources/collector-ipad-base.png",
+      "background_stamp_sources": [
+        "sources/s-l1600-4.jpg",
+        "sources/312.jpg",
+        "sources/2397c.jpg",
+        "sources/1142.jpg",
+        "sources/49.jpg"
+      ]
+    },
+    {
+      "filename": "que-cachent-vos-albums-de-timbres-13-inch-ipad-fr.png",
+      "locale": "fr",
+      "headline": "Que cachent vos albums de timbres ?",
+      "mockup_source": "sources/bulk-id-ipad-fr.png",
+      "photographic_base": "sources/collector-ipad-base.png",
+      "background_stamp_sources": [
+        "sources/s-l1600-4.jpg",
+        "sources/312.jpg",
+        "sources/2397c.jpg",
+        "sources/1142.jpg",
+        "sources/49.jpg"
+      ]
+    },
+    {
+      "filename": "generez-rapports-graphiques-13-inch-ipad-fr.png",
+      "locale": "fr",
+      "headline": "Générez Des Rapports Et Des Graphiques Pour Documenter Votre Collection",
+      "mockup_source": "sources/reports-charts-ipad-fr.png",
+      "background_stamp_sources": [
+        "sources/s-l1600-4.jpg",
+        "sources/312.jpg",
+        "sources/2397c.jpg",
+        "sources/1142.jpg",
+        "sources/49.jpg"
+      ]
+    },
+    {
+      "filename": "gagnez-du-temps-identifiez-plusieurs-timbres-13-inch-ipad-fr.png",
+      "locale": "fr",
+      "headline": "Gagnez Du Temps En Identifiant Plusieurs Timbres À La Fois",
+      "mockup_source": "sources/bulk-identification-ipad-fr-2026-08-13.png",
+      "background_stamp_sources": [
+        "sources/background-3.jpg",
+        "sources/background-49.jpg",
+        "sources/background-312.jpg",
+        "sources/background-1142.jpg",
+        "sources/background-2397c.jpg",
+        "sources/background-s-l1600-4.jpg",
+        "sources/background-airmail-1918.png"
+      ],
+      "people": false
+    }
+  ]
+}

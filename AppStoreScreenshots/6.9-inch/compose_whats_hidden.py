@@ -1,127 +1,133 @@
 from pathlib import Path
 
-import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
 
 ROOT = Path(__file__).resolve().parent
-SCENE = Path("/Users/pauldembowski/.codex/generated_images/019ff6c2-8f74-7aa3-a339-0b1a4032b0e2/exec-3ff3fffb-f0ed-4526-8e58-19a543bd1554.png")
-PHONE_SOURCE = Path("/Users/pauldembowski/Downloads/Screenshot 2026-08-13 at 10.21.29 AM.png")
+CLEAN_SCENE = Path(
+    "/Users/pauldembowski/.codex/generated_images/019ff6c2-8f74-7aa3-a339-0b1a4032b0e2/exec-e8564cfd-b1b7-4099-9ec1-65cdd8ce4897.png"
+)
 OUTPUT = ROOT / "whats-hidden-stamp-albums-6.9.png"
+OUTPUT_FRENCH = ROOT / "que-cachent-vos-albums-de-timbres-6.9-fr.png"
+WIDTH, HEIGHT = 1320, 2868
+HEADER_HEIGHT = 670
+
 STAMP_SOURCES = [
-    ROOT / "sources/312.jpg",
+    ROOT / "sources/s-l1600-4.jpg",
     ROOT / "sources/2397c.jpg",
-    ROOT / "sources/s-l1600-3.jpg",
+    ROOT / "sources/312.jpg",
     ROOT / "sources/49.jpg",
+    ROOT / "sources/1142.jpg",
 ]
 
-WIDTH, HEIGHT = 1320, 2868
 
-
-def perspective_coefficients(destination, source):
-    matrix = []
-    values = []
-    for (dx, dy), (sx, sy) in zip(destination, source):
-        matrix.append([dx, dy, 1, 0, 0, 0, -sx * dx, -sx * dy])
-        matrix.append([0, 0, 0, dx, dy, 1, -sy * dx, -sy * dy])
-        values.extend([sx, sy])
-    return np.linalg.solve(np.asarray(matrix), np.asarray(values))
+def cover(image, size):
+    target_width, target_height = size
+    scale = max(target_width / image.width, target_height / image.height)
+    resized = image.resize(
+        (round(image.width * scale), round(image.height * scale)),
+        Image.Resampling.LANCZOS,
+    )
+    left = (resized.width - target_width) // 2
+    top = (resized.height - target_height) // 2
+    return resized.crop((left, top, left + target_width, top + target_height))
 
 
 def stamp_layer(path, size, angle, opacity):
     stamp = Image.open(path).convert("RGBA")
     stamp.thumbnail(size, Image.Resampling.LANCZOS)
     stamp = stamp.rotate(angle, resample=Image.Resampling.BICUBIC, expand=True)
-
-    # Warm and desaturate the supplied stamp so it feels printed into the backdrop.
-    warm = Image.new("RGBA", stamp.size, (173, 124, 69, 255))
-    stamp = Image.blend(stamp, warm, 0.34)
+    stamp = ImageEnhance.Color(stamp).enhance(0.58)
+    warm = Image.new("RGBA", stamp.size, (171, 119, 66, 255))
+    stamp = Image.blend(stamp, warm, 0.24)
     alpha = stamp.getchannel("A").point(lambda value: int(value * opacity))
     stamp.putalpha(alpha)
     return stamp
 
 
 def main():
-    scene = Image.open(SCENE).convert("RGB")
-    canvas = scene.resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS).convert("RGBA")
+    clean = Image.open(CLEAN_SCENE).convert("RGBA")
 
-    # Build a quiet, low-opacity stamp collage in the previously empty upper area.
+    # Remove the excess regenerated desk at the bottom while preserving the
+    # original collector and intact held phone as one photographic subject.
+    subject_crop = clean.crop((0, 0, clean.width, 1420))
+    subject = cover(subject_crop, (WIDTH, HEIGHT - HEADER_HEIGHT))
+    subject = ImageEnhance.Brightness(subject).enhance(1.09)
+    subject = ImageEnhance.Contrast(subject).enhance(1.02)
+
+    canvas = Image.new("RGBA", (WIDTH, HEIGHT), (15, 12, 9, 255))
+    canvas.alpha_composite(subject, (0, HEADER_HEIGHT))
+
+    # Blend the header into the library without introducing a hard band.
+    library_strip = subject.crop((0, 0, WIDTH, 330)).resize(
+        (WIDTH, HEADER_HEIGHT), Image.Resampling.LANCZOS
+    )
+    library_strip = library_strip.filter(ImageFilter.GaussianBlur(10))
+    library_strip = ImageEnhance.Brightness(library_strip).enhance(0.74)
+    canvas.alpha_composite(library_strip, (0, 0))
+
     collage = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
     placements = [
-        (STAMP_SOURCES[0], (720, 420), -9, 0.23, (-90, 28)),
-        (STAMP_SOURCES[1], (440, 500), 11, 0.19, (910, -52)),
-        (STAMP_SOURCES[2], (335, 455), -4, 0.25, (780, 305)),
-        (STAMP_SOURCES[3], (250, 330), 7, 0.28, (98, 372)),
+        (STAMP_SOURCES[0], (380, 470), -10, 0.39, (-70, 36)),
+        (STAMP_SOURCES[1], (325, 405), 10, 0.32, (995, -20)),
+        (STAMP_SOURCES[2], (470, 335), -4, 0.31, (420, 10)),
+        (STAMP_SOURCES[3], (185, 220), 9, 0.43, (1005, 355)),
+        (STAMP_SOURCES[4], (370, 265), 6, 0.36, (690, 360)),
     ]
     for path, size, angle, opacity, position in placements:
-        stamp = stamp_layer(path, size, angle, opacity)
-        collage.alpha_composite(stamp, position)
+        collage.alpha_composite(stamp_layer(path, size, angle, opacity), position)
     canvas = Image.alpha_composite(canvas, collage)
 
-    # Keep the headline readable without losing the newly visible stamp texture.
     shade = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
     shade_draw = ImageDraw.Draw(shade)
-    for y in range(0, 650):
-        alpha = max(0, int(58 * (1 - y / 650)))
+    for y in range(0, HEADER_HEIGHT):
+        distance = abs(y - HEADER_HEIGHT * 0.45) / (HEADER_HEIGHT * 0.55)
+        alpha = int(56 + min(1, distance) * 24)
         shade_draw.line((0, y, WIDTH, y), fill=(0, 0, 0, alpha))
     canvas = Image.alpha_composite(canvas, shade)
 
-    # Transplant the complete, already-correct phone from the supplied onboarding image.
-    # The screen, bezel, reflections, and perspective remain one preserved source object.
-    phone_source_full = Image.open(PHONE_SOURCE).convert("RGBA")
-    crop_box = (650, 585, 1040, 1330)
-    phone_source = phone_source_full.crop(crop_box)
-    source_phone = [(71, 9), (377, 28), (320, 731), (9, 699)]
-    destination_phone = [(803, 1439), (1137, 1465), (1082, 2041), (793, 2012)]
-    phone_coeffs = perspective_coefficients(destination_phone, source_phone)
+    # Feather the title-zone/library join so it reads as one continuous scene.
+    transition_top = HEADER_HEIGHT - 46
+    transition_height = 112
+    transition = canvas.crop(
+        (0, transition_top, WIDTH, transition_top + transition_height)
+    ).filter(ImageFilter.GaussianBlur(12))
+    transition_mask = Image.new("L", (WIDTH, transition_height), 0)
+    mask_draw = ImageDraw.Draw(transition_mask)
+    midpoint = transition_height / 2
+    for y in range(transition_height):
+        alpha = int(150 * (1 - abs(y - midpoint) / midpoint))
+        mask_draw.line((0, y, WIDTH, y), fill=max(0, alpha))
+    canvas.paste(transition, (0, transition_top), transition_mask)
 
-    phone_mask = Image.new("L", phone_source.size, 0)
-    mask_draw = ImageDraw.Draw(phone_mask)
-    # Trace the phone's real silhouette; the inset control points exclude the
-    # library and face pixels that sit inside its loose bounding quadrilateral.
-    phone_outline = [
-        (94, 9), (349, 23), (375, 43), (377, 73),
-        (323, 686), (307, 722), (278, 731), (46, 707),
-        (18, 691), (9, 659), (66, 58), (76, 25),
+    title_layer = canvas.copy()
+    font = ImageFont.truetype(
+        "/System/Library/Fonts/Supplemental/Arial Black.ttf", 128
+    )
+
+    exports = [
+        (OUTPUT, "What's Hidden\nIn Your Stamp\nAlbums?", (60, 70)),
+        (OUTPUT_FRENCH, "Que cachent\nvos albums de\ntimbres ?", (60, 70)),
     ]
-    mask_draw.polygon(phone_outline, fill=255)
-    phone_mask = phone_mask.filter(ImageFilter.GaussianBlur(0.7))
-    phone_source.putalpha(phone_mask)
-
-    warped_phone = phone_source.transform(
-        (WIDTH, HEIGHT),
-        Image.Transform.PERSPECTIVE,
-        phone_coeffs,
-        resample=Image.Resampling.BICUBIC,
-        fillcolor=(0, 0, 0, 0),
-    )
-    canvas = Image.alpha_composite(canvas, warped_phone)
-
-    draw = ImageDraw.Draw(canvas)
-    font = ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial Black.ttf", 128)
-    headline = "What's Hidden\nIn Your Stamp\nAlbums?"
-    left, top = 72, 150
-
-    # A restrained shadow keeps the exact headline crisp over the photographic scene.
-    draw.multiline_text(
-        (left + 4, top + 6),
-        headline,
-        font=font,
-        fill=(0, 0, 0, 220),
-        spacing=12,
-        align="left",
-    )
-    draw.multiline_text(
-        (left, top),
-        headline,
-        font=font,
-        fill=(255, 244, 210, 255),
-        spacing=12,
-        align="left",
-    )
-
-    canvas.convert("RGB").save(OUTPUT, "PNG", optimize=True)
-    print(OUTPUT)
+    for output, headline, position in exports:
+        localized = title_layer.copy()
+        draw = ImageDraw.Draw(localized)
+        draw.multiline_text(
+            (position[0] + 5, position[1] + 7),
+            headline,
+            font=font,
+            fill=(0, 0, 0, 230),
+            spacing=7,
+        )
+        draw.multiline_text(
+            position,
+            headline,
+            font=font,
+            fill=(255, 244, 210, 255),
+            spacing=7,
+        )
+        localized.convert("RGB").save(output, "PNG", optimize=True)
+        print(output)
 
 
 if __name__ == "__main__":

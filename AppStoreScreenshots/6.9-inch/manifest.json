@@ -11,11 +11,64 @@
       "filename": "whats-hidden-stamp-albums-6.9.png",
       "headline": "What's Hidden In Your Stamp Albums?",
       "background_stamp_sources": [
+        "sources/s-l1600-4.jpg",
         "sources/49.jpg",
         "sources/2397c.jpg",
         "sources/312.jpg",
-        "sources/s-l1600-3.jpg"
+        "sources/1142.jpg"
       ]
+    },
+    {
+      "filename": "que-cachent-vos-albums-de-timbres-6.9-fr.png",
+      "locale": "fr",
+      "headline": "Que cachent vos albums de timbres ?",
+      "background_stamp_sources": [
+        "sources/s-l1600-4.jpg",
+        "sources/49.jpg",
+        "sources/2397c.jpg",
+        "sources/312.jpg",
+        "sources/1142.jpg"
+      ]
+    },
+    {
+      "filename": "explorez-votre-collection-6.9-fr.png",
+      "locale": "fr",
+      "headline": "Explorez votre collection",
+      "mockup_source": "sources/french-collection/collection-screen.png",
+      "background_stamp_sources": [
+        "sources/french-collection/s-l1600-4.jpg",
+        "sources/french-collection/airmail-1918.png",
+        "sources/french-collection/3.jpg",
+        "sources/french-collection/49.jpg",
+        "sources/french-collection/312.jpg"
+      ]
+    },
+    {
+      "filename": "identifiez-plusieurs-timbres-6.9-fr.png",
+      "locale": "fr",
+      "headline": "Identifiez Plusieurs Timbres À La Fois",
+      "mockup_source": "sources/french-collection/bulk-screen.png",
+      "background_stamp_sources": [
+        "sources/french-collection/s-l1600-4.jpg",
+        "sources/french-collection/airmail-1918.png",
+        "sources/french-collection/3.jpg",
+        "sources/french-collection/49.jpg",
+        "sources/french-collection/312.jpg"
+      ]
+    },
+    {
+      "filename": "save-time-batch-mode-6.9-en.png",
+      "locale": "en",
+      "headline": "Save Time Identify Multiple Stamps In Batch Mode.",
+      "mockup_source": "sources/english-batch/bulk-screen.png",
+      "background_source": "sources/english-batch/stamp-album.png"
+    },
+    {
+      "filename": "reports-chart-document-collection-6.9-en.png",
+      "locale": "en",
+      "headline": "Reports & Charts To Document Your Collection",
+      "mockup_source": "sources/english-batch/reports-screen.png",
+      "background_source": "sources/english-batch/stamp-album.png"
     }
   ]
 }

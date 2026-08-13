@@ -33,12 +33,14 @@ struct BulkIdentificationView: View {
                 Button {
                     appState.selectedTab = .browse
                 } label: {
-                    Text("Done")
-                        .lineLimit(1)
-                        .frame(width: 58)
+                    Image(systemName: "xmark")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(.black)
+                        .frame(width: 42, height: 42)
+                        .background(.white, in: Circle())
                 }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
+                .buttonStyle(.plain)
+                .accessibilityLabel("Done")
 
                 Button {
                     resetBulkList()
@@ -47,7 +49,8 @@ struct BulkIdentificationView: View {
                         .font(.headline)
                         .foregroundStyle(.red)
                         .lineLimit(1)
-                        .frame(width: 64)
+                        .minimumScaleFactor(0.8)
+                        .frame(width: 105)
                 }
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)
@@ -309,7 +312,7 @@ struct BulkIdentificationView: View {
                       let image = UIImage(data: data)?.normalizedForBulkIdentification() else {
                     continue
                 }
-                loadedImages.append(BulkStampImage(title: "Stamp \(index + 1)", image: image))
+                loadedImages.append(BulkStampImage(title: localizedStampTitle(index: index), image: image))
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -321,9 +324,13 @@ struct BulkIdentificationView: View {
     private func loadCapturedImages(_ images: [UIImage]) {
         resetBulkList()
         stampImages = images.enumerated().map { index, image in
-            BulkStampImage(title: "Stamp \(index + 1)", image: image.normalizedForBulkIdentification())
+            BulkStampImage(title: localizedStampTitle(index: index), image: image.normalizedForBulkIdentification())
         }
         appState.bulkCapturedImagesRequest = nil
+    }
+
+    private func localizedStampTitle(index: Int) -> String {
+        "\(String(localized: "Stamp")) \(index + 1)"
     }
 
     private func identify(_ item: BulkStampImage) async {
