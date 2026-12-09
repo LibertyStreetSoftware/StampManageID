@@ -19,8 +19,8 @@ struct StampManageIDApp: App {
                 .task {
                     appState.prepareDatabase()
                     appState.prepareSubscriptions()
+                    appState.prepareCurrencyRates()
                 }
         }
     }
 }
-

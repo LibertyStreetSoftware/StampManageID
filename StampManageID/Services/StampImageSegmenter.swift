@@ -1,12 +1,144 @@
 import CoreGraphics
+import CoreImage.CIFilterBuiltins
 import UIKit
 import Vision
 
 enum StampImageSegmenter {
+    /// A nonempty result is a complete set of separate crops, suitable for routing to Bulk ID.
+    /// Do not use interior artwork rectangles or return a partial set when the outlines are ambiguous.
+    static func automaticallySeparatedImages(from image: UIImage) throws -> [UIImage] {
+        try autoreleasepool {
+            try Task.checkCancellation()
+            let source = image.normalizedForSegmentation().resizedForSegmentation(maxDimension: segmentationMaxDimension)
+            guard let cgImage = source.cgImage, let page = SeparatorPage(image: cgImage, cameraBackdrop: true) else { return [] }
+            let components = connectedComponents(in: page.closedMask, width: page.width, height: page.height)
+            let minimumSide = max(18, CGFloat(min(page.width, page.height)) * 0.07)
+            let photoArea = CGFloat(page.width * page.height)
+            let regions = components.compactMap { component -> CGRect? in
+                let rect = component.rect
+                guard min(rect.width, rect.height) >= minimumSide,
+                      rect.area >= photoArea * 0.009,
+                      rect.minX > 1, rect.minY > 1,
+                      rect.maxX < CGFloat(page.width - 1), rect.maxY < CGFloat(page.height - 1),
+                      (0.32...3.1).contains(rect.width / rect.height),
+                      CGFloat(component.area) / rect.area >= 0.46 else { return nil }
+                return rect
+            }
+            try Task.checkCancellation()
+            let quads = separatorRectangles(in: cgImage)
+            let sourceScale = CGAffineTransform(scaleX: page.sourceScaleX, y: page.sourceScaleY)
+            let sourceBounds = CGRect(x: 0, y: 0, width: cgImage.width, height: cgImage.height)
+            // Region labeling can merge a stamp into a similarly colored patch of background.
+            // In that case, accept quadrilaterals with foreground just inside their edges and
+            // camera backdrop just outside. This rejects most decorative frames inside a stamp.
+            let outlines = quads.filter { quad in
+                let box = quad.bounds
+                return box.area >= sourceBounds.area * 0.009 && box.area <= sourceBounds.area * 0.84
+                    && sourceBounds.contains(box) && page.hasStampBorder(quad)
+            }.sorted { $0.bounds.area > $1.bounds.area }
+            var distinct: [StampQuad] = []
+            for quad in outlines where !distinct.contains(where: { $0.bounds.intersectionRatio(with: quad.bounds) > 0.35 }) {
+                distinct.append(quad)
+            }
+            // A faint stamp can have a complete foreground silhouette but no Vision rectangle.
+            // Keep such unmatched silhouettes, without counting the printed frame as a second stamp.
+            let silhouetteBoxes = regions.map { $0.applying(sourceScale) }.filter { box in
+                !distinct.contains { $0.bounds.intersectionRatio(with: box) > 0.35 }
+            }
+            let boxes = distinct.map(\.bounds) + silhouetteBoxes
+            guard (2...maximumStampSegments).contains(boxes.count),
+                  !hasEnclosingOutline(around: boxes, in: quads, sourceBounds: sourceBounds) else { return [] }
+            let inverse = sourceScale.inverted()
+            let sampleBoxes = boxes.map { $0.applying(inverse).integral.intersection(CGRect(x: 0, y: 0, width: page.width, height: page.height)) }
+            var crops: [UIImage] = []
+            for box in separatorReadingOrder(boxes) {
+                try Task.checkCancellation()
+                if let quad = distinct.first(where: { $0.bounds == box }) {
+                    // Preserve perforations while excluding neighboring stamps.
+                    var crop: UIImage?
+                    for margin in [0.04, 0.02, 0.0] {
+                        let padded = quad.padded(by: margin)
+                        guard padded.corners.allSatisfy(sourceBounds.contains),
+                              boxes.allSatisfy({ $0 == box || !padded.bounds.intersects($0) }) else { continue }
+                        crop = padded.perspectiveCorrected(in: cgImage)
+                            ?? cgImage.cropping(to: padded.bounds.integral).map { UIImage(cgImage: $0) }
+                        if crop != nil { break }
+                    }
+                    guard let crop else { return [] }
+                    crops.append(crop)
+                } else {
+                    guard let index = boxes.firstIndex(of: box),
+                          let crop = page.cutout(sampleBoxes[index], among: sampleBoxes, rectangles: quads, from: cgImage) else { return [] }
+                    crops.append(crop)
+                }
+            }
+            return crops
+        }
+    }
+
+    private static func hasEnclosingOutline(around boxes: [CGRect], in quads: [StampQuad], sourceBounds: CGRect) -> Bool {
+        // Two illustrations within one enclosing stamp are not two separate stamps.
+        quads.contains { quad in
+            let enclosed = boxes.filter { quad.contains([$0.center]) && quad.bounds.intersection($0).area > $0.area * 0.85 }
+            return enclosed.count >= 2 && quad.bounds.area < sourceBounds.area * 0.9
+        }
+    }
+
     static func images(from image: UIImage) throws -> [UIImage] {
         try autoreleasepool {
             try croppedStampImages(from: image).map(\.image)
         }
+    }
+
+    static func separatedImages(from image: UIImage) throws -> [UIImage] {
+        try autoreleasepool {
+            try Task.checkCancellation()
+            let source = image.normalizedForSegmentation().resizedForSegmentation(maxDimension: segmentationMaxDimension)
+            guard let cgImage = source.cgImage, let page = SeparatorPage(image: cgImage) else { return [] }
+
+            let components = connectedComponents(in: page.closedMask, width: page.width, height: page.height)
+            let regions = page.stampRegions(components)
+            guard regions.count >= 2 else { return [] }
+
+            let rows = separatorReadingOrder(regions)
+            let rectangles = separatorRectangles(in: cgImage)
+            let cutouts = try rows.compactMap { rect in
+                try Task.checkCancellation()
+                return page.cutout(rect, among: rows, rectangles: rectangles, from: cgImage)
+            }
+            return cutouts.count >= 2 ? cutouts : []
+        }
+    }
+
+    private static func separatorRectangles(in image: CGImage) -> [StampQuad] {
+        let request = VNDetectRectanglesRequest()
+        request.minimumConfidence = 0.6
+        request.minimumAspectRatio = 0.29
+        request.minimumSize = 0.035
+        request.quadratureTolerance = 30
+        request.maximumObservations = 48
+        let handler = VNImageRequestHandler(cgImage: image, orientation: .up)
+        do {
+            try handler.perform([request])
+            return (request.results ?? []).map { StampQuad(observation: $0, image: image) }
+        } catch {
+            return []
+        }
+    }
+
+    private static func separatorReadingOrder(_ regions: [CGRect]) -> [CGRect] {
+        var rows: [[CGRect]] = []
+        for rect in regions.sorted(by: { $0.midY < $1.midY }) {
+            if let index = rows.firstIndex(where: { row in
+                guard let first = row.first else { return false }
+                return abs(first.midY - rect.midY) < min(first.height, rect.height) * 0.5
+            }) {
+                rows[index].append(rect)
+            } else {
+                rows.append([rect])
+            }
+        }
+        return rows.flatMap { $0.sorted(by: { $0.midX < $1.midX }) }
     }
 
     private static func croppedStampImages(from image: UIImage) throws -> [(image: UIImage, bounds: CGRect, confidence: VNConfidence)] {
@@ -510,6 +642,397 @@ enum StampImageSegmenter {
                 return $0.pixelRect.minY < $1.pixelRect.minY
             }
             return $0.pixelRect.minX < $1.pixelRect.minX
+        }
+    }
+}
+
+private extension StampImageSegmenter {
+    struct SeparatorPage {
+        let width: Int
+        let height: Int
+        let paper: SampleColor
+        let mask: [Bool]
+        let sourceScaleX: CGFloat
+        let sourceScaleY: CGFloat
+
+        init?(image: CGImage, cameraBackdrop: Bool = false) {
+            let scale = min(1, 720 / CGFloat(max(image.width, image.height)))
+            let width = Int((CGFloat(image.width) * scale).rounded())
+            let height = Int((CGFloat(image.height) * scale).rounded())
+            let stride = width * 4
+            guard min(width, height) >= 32,
+                  let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                          bytesPerRow: stride, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue),
+                  let pixels = context.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+            context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            context.interpolationQuality = .medium
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+            func sample(_ x: Int, _ y: Int) -> SampleColor {
+                let offset = y * stride + x * 4
+                return SampleColor(red: Int(pixels[offset]), green: Int(pixels[offset + 1]), blue: Int(pixels[offset + 2]))
+            }
+
+            // Ignore the frame edges when estimating the page or tabletop color.
+            let sampleStep = max(1, max(width, height) / 60)
+            var paperSamples: [SampleColor] = []
+            for y in Swift.stride(from: height / 8, to: height * 7 / 8, by: sampleStep) {
+                for x in Swift.stride(from: width / 8, to: width * 7 / 8, by: sampleStep) {
+                    paperSamples.append(sample(x, y))
+                }
+            }
+            let paper = SampleColor.median(of: paperSamples)
+            let noise = paperSamples.map { $0.distance(to: paper) }.sorted()[paperSamples.count / 2]
+            let threshold = min(52, max(26, 16 + noise * 2))
+            // A camera photo can straddle two album surfaces or a shadow. Sample all four
+            // borders: foreground must differ from the common backdrop tones, not just one median.
+            var backdrop: [SampleColor] = []
+            if cameraBackdrop {
+                var border: [SampleColor] = []
+                for inset in [0.012, 0.035] {
+                    let dx = Int(CGFloat(width) * inset), dy = Int(CGFloat(height) * inset)
+                    for x in Swift.stride(from: dx, to: width - dx, by: sampleStep) {
+                        border.append(sample(x, dy)); border.append(sample(x, height - 1 - dy))
+                    }
+                    for y in Swift.stride(from: dy, to: height - dy, by: sampleStep) {
+                        border.append(sample(dx, y)); border.append(sample(width - 1 - dx, y))
+                    }
+                }
+                let minimumSupport = max(4, border.count / 25)
+                while backdrop.count < 6 {
+                    guard let dominant = border.max(by: { a, b in
+                        border.count(where: { $0.distance(to: a) <= 20 }) < border.count(where: { $0.distance(to: b) <= 20 })
+                    }) else { break }
+                    let similar = border.filter { $0.distance(to: dominant) <= 24 }
+                    guard similar.count >= minimumSupport else { break }
+                    backdrop.append(SampleColor.median(of: similar))
+                    border.removeAll { $0.distance(to: dominant) <= 30 }
+                }
+            }
+            var mask = [Bool](repeating: false, count: width * height)
+            for y in 0..<height {
+                for x in 0..<width {
+                    let color = sample(x, y)
+                    mask[y * width + x] = backdrop.isEmpty ? color.distance(to: paper) >= threshold
+                        : backdrop.allSatisfy { color.distance(to: $0) > 35 }
+                }
+            }
+
+            self.width = width
+            self.height = height
+            self.paper = paper
+            self.mask = mask
+            sourceScaleX = CGFloat(image.width) / CGFloat(width)
+            sourceScaleY = CGFloat(image.height) / CGFloat(height)
+        }
+
+        var closedMask: [Bool] {
+            let radius = max(1, max(width, height) / 320)
+            let expanded = dilatedMask(mask, width: width, height: height, radius: radius)
+            return dilatedMask(expanded.map { !$0 }, width: width, height: height, radius: radius).map { !$0 }
+        }
+
+        func hasStampBorder(_ quad: StampQuad) -> Bool {
+            let corners = quad.corners
+            let center = quad.bounds.center
+            var supportedEdges = 0
+            for index in corners.indices {
+                let a = corners[index], b = corners[(index + 1) % corners.count]
+                var inside = 0, outside = 0
+                for step in 1...14 {
+                    let t = CGFloat(step) / 15
+                    let x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t
+                    for distance in [0.04, 0.08] {
+                        func isForeground(_ offset: CGFloat) -> Bool {
+                            let sx = Int(((x + offset * (center.x - x)) / sourceScaleX).rounded())
+                            let sy = Int(((y + offset * (center.y - y)) / sourceScaleY).rounded())
+                            guard (0..<width).contains(sx), (0..<height).contains(sy) else { return false }
+                            return mask[sy * width + sx]
+                        }
+                        if isForeground(distance) { inside += 1 }
+                        if isForeground(-distance) { outside += 1 }
+                    }
+                }
+                if inside >= 17 && outside <= 10 && inside - outside >= 11 { supportedEdges += 1 }
+            }
+            return supportedEdges >= 3
+        }
+
+        func stampRegions(_ components: [MaskComponent]) -> [CGRect] {
+            let minimumSide = max(15, CGFloat(min(width, height)) * 0.036)
+            let regions = components.compactMap { component -> CGRect? in
+                let rect = component.rect
+                let aspectRatio = rect.width / rect.height
+                let filledRatio = CGFloat(component.area) / rect.area
+                guard min(rect.width, rect.height) >= minimumSide,
+                      rect.width <= CGFloat(width) * 0.72,
+                      rect.height <= CGFloat(height) * 0.72,
+                      rect.minX >= 2, rect.minY >= 2,
+                      rect.maxX <= CGFloat(width - 2), rect.maxY <= CGFloat(height - 2),
+                      (0.29...3.6).contains(aspectRatio), filledRatio >= 0.18 else { return nil }
+                return rect
+            }
+            guard regions.count >= 3 else { return regions }
+            let typicalWidth = regions.map(\.width).sorted()[regions.count / 2]
+            let typicalHeight = regions.map(\.height).sorted()[regions.count / 2]
+            return regions.flatMap { region in
+                if region.width >= typicalWidth * 1.55, region.height <= typicalHeight * 1.5 {
+                    return splitJoinedRegion(region, across: .vertical, minimumSpan: max(minimumSide, typicalWidth * 0.58))
+                }
+                if region.height >= typicalHeight * 1.55, region.width <= typicalWidth * 1.5 {
+                    return splitJoinedRegion(region, across: .horizontal, minimumSpan: max(minimumSide, typicalHeight * 0.58))
+                }
+                return [region]
+            }
+        }
+
+        private func splitJoinedRegion(_ rect: CGRect, across axis: SplitAxis, minimumSpan: CGFloat) -> [CGRect] {
+            let columns = Int(rect.minX)..<Int(rect.maxX)
+            let rows = Int(rect.minY)..<Int(rect.maxY)
+            let runs = axis == .vertical ? columns : rows
+            let cross = axis == .vertical ? rows : columns
+            let inkMinimum = max(1, Int(CGFloat(cross.count) * 0.22))
+            var spans: [Range<Int>] = []
+            var start: Int?
+            for coordinate in runs.lowerBound...runs.upperBound {
+                let inkCount = coordinate < runs.upperBound ? cross.count(where: {
+                    axis == .vertical ? mask[$0 * width + coordinate] : mask[coordinate * width + $0]
+                }) : 0
+                if inkCount >= inkMinimum {
+                    start = start ?? coordinate
+                } else if let runStart = start {
+                    if CGFloat(coordinate - runStart) >= minimumSpan {
+                        spans.append(runStart..<coordinate)
+                    }
+                    start = nil
+                }
+            }
+            guard spans.count >= 2,
+                  spans.reduce(0, { $0 + $1.count }) >= Int(Double(runs.count) * 0.62) else { return [rect] }
+            return spans.map { span in
+                if axis == .vertical {
+                    return CGRect(x: CGFloat(span.lowerBound), y: rect.minY, width: CGFloat(span.count), height: rect.height)
+                }
+                return CGRect(x: rect.minX, y: CGFloat(span.lowerBound), width: rect.width, height: CGFloat(span.count))
+            }
+        }
+
+        func cutout(_ rect: CGRect, among regions: [CGRect], rectangles: [StampQuad], from image: CGImage) -> UIImage? {
+            let sourceBounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+            let sourceScale = CGAffineTransform(scaleX: sourceScaleX, y: sourceScaleY)
+            let sourceRect = rect.applying(sourceScale)
+            let padding = max(4, min(sourceRect.width, sourceRect.height) * 0.075)
+            let cropRect = sourceRect.insetBy(dx: -padding, dy: -padding).integral
+                .intersection(sourceBounds)
+                .intersection(neighborLimits(of: rect, among: regions).applying(sourceScale))
+            guard !cropRect.isEmpty else { return nil }
+            let points = foregroundEdges(in: rect)
+            if let corrected = correctedPerspective(around: sourceRect, inside: cropRect, points: points, rectangles: rectangles, in: image) {
+                return corrected
+            }
+            guard let fit = alignment(for: points) else {
+                return image.cropping(to: cropRect).map { UIImage(cgImage: $0) }
+            }
+
+            // Keep the full silhouette in the rotated crop. The angle score alone ignores outlier ink.
+            let bounds = fit.bounds.insetBy(dx: -padding, dy: -padding).integral
+            let source = UIImage(cgImage: image, scale: 1, orientation: .up)
+            let format = UIGraphicsImageRendererFormat.default()
+            format.scale = 1
+            format.opaque = true
+            return UIGraphicsImageRenderer(size: bounds.size, format: format).image { renderer in
+                let context = renderer.cgContext
+                context.setFillColor(paper.cgColor)
+                context.fill(CGRect(origin: .zero, size: bounds.size))
+                context.translateBy(x: -bounds.minX, y: -bounds.minY)
+                context.rotate(by: -fit.angle)
+                context.clip(to: cropRect)
+                source.draw(at: .zero)
+            }
+        }
+
+        private func correctedPerspective(
+            around sourceRect: CGRect,
+            inside safeCrop: CGRect,
+            points: [CGPoint],
+            rectangles: [StampQuad],
+            in image: CGImage
+        ) -> UIImage? {
+            guard points.count >= 24 else { return nil }
+            for quad in rectangles where quad.hasPerspectiveDistortion {
+                let overlap = quad.bounds.intersection(sourceRect).area
+                guard overlap >= sourceRect.area * 0.8, overlap >= quad.bounds.area * 0.8 else { continue }
+
+                let padded = quad.padded(by: 0.045)
+                guard padded.corners.allSatisfy(safeCrop.contains), padded.contains(points) else { continue }
+                if let stamp = padded.perspectiveCorrected(in: image) { return stamp }
+            }
+            return nil
+        }
+
+        private func neighborLimits(of rect: CGRect, among regions: [CGRect]) -> CGRect {
+            var minX: CGFloat = 0, minY: CGFloat = 0
+            var maxX = CGFloat(width), maxY = CGFloat(height)
+            for other in regions where other != rect {
+                if rect.verticallyOverlaps(other) {
+                    if other.maxX <= rect.minX { minX = max(minX, (other.maxX + rect.minX) / 2) }
+                    if other.minX >= rect.maxX { maxX = min(maxX, (other.minX + rect.maxX) / 2) }
+                }
+                if rect.horizontallyOverlaps(other) {
+                    if other.maxY <= rect.minY { minY = max(minY, (other.maxY + rect.minY) / 2) }
+                    if other.minY >= rect.maxY { maxY = min(maxY, (other.minY + rect.maxY) / 2) }
+                }
+            }
+            return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+        }
+
+        private func foregroundEdges(in rect: CGRect) -> [CGPoint] {
+            let columns = Int(rect.minX)..<Int(rect.maxX)
+            let rows = Int(rect.minY)..<Int(rect.maxY)
+            var points: [CGPoint] = []
+            for y in rows {
+                let start = y * width
+                if let left = columns.first(where: { mask[start + $0] }),
+                   let right = columns.last(where: { mask[start + $0] }), right - left >= columns.count / 8 {
+                    points.append(CGPoint(x: CGFloat(left) * sourceScaleX, y: CGFloat(y) * sourceScaleY))
+                    points.append(CGPoint(x: CGFloat(right + 1) * sourceScaleX, y: CGFloat(y + 1) * sourceScaleY))
+                }
+            }
+            return points
+        }
+
+        private func alignment(for points: [CGPoint]) -> SeparatorAlignment? {
+            guard points.count >= 24 else { return nil }
+            let trim = Int(CGFloat(points.count) * 0.025)
+            let flat = SeparatorAlignment(points: points, degrees: 0, trim: trim)
+            var best = flat
+            for degrees in stride(from: -44.0, through: 44, by: 2) {
+                let fit = SeparatorAlignment(points: points, degrees: degrees, trim: trim)
+                if fit.score < best.score { best = fit }
+            }
+            let coarse = best.angle * 180 / .pi
+            for degrees in stride(from: max(-44, coarse - 2), through: min(44, coarse + 2), by: 0.25) {
+                let fit = SeparatorAlignment(points: points, degrees: degrees, trim: trim)
+                if fit.score < best.score { best = fit }
+            }
+            return abs(best.angle) >= 1.5 * .pi / 180 && best.score < flat.score * 0.955 ? best : nil
+        }
+    }
+
+    struct SeparatorAlignment {
+        let angle: CGFloat
+        let bounds: CGRect
+        let score: CGFloat
+
+        init(points: [CGPoint], degrees: CGFloat, trim: Int) {
+            angle = degrees * .pi / 180
+            let rotation = CGAffineTransform(rotationAngle: -angle)
+            let rotated = points.map { $0.applying(rotation) }
+            let x = rotated.map(\.x).sorted()
+            let y = rotated.map(\.y).sorted()
+            let end = points.count - 1
+            bounds = CGRect(x: x[0], y: y[0], width: x[end] - x[0], height: y[end] - y[0])
+            score = (x[end - trim] - x[trim]) * (y[end - trim] - y[trim])
+        }
+    }
+
+    struct StampQuad {
+        let topLeft: CGPoint
+        let topRight: CGPoint
+        let bottomRight: CGPoint
+        let bottomLeft: CGPoint
+
+        init(observation: VNRectangleObservation, image: CGImage) {
+            func sourcePoint(_ point: CGPoint) -> CGPoint {
+                CGPoint(x: point.x * CGFloat(image.width), y: (1 - point.y) * CGFloat(image.height))
+            }
+            self.init(topLeft: sourcePoint(observation.topLeft), topRight: sourcePoint(observation.topRight),
+                      bottomRight: sourcePoint(observation.bottomRight), bottomLeft: sourcePoint(observation.bottomLeft))
+        }
+
+        private init(topLeft: CGPoint, topRight: CGPoint, bottomRight: CGPoint, bottomLeft: CGPoint) {
+            self.topLeft = topLeft
+            self.topRight = topRight
+            self.bottomRight = bottomRight
+            self.bottomLeft = bottomLeft
+        }
+
+        var corners: [CGPoint] { [topLeft, topRight, bottomRight, bottomLeft] }
+
+        var bounds: CGRect {
+            let x = corners.map(\.x)
+            let y = corners.map(\.y)
+            let left = x.min() ?? 0
+            let top = y.min() ?? 0
+            return CGRect(x: left, y: top, width: (x.max() ?? 0) - left, height: (y.max() ?? 0) - top)
+        }
+
+        var hasPerspectiveDistortion: Bool {
+            let top = hypot(topRight.x - topLeft.x, topRight.y - topLeft.y)
+            let bottom = hypot(bottomRight.x - bottomLeft.x, bottomRight.y - bottomLeft.y)
+            let left = hypot(bottomLeft.x - topLeft.x, bottomLeft.y - topLeft.y)
+            let right = hypot(bottomRight.x - topRight.x, bottomRight.y - topRight.y)
+            return abs(top - bottom) > max(top, bottom) * 0.06 || abs(left - right) > max(left, right) * 0.06
+        }
+
+        func padded(by factor: CGFloat) -> StampQuad {
+            func expand(_ corner: CGPoint, awayFrom first: CGPoint, and second: CGPoint) -> CGPoint {
+                CGPoint(x: corner.x + (2 * corner.x - first.x - second.x) * factor,
+                        y: corner.y + (2 * corner.y - first.y - second.y) * factor)
+            }
+            return StampQuad(topLeft: expand(topLeft, awayFrom: topRight, and: bottomLeft),
+                            topRight: expand(topRight, awayFrom: topLeft, and: bottomRight),
+                            bottomRight: expand(bottomRight, awayFrom: topRight, and: bottomLeft),
+                            bottomLeft: expand(bottomLeft, awayFrom: topLeft, and: bottomRight))
+        }
+
+        func contains(_ points: [CGPoint]) -> Bool {
+            let outline = CGMutablePath()
+            outline.addLines(between: corners)
+            outline.closeSubpath()
+            return points.allSatisfy { outline.contains($0) }
+        }
+
+        func perspectiveCorrected(in image: CGImage) -> UIImage? {
+            func coreImagePoint(_ point: CGPoint) -> CGPoint {
+                CGPoint(x: point.x, y: CGFloat(image.height) - point.y)
+            }
+            let filter = CIFilter.perspectiveCorrection()
+            filter.inputImage = CIImage(cgImage: image)
+            filter.topLeft = coreImagePoint(topLeft)
+            filter.topRight = coreImagePoint(topRight)
+            filter.bottomRight = coreImagePoint(bottomRight)
+            filter.bottomLeft = coreImagePoint(bottomLeft)
+            let outputLimit = max(bounds.width, bounds.height) * 2
+            guard let output = filter.outputImage, !output.extent.isEmpty, !output.extent.isInfinite,
+                  max(output.extent.width, output.extent.height) <= outputLimit,
+                  let corrected = StampImageSegmenter.perspectiveContext.createCGImage(output, from: output.extent) else { return nil }
+            return UIImage(cgImage: corrected)
+        }
+    }
+
+    static let perspectiveContext = CIContext(options: [.cacheIntermediates: false])
+
+    struct SampleColor {
+        let red: Int
+        let green: Int
+        let blue: Int
+
+        var cgColor: CGColor {
+            CGColor(red: CGFloat(red) / 255, green: CGFloat(green) / 255, blue: CGFloat(blue) / 255, alpha: 1)
+        }
+
+        func distance(to other: SampleColor) -> Int {
+            max(abs(red - other.red), abs(green - other.green), abs(blue - other.blue))
+        }
+
+        static func median(of colors: [SampleColor]) -> SampleColor {
+            let middle = colors.count / 2
+            return SampleColor(red: colors.map(\.red).sorted()[middle],
+                               green: colors.map(\.green).sorted()[middle],
+                               blue: colors.map(\.blue).sorted()[middle])
         }
     }
 }

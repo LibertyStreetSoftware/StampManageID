@@ -9,5 +9,9 @@
 - An English batch-identification export uses the exact supplied English UI inside a deterministic mock iPhone, the supplied stamp album as its darkened full-canvas background, and the title-cased headline “Save Time Identify Multiple Stamps In Batch Mode.”
 - The English batch mock iPhone was widened to preserve the complete left edge of the supplied UI, including the circular close button.
 - A matching English reports export uses the exact supplied Reports & Charts UI inside the widened deterministic mock iPhone, the same stamp-album background treatment, and the title-cased headline “Reports & Charts To Document Your Collection”.
+- An English stamp-details export uses the exact supplied Stamp Details UI inside the widened deterministic mock iPhone, the same stamp-album background treatment, and the title-cased headline “Detailed Info About Each Stamp - Estimated Value, Rarity & More”.
+- Its headline is horizontally aligned with the mock iPhone's left edge.
+- An English crop-and-rotate export uses the exact supplied Crop UI inside the widened deterministic mock iPhone, the same stamp-album background treatment, and the aligned title-cased headline “Crop & Rotate Your Stamp Scans”.
+- An English topical-collecting export uses the exact supplied Topics UI inside the widened deterministic mock iPhone, the same stamp-album background treatment, and the aligned title-cased headline “For Topical Stamp Collectors - View Stamps By Topic”.
 - Five supplied stamp images were layered behind the headline at low opacity.
 - Final export: 1320 × 2868 pixels, portrait PNG for the App Store Connect 6.9-inch iPhone screenshot slot.

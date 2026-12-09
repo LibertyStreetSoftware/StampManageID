@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SavedListView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var searchText = ""
     @State private var grouping: StampGrouping = .country
     @State private var selectedCountry: String?
@@ -14,12 +15,16 @@ struct SavedListView: View {
     @State private var isShowingDeleteConfirmation = false
     @State private var isShowingAbout = false
     @State private var isShowingSettings = false
+    @State private var isShowingCollectorTools = false
+    @State private var pendingSeparatorBatch: [UIImage]?
     @State private var isShowingPaywall = false
     @State private var isShowingNewCollectionPrompt = false
     @State private var isShowingDeleteCollectionList = false
     @State private var collectionPendingDeletion: StampCollection?
     @State private var newCollectionName = ""
-    @State private var selectedRecordForNavigation: StampRecord?
+    @State private var selectedRecordID: StampRecord.ID?
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
+    @State private var compactColumn: NavigationSplitViewColumn = .sidebar
     @State private var lastHandledSavedStampRequestID: Int?
     @State private var lastHandledBrowseTopicRequestID: UUID?
     @State private var errorMessage: String?
@@ -148,7 +153,47 @@ struct SavedListView: View {
         groupedRecords.flatMap(\.1)
     }
 
+    private var usesSidebarLayout: Bool { horizontalSizeClass == .regular }
+
     var body: some View {
+        NavigationSplitView(columnVisibility: $columnVisibility, preferredCompactColumn: $compactColumn) {
+            stampList
+                .navigationSplitViewColumnWidth(min: 254, ideal: 285, max: 350)
+        } detail: {
+            if let selectedRecordID,
+               let record = appState.savedStamps.first(where: { $0.id == selectedRecordID }) {
+                StampDetailView(
+                    record: record,
+                    parentRecords: displayedRecords,
+                    onSelectRecord: showRecord,
+                    onCloseDetail: closeDetail
+                )
+                .id(record.id)
+            } else {
+                ContentUnavailableView("Select a Stamp", systemImage: "rectangle.stack")
+            }
+        }
+        .navigationSplitViewStyle(.balanced)
+        .onAppear {
+            appState.refreshSavedStamps()
+            handleSavedStampNavigationRequest(appState.savedStampNavigationRequestID)
+            handleBrowseTopicSelectionRequest(appState.browseTopicSelectionRequest)
+        }
+        .onChange(of: appState.savedStampNavigationRequestID) { _, requestID in
+            handleSavedStampNavigationRequest(requestID)
+        }
+        .onChange(of: appState.browseTopicSelectionRequest) { _, request in
+            handleBrowseTopicSelectionRequest(request)
+        }
+        .onChange(of: appState.savedStamps) { _, savedStamps in
+            if let selectedRecordID, !savedStamps.contains(where: { $0.id == selectedRecordID }) {
+                closeDetail()
+            }
+            handleSavedStampNavigationRequest(appState.savedStampNavigationRequestID)
+        }
+    }
+
+    private var stampList: some View {
         NavigationStack {
             ZStack {
                 Color.black.ignoresSafeArea()
@@ -158,26 +203,31 @@ struct SavedListView: View {
 
                     HStack {
                         Image(systemName: "magnifyingglass")
-                            .foregroundStyle(.secondary)
-                        TextField("Search stamps", text: $searchText)
-                            .textInputAutocapitalization(.never)
+                            .foregroundStyle(.white.opacity(0.65))
+                        TextField(
+                            "Search stamps",
+                            text: $searchText,
+                            prompt: Text("Search stamps").foregroundStyle(.white.opacity(0.65))
+                        )
+                        .foregroundStyle(.white)
+                        .textInputAutocapitalization(.never)
 
                         if !searchText.isEmpty {
                             Button {
                                 searchText = ""
                             } label: {
                                 Image(systemName: "xmark.circle.fill")
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.white.opacity(0.65))
                             }
                             .buttonStyle(.plain)
                         }
                     }
-                    .font(.title2)
+                    .font(usesSidebarLayout ? .body : .title2)
                     .padding(.horizontal, 18)
-                    .frame(height: 62)
+                    .frame(height: usesSidebarLayout ? 46 : 62)
                     .background(Color.stampPanel)
                     .clipShape(Capsule())
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, sidebarPadding)
 
                     groupingControl
 
@@ -200,7 +250,7 @@ struct SavedListView: View {
                                                 if record.id != records.last?.id {
                                                     Divider()
                                                         .background(.white.opacity(0.18))
-                                                        .padding(.leading, 116)
+                                                        .padding(.leading, usesSidebarLayout ? 80 : 116)
                                                 }
                                             }
                                         }
@@ -210,7 +260,7 @@ struct SavedListView: View {
                                     }
                                 }
                             }
-                            .padding(.horizontal, 20)
+                            .padding(.horizontal, sidebarPadding)
                             .padding(.top, 8)
                             .padding(.bottom, 156)
                         }
@@ -219,23 +269,6 @@ struct SavedListView: View {
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
-            .onAppear {
-                appState.refreshSavedStamps()
-                handleSavedStampNavigationRequest(appState.savedStampNavigationRequestID)
-                handleBrowseTopicSelectionRequest(appState.browseTopicSelectionRequest)
-            }
-            .onChange(of: appState.savedStampNavigationRequestID) { _, requestID in
-                handleSavedStampNavigationRequest(requestID)
-            }
-            .onChange(of: appState.browseTopicSelectionRequest) { _, request in
-                handleBrowseTopicSelectionRequest(request)
-            }
-            .onChange(of: appState.savedStamps) { _, _ in
-                handleSavedStampNavigationRequest(appState.savedStampNavigationRequestID)
-            }
-            .navigationDestination(item: $selectedRecordForNavigation) { record in
-                StampDetailView(record: record, parentRecords: displayedRecords)
-            }
             .confirmationDialog(
                 "Delete selected stamps?",
                 isPresented: $isShowingDeleteConfirmation,
@@ -299,6 +332,19 @@ struct SavedListView: View {
             .sheet(isPresented: $isShowingAbout) {
                 AboutView()
             }
+            .sheet(isPresented: $isShowingCollectorTools, onDismiss: startSeparatorBatch) {
+                NavigationStack {
+                    CollectorToolsView { images in
+                        pendingSeparatorBatch = images
+                        isShowingCollectorTools = false
+                    }
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { isShowingCollectorTools = false }
+                            }
+                        }
+                }
+            }
             .sheet(isPresented: $isShowingSettings) {
                 SettingsView {
                     presentPaywallFromSettings()
@@ -307,6 +353,18 @@ struct SavedListView: View {
             }
             .subscriptionPaywall(isPresented: $isShowingPaywall)
         }
+    }
+
+    private var sidebarPadding: CGFloat { usesSidebarLayout ? 12 : 20 }
+
+    private func startSeparatorBatch() {
+        guard let images = pendingSeparatorBatch else { return }
+        pendingSeparatorBatch = nil
+        guard appState.hasActiveSubscription else {
+            isShowingPaywall = true
+            return
+        }
+        appState.showBulkIdentification(images: images, identifyAll: true)
     }
 
     private var groupingControl: some View {
@@ -423,7 +481,7 @@ struct SavedListView: View {
         .padding(3)
         .background(Color.stampPanel)
         .clipShape(Capsule())
-        .padding(.horizontal, 20)
+        .padding(.horizontal, sidebarPadding)
     }
 
     private func groupingButton(_ title: String, grouping targetGrouping: StampGrouping) -> some View {
@@ -557,17 +615,25 @@ struct SavedListView: View {
                     SavedStampRow(
                         record: record,
                         isSelecting: true,
-                        isSelected: selectedRecordIDs.contains(record.id)
+                        isSelected: selectedRecordIDs.contains(record.id),
+                        isSidebar: usesSidebarLayout
                     )
                 }
                 .buttonStyle(.plain)
             } else {
-                NavigationLink {
-                    StampDetailView(record: record, parentRecords: displayedRecords)
+                Button {
+                    showRecord(record.id)
                 } label: {
-                    SavedStampRow(record: record)
+                    SavedStampRow(
+                        record: record,
+                        isSidebar: usesSidebarLayout,
+                        isCurrentStamp: usesSidebarLayout && record.id == selectedRecordID
+                    )
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(
+                    usesSidebarLayout && record.id == selectedRecordID ? .isSelected : []
+                )
             }
         }
     }
@@ -637,7 +703,7 @@ struct SavedListView: View {
     private func selectCollection(_ collection: StampCollection) {
         appState.selectCollection(collection)
         resetBrowseFilters()
-        selectedRecordForNavigation = nil
+        closeDetail()
         endSelecting()
     }
 
@@ -655,7 +721,7 @@ struct SavedListView: View {
         do {
             try appState.deleteStampCollection(collectionPendingDeletion)
             self.collectionPendingDeletion = nil
-            selectedRecordForNavigation = nil
+            closeDetail()
             resetBrowseFilters()
             endSelecting()
         } catch {
@@ -675,7 +741,7 @@ struct SavedListView: View {
 
     private func handleSavedStampNavigationRequest(_ requestID: Int?) {
         guard let requestID, requestID != lastHandledSavedStampRequestID else { return }
-        guard let record = appState.savedStamps.first(where: { $0.id == requestID }) else { return }
+        guard appState.savedStamps.contains(where: { $0.id == requestID }) else { return }
 
         lastHandledSavedStampRequestID = requestID
         searchText = ""
@@ -685,7 +751,7 @@ struct SavedListView: View {
         selectedStampCategory = nil
         selectedTopic = nil
         endSelecting()
-        selectedRecordForNavigation = record
+        showRecord(requestID)
     }
 
     private func handleBrowseTopicSelectionRequest(_ request: BrowseTopicSelectionRequest?) {
@@ -697,31 +763,122 @@ struct SavedListView: View {
         selectedCategoryCountry = nil
         selectedStampCategory = nil
         selectedTopic = request.topic
-        selectedRecordForNavigation = nil
+        closeDetail()
         endSelecting()
     }
 
+    private func showRecord(_ id: StampRecord.ID) {
+        selectedRecordID = id
+        compactColumn = .detail
+    }
+
+    private func closeDetail() {
+        selectedRecordID = nil
+        compactColumn = .sidebar
+    }
+
     private var topBar: some View {
-        HStack(spacing: 14) {
-            if isSelecting {
-                Button("Cancel") {
-                    endSelecting()
+        Group {
+            if usesSidebarLayout {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        leadingToolbarItem
+                        Spacer()
+                        trailingToolbarItems
+                    }
+                    topBarTitle(alignment: .leading)
                 }
-                .font(.headline)
             } else {
+                HStack(spacing: 14) {
+                    leadingToolbarItem
+                    topBarTitle(alignment: .center)
+                    trailingToolbarItems
+                }
+            }
+        }
+        .font(.system(size: 28, weight: .semibold))
+        .foregroundStyle(.white)
+        .padding(.leading, sidebarPadding)
+        .padding(.trailing, 14)
+        .padding(.top, usesSidebarLayout ? 12 : 18)
+        .padding(.bottom, 14)
+        .background(Color(red: 0.18, green: 0.39, blue: 0.50))
+    }
+
+    @ViewBuilder
+    private var leadingToolbarItem: some View {
+        if isSelecting {
+            Button("Cancel") {
+                endSelecting()
+            }
+            .font(.headline)
+        } else {
+            Menu {
+                Button {
+                    isShowingCollectorTools = true
+                } label: {
+                    Label("Collector Tools", systemImage: "wrench.and.screwdriver")
+                }
+
+                Button {
+                    isShowingAbout = true
+                } label: {
+                    Label("About", systemImage: "info.circle")
+                }
+
+                Divider()
+
+                Button {
+                    isShowingSettings = true
+                } label: {
+                    Label("Settings", systemImage: "gearshape")
+                }
+
+                Divider()
+
+                Button {
+                    showNewCollectionPrompt()
+                } label: {
+                    Label("New Collection", systemImage: "plus")
+                }
+            } label: {
+                appIconMenuLabel
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func topBarTitle(alignment: Alignment) -> some View {
+        VStack(alignment: alignment.horizontal, spacing: 2) {
+            titleView
+
+            if !isSelecting {
+                Text(collectionSummaryText)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: alignment)
+    }
+
+    @ViewBuilder
+    private var trailingToolbarItems: some View {
+        if isSelecting {
+            Button {
+                confirmDeleteSelectedRecords()
+            } label: {
+                Image(systemName: "trash")
+            }
+            .disabled(selectedRecordIDs.isEmpty)
+        } else {
+            HStack(spacing: 8) {
                 Menu {
                     Button {
-                        isShowingAbout = true
+                        beginSelecting()
                     } label: {
-                        Label("About", systemImage: "info.circle")
-                    }
-
-                    Divider()
-
-                    Button {
-                        isShowingSettings = true
-                    } label: {
-                        Label("Settings", systemImage: "gearshape")
+                        Label("Select...", systemImage: "checkmark.circle")
                     }
 
                     Divider()
@@ -731,76 +888,26 @@ struct SavedListView: View {
                     } label: {
                         Label("New Collection", systemImage: "plus")
                     }
+
+                    Button(role: .destructive) {
+                        showDeleteCollectionList()
+                    } label: {
+                        Label("Delete Collection", systemImage: "trash")
+                    }
+                    .disabled(!appState.hasMultipleStampCollections)
                 } label: {
-                    appIconMenuLabel
+                    glassToolbarIcon("ellipsis")
+                }
+                .buttonStyle(.plain)
+
+                NavigationLink {
+                    ScanView()
+                } label: {
+                    glassToolbarIcon("plus")
                 }
                 .buttonStyle(.plain)
             }
-
-            VStack(spacing: 2) {
-                titleView
-
-                if !isSelecting {
-                    Text(collectionSummaryText)
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.85))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                }
-            }
-            .frame(maxWidth: .infinity)
-
-            if isSelecting {
-                Button {
-                    confirmDeleteSelectedRecords()
-                } label: {
-                    Image(systemName: "trash")
-                }
-                .disabled(selectedRecordIDs.isEmpty)
-            } else {
-                HStack(spacing: 8) {
-                    Menu {
-                        Button {
-                            beginSelecting()
-                        } label: {
-                            Label("Select...", systemImage: "checkmark.circle")
-                        }
-
-                        Divider()
-
-                        Button {
-                            showNewCollectionPrompt()
-                        } label: {
-                            Label("New Collection", systemImage: "plus")
-                        }
-
-                        Button(role: .destructive) {
-                            showDeleteCollectionList()
-                        } label: {
-                            Label("Delete Collection", systemImage: "trash")
-                        }
-                        .disabled(!appState.hasMultipleStampCollections)
-                    } label: {
-                        glassToolbarIcon("ellipsis")
-                    }
-                    .buttonStyle(.plain)
-
-                    NavigationLink {
-                        ScanView()
-                    } label: {
-                        glassToolbarIcon("plus")
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
         }
-        .font(.system(size: 28, weight: .semibold))
-        .foregroundStyle(.white)
-        .padding(.leading, 20)
-        .padding(.trailing, 14)
-        .padding(.top, 18)
-        .padding(.bottom, 14)
-        .background(Color(red: 0.18, green: 0.39, blue: 0.50))
     }
 
     @ViewBuilder
@@ -900,25 +1007,9 @@ struct SavedListView: View {
 
     private var formattedCollectionValue: String {
         let total = appState.savedStamps.reduce(Decimal.zero) { partialResult, record in
-            partialResult + decimalValue(from: record.identification.estimatedValue)
+            partialResult + CurrencyValueService.decimalValue(from: record.identification.estimatedValue)
         }
-
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .currency
-        formatter.locale = .current
-        return formatter.string(from: total as NSDecimalNumber) ?? "\(total)"
-    }
-
-    private func decimalValue(from text: String) -> Decimal {
-        let allowed = CharacterSet(charactersIn: "0123456789.,")
-        let tokens = text.components(separatedBy: allowed.inverted)
-        let numberStrings = tokens
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-
-        guard let firstNumber = numberStrings.first else { return .zero }
-        let normalized = firstNumber.replacingOccurrences(of: ",", with: "")
-        return Decimal(string: normalized) ?? .zero
+        return CurrencyValueService.formattedCurrency(total)
     }
 
     private var emptyState: some View {
@@ -942,6 +1033,8 @@ private struct SavedStampRow: View {
     let record: StampRecord
     var isSelecting = false
     var isSelected = false
+    var isSidebar = false
+    var isCurrentStamp = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -952,10 +1045,12 @@ private struct SavedStampRow: View {
             }
 
             StampThumbnail(image: ImageStorage.load(path: record.obverseImagePath))
+                .scaleEffect(isSidebar ? 0.625 : 1)
+                .frame(width: isSidebar ? 60 : 96, height: isSidebar ? 60 : 96)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(record.identification.rowTitle)
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(isSidebar ? .headline : .system(size: 18, weight: .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(2)
 
@@ -973,7 +1068,7 @@ private struct SavedStampRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            if !isSelecting {
+            if !isSelecting && !isSidebar {
                 Image(systemName: "chevron.right")
                     .font(.title3.weight(.bold))
                     .foregroundStyle(.white.opacity(0.35))
@@ -981,6 +1076,13 @@ private struct SavedStampRow: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
+        .background {
+            if isCurrentStamp {
+                RoundedRectangle(cornerRadius: 14)
+                    .fill(Color.stampBlue.opacity(0.35))
+            }
+        }
+        .contentShape(Rectangle())
     }
 }
 

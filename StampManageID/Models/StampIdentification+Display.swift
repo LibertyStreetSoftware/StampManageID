@@ -84,7 +84,7 @@ extension StampIdentification {
             StampFieldRow(label: "Variety", value: localizedValue(for: "variety", fallback: variety)),
             StampFieldRow(label: "Text on Stamp", value: textOnStamp),
             StampFieldRow(label: "Asking Price", value: askingPrice),
-            StampFieldRow(label: "Estimated Value", value: estimatedValue),
+            StampFieldRow(label: "Estimated Value", value: CurrencyValueService.localizedEstimatedValue(estimatedValue)),
             StampFieldRow(label: "Short Description", value: localizedValue(for: "short_desc", fallback: shortDesc)),
             StampFieldRow(label: "Rarity", value: rarity == 0 ? "" : String(localized: "\(rarity)/10")),
             StampFieldRow(label: "Historical Notes", value: localizedValue(for: "historical_notes", fallback: historicalNotes)),

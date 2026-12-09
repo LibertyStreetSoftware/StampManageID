@@ -5,7 +5,9 @@ import UIKit
 
 struct ReportsView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var reportPDF: ReportPDF?
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var errorMessage: String?
     @State private var generatingReportTitle: String?
     @State private var selectedReportCollectionIDs: Set<Int> = []
@@ -16,8 +18,68 @@ struct ReportsView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
+        Group {
+            if horizontalSizeClass == .regular {
+                NavigationSplitView(columnVisibility: $columnVisibility) {
+                    reportList
+                        .navigationTitle("Reports & Charts")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 360)
+                } detail: {
+                    if let reportPDF {
+                        PDFReportPreview(url: reportPDF.url, title: reportPDF.title)
+                            .id(reportPDF.id)
+                    } else {
+                        ContentUnavailableView("Select a Report", systemImage: "doc.text.magnifyingglass")
+                            .navigationTitle("Report Preview")
+                            .navigationBarTitleDisplayMode(.inline)
+                    }
+                }
+                .navigationSplitViewStyle(.balanced)
+            } else {
+                NavigationStack {
+                    reportList
+                        .toolbar(.hidden, for: .navigationBar)
+                }
+                .fullScreenCover(item: $reportPDF) { report in
+                    NavigationStack {
+                        PDFReportPreview(url: report.url, title: report.title, showsDoneButton: true)
+                    }
+                }
+            }
+        }
+        .overlay {
+            if let generatingReportTitle {
+                ReportGenerationOverlay(title: generatingReportTitle)
+            }
+        }
+        .alert("Could Not Create Report", isPresented: Binding(
+            get: { errorMessage != nil },
+            set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(errorMessage ?? "")
+        }
+        .onAppear {
+            appState.refreshStampCollections()
+            appState.refreshStampAlbums()
+            appState.refreshDailyStats()
+            pruneReportCollectionSelection()
+            loadRarityChartRecords()
+        }
+        .onChange(of: appState.stampCollections) { _, _ in
+            pruneReportCollectionSelection()
+            loadRarityChartRecords()
+        }
+        .onChange(of: selectedReportCollectionIDs) { _, _ in
+            loadRarityChartRecords()
+        }
+    }
+
+    private var reportList: some View {
+        List {
+            if horizontalSizeClass != .regular {
                 Section {
                     Text("Reports & Charts")
                         .font(.largeTitle.bold())
@@ -25,138 +87,109 @@ struct ReportsView: View {
                         .listRowBackground(Color.clear)
                 }
                 .listSectionSeparator(.hidden)
+            }
 
-                Section {
-                    LabeledContent {
-                        Text("\(filteredStampCount) / \(filteredCountryCount)")
-                            .font(.body)
-                    } label: {
-                        Text("Stamps/Countries")
-                            .font(.body)
-                    }
-                    .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
-
-                    LabeledContent {
-                        HStack(spacing: 6) {
-                            Text("\(filteredDailyStats.stampsEntered)")
-                                .foregroundStyle(.green)
-                            Text("- \(formattedFilteredDailyValue)")
-                        }
+            Section {
+                LabeledContent {
+                    Text("\(filteredStampCount) / \(filteredCountryCount)")
                         .font(.body)
-                    } label: {
-                        Text("Entered Today")
-                            .font(.body)
+                } label: {
+                    Text("Stamps/Countries")
+                        .font(.body)
+                }
+                .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
+
+                LabeledContent {
+                    HStack(spacing: 6) {
+                        Text("\(filteredDailyStats.stampsEntered)")
+                            .foregroundStyle(.green)
+                        Text("- \(formattedFilteredDailyValue)")
+                    }
+                    .font(.body)
+                } label: {
+                    Text("Entered Today")
+                        .font(.body)
+                }
+                .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
+            }
+
+            if appState.hasMultipleStampCollections {
+                Section {
+                    LabeledContent("Use:") {
+                        reportCollectionMenu
                     }
                     .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
                 }
+            }
 
-                if appState.hasMultipleStampCollections {
-                    Section {
-                        LabeledContent("Use:") {
-                            reportCollectionMenu
-                        }
-                        .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
-                    }
+            Section {
+                RarityChartView(data: rarityChartData)
+                    .frame(height: 240)
+                    .padding(.vertical, 2)
+            }
+            .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
+
+            Section {
+                Button {
+                    createReport(.mostValuable)
+                } label: {
+                    Label("Most Valuable 25 Stamps", systemImage: "chart.line.uptrend.xyaxis")
                 }
+                .disabled(!hasReportCollections || isGeneratingReport)
 
-                Section {
-                    RarityChartView(data: rarityChartData)
-                        .frame(height: 240)
-                        .padding(.vertical, 2)
+                Button {
+                    createReport(.countryCategory)
+                } label: {
+                    Label("Stamps - Country & Category", systemImage: "list.bullet.rectangle")
                 }
-                .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
+                .disabled(!hasReportCollections || isGeneratingReport)
 
-                Section {
-                    Button {
-                        createReport(.mostValuable)
-                    } label: {
-                        Label("Most Valuable 25 Stamps", systemImage: "chart.line.uptrend.xyaxis")
-                    }
-                    .disabled(!hasReportCollections || isGeneratingReport)
-
-                    Button {
-                        createReport(.countryCategory)
-                    } label: {
-                        Label("Stamps - Country & Category", systemImage: "list.bullet.rectangle")
-                    }
-                    .disabled(!hasReportCollections || isGeneratingReport)
-
-                    Button {
-                        createReport(.valueBreakdown)
-                    } label: {
-                        Label("Stamp value breakdown", systemImage: "dollarsign.circle")
-                    }
-                    .disabled(!hasReportCollections || isGeneratingReport)
-
-                    Button {
-                        createReport(.album)
-                    } label: {
-                        Label("Stamps by Album", systemImage: "book.closed")
-                    }
-                    .disabled(!hasReportCollections || isGeneratingReport)
-
-                    Button {
-                        createReport(.topic)
-                    } label: {
-                        Label("Stamps by Topic", systemImage: "tag")
-                    }
-                    .disabled(!hasReportCollections || isGeneratingReport)
-
-                    Button {
-                        createReport(.era)
-                    } label: {
-                        Label("Stamps by Era", systemImage: "calendar")
-                    }
-                    .disabled(!hasReportCollections || isGeneratingReport)
-
-                    Button {
-                        createReport(.decade)
-                    } label: {
-                        Label("Stamps by Decade", systemImage: "calendar.badge.clock")
-                    }
-                    .disabled(!hasReportCollections || isGeneratingReport)
+                Button {
+                    createReport(.valueBreakdown)
+                } label: {
+                    Label("Stamp value breakdown", systemImage: "dollarsign.circle")
                 }
+                .disabled(!hasReportCollections || isGeneratingReport)
 
+                Button {
+                    createReport(.album)
+                } label: {
+                    Label("Stamps by Album", systemImage: "book.closed")
+                }
+                .disabled(!hasReportCollections || isGeneratingReport)
+
+                Button {
+                    createReport(.topic)
+                } label: {
+                    Label("Stamps by Topic", systemImage: "tag")
+                }
+                .disabled(!hasReportCollections || isGeneratingReport)
+
+                Button {
+                    createReport(.era)
+                } label: {
+                    Label("Stamps by Era", systemImage: "calendar")
+                }
+                .disabled(!hasReportCollections || isGeneratingReport)
+
+                Button {
+                    createReport(.decade)
+                } label: {
+                    Label("Stamps by Decade", systemImage: "calendar.badge.clock")
+                }
+                .disabled(!hasReportCollections || isGeneratingReport)
+            }
+
+            if horizontalSizeClass != .regular {
                 Color.clear
                     .frame(height: 150)
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
-            .navigationBarHidden(true)
-            .contentMargins(.top, 0, for: .scrollContent)
-            .listSectionSpacing(.compact)
-            .overlay {
-                if let generatingReportTitle {
-                    ReportGenerationOverlay(title: generatingReportTitle)
-                }
-            }
-            .alert("Could Not Create Report", isPresented: Binding(
-                get: { errorMessage != nil },
-                set: { if !$0 { errorMessage = nil } }
-            )) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(errorMessage ?? "")
-            }
-            .fullScreenCover(item: $reportPDF) { report in
-                PDFReportPreview(url: report.url, title: report.title)
-            }
-            .onAppear {
-                appState.refreshStampCollections()
-                appState.refreshStampAlbums()
-                appState.refreshDailyStats()
-                pruneReportCollectionSelection()
-                loadRarityChartRecords()
-            }
-            .onChange(of: appState.stampCollections) { _, _ in
-                pruneReportCollectionSelection()
-                loadRarityChartRecords()
-            }
-            .onChange(of: selectedReportCollectionIDs) { _, _ in
-                loadRarityChartRecords()
-            }
         }
+        .contentMargins(.top, 0, for: .scrollContent)
+        .listSectionSpacing(.compact)
     }
 
     private var reportCollectionMenu: some View {
@@ -197,10 +230,7 @@ struct ReportsView: View {
     }
 
     private var formattedFilteredDailyValue: String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .currency
-        formatter.locale = .current
-        return formatter.string(from: filteredDailyStats.dailyValue as NSDecimalNumber) ?? "\(filteredDailyStats.dailyValue)"
+        CurrencyValueService.formattedCurrency(filteredDailyStats.dailyValue)
     }
 
     private var filteredStampCount: Int {
@@ -217,7 +247,7 @@ struct ReportsView: View {
             return Calendar.current.isDateInToday(createdAt)
         }
         let dailyValue = todayRecords.reduce(Decimal.zero) { partialResult, record in
-            partialResult + decimalValue(from: record.identification.estimatedValue)
+            partialResult + CurrencyValueService.decimalValue(from: record.identification.estimatedValue)
         }
         return DailyStampStats(stampsEntered: todayRecords.count, dailyValue: dailyValue)
     }
@@ -261,7 +291,7 @@ struct ReportsView: View {
         return (1...10).compactMap { rarity in
             guard let records = groupedRecords[rarity], !records.isEmpty else { return nil }
             let totalValue = records.reduce(Decimal.zero) { partialResult, record in
-                partialResult + decimalValue(from: record.identification.estimatedValue)
+                partialResult + CurrencyValueService.decimalValue(from: record.identification.estimatedValue)
             }
 
             return RarityChartDataPoint(
@@ -325,18 +355,6 @@ struct ReportsView: View {
         }
     }
 
-    private func decimalValue(from text: String) -> Decimal {
-        let allowed = CharacterSet(charactersIn: "0123456789.,")
-        let tokens = text.components(separatedBy: allowed.inverted)
-        let numberStrings = tokens
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-
-        guard let firstNumber = numberStrings.first else { return .zero }
-        let normalized = firstNumber.replacingOccurrences(of: ",", with: "")
-        return Decimal(string: normalized) ?? .zero
-    }
-
     private func date(from text: String) -> Date? {
         ISO8601DateFormatter().date(from: text)
     }
@@ -362,14 +380,9 @@ private struct RarityChartView: View {
                     )
                     .foregroundStyle(item.rarity == selectedRarity ? Color.stampBlue : .green)
                     .annotation(position: .top) {
-                        HStack(alignment: .firstTextBaseline, spacing: 1) {
-                            Text("$")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(.tertiary)
-                            Text(item.formattedTotalValue)
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
+                        Text(item.formattedTotalValue)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                     }
@@ -444,11 +457,7 @@ private struct RarityChartDataPoint: Identifiable {
     }
 
     var formattedTotalValue: String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.maximumFractionDigits = 0
-        formatter.minimumFractionDigits = 0
-        return formatter.string(from: totalValue as NSDecimalNumber) ?? "\(totalValue)"
+        CurrencyValueService.formattedCurrency(totalValue)
     }
 }
 
@@ -586,32 +595,32 @@ private struct PDFReportPreview: View {
     let url: URL
     let title: String
 
+    var showsDoneButton = false
+
     var body: some View {
-        NavigationStack {
-            PDFKitView(url: url)
-                .ignoresSafeArea(edges: .bottom)
-                .navigationTitle(title)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
+        PDFKitView(url: url)
+            .ignoresSafeArea(edges: showsDoneButton ? .bottom : [])
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if showsDoneButton {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button("Done") {
-                            dismiss()
-                        }
-                    }
-
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        Button {
-                            printPDF()
-                        } label: {
-                            Image(systemName: "printer")
-                        }
-
-                        ShareLink(item: url) {
-                            Image(systemName: "square.and.arrow.up")
-                        }
+                        Button("Done") { dismiss() }
                     }
                 }
-        }
+
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {
+                        printPDF()
+                    } label: {
+                        Image(systemName: "printer")
+                    }
+
+                    ShareLink(item: url) {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                }
+            }
     }
 
     private func printPDF() {
@@ -638,6 +647,8 @@ private struct PDFKitView: UIViewRepresentable {
     }
 
     func updateUIView(_ pdfView: PDFView, context: Context) {
-        pdfView.document = PDFDocument(url: url)
+        if pdfView.document?.documentURL != url {
+            pdfView.document = PDFDocument(url: url)
+        }
     }
 }

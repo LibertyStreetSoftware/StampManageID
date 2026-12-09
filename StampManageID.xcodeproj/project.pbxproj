@@ -50,6 +50,10 @@
 		E8B592CA2FE0CC71009FE538 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = E8B592C92FE0CC71009FE538 /* LaunchScreen.storyboard */; };
 		E8B592CE2FE21344009FE538 /* StampImageEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8B592CD2FE21344009FE538 /* StampImageEditor.swift */; };
 		E8B592D02FE26477009FE538 /* StampImageCropView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8B592CF2FE26477009FE538 /* StampImageCropView.swift */; };
+		E8B592D12FE30000009FE538 /* CurrencyValueService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8B592D22FE30000009FE538 /* CurrencyValueService.swift */; };
+		E8B592D32FE30000009FE538 /* StampCenteringAnalyzer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8B592D42FE30000009FE538 /* StampCenteringAnalyzer.swift */; };
+		E8B592D52FE30000009FE538 /* CenteringAnalyzerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8B592D62FE30000009FE538 /* CenteringAnalyzerView.swift */; };
+		E8B592D72FE30000009FE538 /* StampSeparatorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8B592D82FE30000009FE538 /* StampSeparatorView.swift */; };
 		F70A7C2EFE258D7E5C03B8B0 /* StampRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = D027E2072882B66A0504E135 /* StampRecord.swift */; };
 /* End PBXBuildFile section */
 
@@ -97,6 +101,10 @@
 		E8B592C52FE03216009FE538 /* StampImageSegmenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StampImageSegmenter.swift; sourceTree = "<group>"; };
 		E8B592CD2FE21344009FE538 /* StampImageEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StampImageEditor.swift; sourceTree = "<group>"; };
 		E8B592CF2FE26477009FE538 /* StampImageCropView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StampImageCropView.swift; sourceTree = "<group>"; };
+		E8B592D22FE30000009FE538 /* CurrencyValueService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CurrencyValueService.swift; sourceTree = "<group>"; };
+		E8B592D42FE30000009FE538 /* StampCenteringAnalyzer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StampCenteringAnalyzer.swift; sourceTree = "<group>"; };
+		E8B592D62FE30000009FE538 /* CenteringAnalyzerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CenteringAnalyzerView.swift; sourceTree = "<group>"; };
+		E8B592D82FE30000009FE538 /* StampSeparatorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StampSeparatorView.swift; sourceTree = "<group>"; };
 		F780BA2E003A745632851D39 /* SavedListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedListView.swift; sourceTree = "<group>"; };
 		FAE8EDF0D8C14595B9D09816 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
 		FDB3887A55629A5F5A84C416 /* IdentificationResult.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IdentificationResult.swift; sourceTree = "<group>"; };
@@ -155,6 +163,8 @@
 				E84EBBCA2FDD1D0400830D73 /* BulkIdentificationView.swift */,
 				E84EBBD12FDF583A00830D73 /* SubscriptionPaywallView.swift */,
 				E8B592CF2FE26477009FE538 /* StampImageCropView.swift */,
+				E8B592D62FE30000009FE538 /* CenteringAnalyzerView.swift */,
+				E8B592D82FE30000009FE538 /* StampSeparatorView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -195,6 +205,7 @@
 		BF566346565BF994BBF8455D /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				E8B592D22FE30000009FE538 /* CurrencyValueService.swift */,
 				98208457E63F6AF50BC597D4 /* GeminiStampIdentifier.swift */,
 				A88263599E48878A23D07664 /* ImageStorage.swift */,
 				B57CA9561D965620329C7029 /* PDFExporter.swift */,
@@ -203,6 +214,7 @@
 				E84EBBCF2FDF4DFC00830D73 /* SubscriptionService.swift */,
 				E8B592C52FE03216009FE538 /* StampImageSegmenter.swift */,
 				E8B592CD2FE21344009FE538 /* StampImageEditor.swift */,
+				E8B592D42FE30000009FE538 /* StampCenteringAnalyzer.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -335,8 +347,11 @@
 				D981B4A4BE9ED7152458A3FF /* StampIdentification.swift in Sources */,
 				F70A7C2EFE258D7E5C03B8B0 /* StampRecord.swift in Sources */,
 				E84EBBD02FDF4DFC00830D73 /* SubscriptionService.swift in Sources */,
+				E8B592D12FE30000009FE538 /* CurrencyValueService.swift in Sources */,
 				6DF174BABF303F9B32EE7023 /* GeminiStampIdentifier.swift in Sources */,
 				E8B592D02FE26477009FE538 /* StampImageCropView.swift in Sources */,
+				E8B592D52FE30000009FE538 /* CenteringAnalyzerView.swift in Sources */,
+				E8B592D72FE30000009FE538 /* StampSeparatorView.swift in Sources */,
 				E84EBBD22FDF583A00830D73 /* SubscriptionPaywallView.swift in Sources */,
 				5306B369776861048ED52E97 /* ImageStorage.swift in Sources */,
 				4FC00B1918D7D786EB878E9E /* KeychainStore.swift in Sources */,
@@ -355,6 +370,7 @@
 				8C96FB3F99FA96E56BCA94B3 /* ImagePicker.swift in Sources */,
 				E84EBBCB2FDD1D0400830D73 /* BulkIdentificationView.swift in Sources */,
 				E8B592CE2FE21344009FE538 /* StampImageEditor.swift in Sources */,
+				E8B592D32FE30000009FE538 /* StampCenteringAnalyzer.swift in Sources */,
 				1A66E8F02166741B8BF9CDF3 /* SelectedImageView.swift in Sources */,
 				8F7F0A1C1EB1EC5312A5FD8F /* StampThumbnail.swift in Sources */,
 				3F7E1ACAF7B7C01D3336C771 /* StampDetailView.swift in Sources */,
@@ -399,7 +415,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = JQYAC8QSG3;
 				ENABLE_PREVIEWS = YES;
@@ -430,7 +446,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = JQYAC8QSG3;
 				ENABLE_PREVIEWS = YES;

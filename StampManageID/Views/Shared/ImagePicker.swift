@@ -18,27 +18,27 @@ struct ImagePicker: UIViewControllerRepresentable {
         }
     }
 
+    enum CaptureMode {
+        case identification
+        case centering
+        case separator
+    }
+
     let source: Source
     @Binding var image: UIImage?
     let saveCameraCapturesToPhotoLibrary: Bool
-    var onMultiStampImage: ((UIImage) -> Void)?
+    // The full photo is used to find stamps; the framed photo remains the single-stamp preview.
+    var onFrontPhoto: ((_ fullPhoto: UIImage, _ framedPhoto: UIImage) -> Void)?
+    var captureMode: CaptureMode = .identification
     @Environment(\.dismiss) private var dismiss
 
     func makeUIViewController(context: Context) -> UIViewController {
         if source == .camera, UIImagePickerController.isSourceTypeAvailable(.camera) {
             return StampCameraViewController(
                 saveCapturesToPhotoLibrary: saveCameraCapturesToPhotoLibrary,
-                onImage: { pickedImage in
-                    image = pickedImage.normalizedForStampCapture()
-                    dismiss()
-                },
-                onMultiStampImage: { pickedImage in
-                    let normalizedImage = pickedImage.normalizedForStampCapture()
-                    if let onMultiStampImage {
-                        onMultiStampImage(normalizedImage)
-                    } else {
-                        image = normalizedImage
-                    }
+                captureMode: captureMode,
+                onImage: { fullPhoto, framedPhoto in
+                    receive(fullPhoto: fullPhoto, framedPhoto: framedPhoto)
                     dismiss()
                 },
                 onCancel: {
@@ -56,6 +56,14 @@ struct ImagePicker: UIViewControllerRepresentable {
 
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
 
+    private func receive(fullPhoto: UIImage, framedPhoto: UIImage) {
+        if let onFrontPhoto {
+            onFrontPhoto(fullPhoto, framedPhoto)
+        } else {
+            image = framedPhoto
+        }
+    }
+
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
     }
@@ -68,10 +76,9 @@ struct ImagePicker: UIViewControllerRepresentable {
         }
 
         func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-            if let original = info[.originalImage] as? UIImage {
-                parent.image = original.normalizedForStampCapture()
-            } else if let edited = info[.editedImage] as? UIImage {
-                parent.image = edited.normalizedForStampCapture()
+            if let picked = (info[.originalImage] ?? info[.editedImage]) as? UIImage {
+                let photo = picked.normalizedForStampCapture()
+                parent.receive(fullPhoto: photo, framedPhoto: photo)
             }
             parent.dismiss()
         }
@@ -87,8 +94,8 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
     private let photoOutput = AVCapturePhotoOutput()
     private let sessionQueue = DispatchQueue(label: "StampCameraSessionQueue")
     private let saveCapturesToPhotoLibrary: Bool
-    private let onImage: (UIImage) -> Void
-    private let onMultiStampImage: (UIImage) -> Void
+    private let captureMode: ImagePicker.CaptureMode
+    private let onImage: (UIImage, UIImage) -> Void
     private let onCancel: () -> Void
     private var previewLayer: AVCaptureVideoPreviewLayer?
     private var videoDevice: AVCaptureDevice?
@@ -99,11 +106,22 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
     private let zoomControlBackground = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
     private let zoomSlider = UISlider()
     private let zoomValueLabel = UILabel()
+    private let lightButton = UIButton(type: .system)
+    private let lightStatusBackground = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
+    private let lightStatusLabel = UILabel()
+    private var availableLightModes: [StampCameraLightMode] = [.off]
+    private var lightMode: StampCameraLightMode = .off
+    private var lightStatusHideWorkItem: DispatchWorkItem?
 
-    init(saveCapturesToPhotoLibrary: Bool, onImage: @escaping (UIImage) -> Void, onMultiStampImage: @escaping (UIImage) -> Void, onCancel: @escaping () -> Void) {
+    init(
+        saveCapturesToPhotoLibrary: Bool,
+        captureMode: ImagePicker.CaptureMode,
+        onImage: @escaping (UIImage, UIImage) -> Void,
+        onCancel: @escaping () -> Void
+    ) {
         self.saveCapturesToPhotoLibrary = saveCapturesToPhotoLibrary
+        self.captureMode = captureMode
         self.onImage = onImage
-        self.onMultiStampImage = onMultiStampImage
         self.onCancel = onCancel
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .fullScreen
@@ -114,6 +132,7 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
     }
 
     deinit {
+        lightStatusHideWorkItem?.cancel()
         NotificationCenter.default.removeObserver(self)
     }
 
@@ -130,6 +149,12 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
         view.backgroundColor = .black
         configureControls()
         configureTapToFocus()
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleAppWillResignActive),
+            name: UIApplication.willResignActiveNotification,
+            object: nil
+        )
         requestCameraAccessAndStart()
     }
 
@@ -142,7 +167,15 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        sessionQueue.async { [session] in
+        lightStatusHideWorkItem?.cancel()
+        if lightMode == .torch {
+            lightMode = .off
+            updateLightButtonAppearance()
+        }
+        sessionQueue.async { [weak self, session] in
+            if let camera = self?.videoDevice {
+                Self.setTorch(enabled: false, on: camera)
+            }
             if session.isRunning {
                 session.stopRunning()
             }
@@ -186,6 +219,7 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
             videoDevice = camera
             configureCameraForStampCapture(camera)
             configureZoom(for: camera)
+            configureLight(for: camera)
             NotificationCenter.default.addObserver(
                 self,
                 selector: #selector(subjectAreaDidChange),
@@ -270,6 +304,43 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
         }
     }
 
+    private func configureLight(for camera: AVCaptureDevice) {
+        var modes: [StampCameraLightMode] = [.off]
+        if camera.hasTorch, camera.isTorchModeSupported(.on) {
+            modes.append(.torch)
+        }
+        if camera.hasFlash, photoOutput.supportedFlashModes.contains(.on) {
+            modes.append(.flash)
+        }
+
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            availableLightModes = modes
+            lightMode = .off
+            lightButton.isHidden = modes.count <= 1
+            updateLightButtonAppearance()
+        }
+    }
+
+    @discardableResult
+    private static func setTorch(enabled: Bool, on camera: AVCaptureDevice) -> Bool {
+        guard camera.hasTorch else { return !enabled }
+        let targetMode: AVCaptureDevice.TorchMode = enabled ? .on : .off
+        guard camera.isTorchModeSupported(targetMode) else { return !enabled }
+        if enabled && !camera.isTorchAvailable {
+            return false
+        }
+
+        do {
+            try camera.lockForConfiguration()
+            defer { camera.unlockForConfiguration() }
+            camera.torchMode = targetMode
+            return true
+        } catch {
+            return false
+        }
+    }
+
     private func focus(at devicePoint: CGPoint) {
         guard let camera = videoDevice else { return }
 
@@ -298,6 +369,7 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
     }
 
     private func configureControls() {
+        let usesFullPhoto = captureMode != .identification
         let controlsBackgroundView = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
         controlsBackgroundView.translatesAutoresizingMaskIntoConstraints = false
         controlsBackgroundView.layer.cornerRadius = 22
@@ -334,13 +406,40 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
         cancelButton.addTarget(self, action: #selector(cancel), for: .touchUpInside)
 
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
-        titleLabel.text = String(localized: "Identify a stamp")
+        switch captureMode {
+        case .identification: titleLabel.text = String(localized: "Identify a stamp")
+        case .centering: titleLabel.text = String(localized: "Measure Centering")
+        case .separator: titleLabel.text = String(localized: "Stamp Separator")
+        }
         titleLabel.textColor = .white
         titleLabel.font = .systemFont(ofSize: 17, weight: .semibold)
         titleLabel.textAlignment = .center
+        titleLabel.adjustsFontSizeToFitWidth = true
+        titleLabel.minimumScaleFactor = 0.8
+
+        lightButton.translatesAutoresizingMaskIntoConstraints = false
+        lightButton.layer.cornerRadius = 22
+        lightButton.clipsToBounds = true
+        lightButton.isHidden = true
+        lightButton.accessibilityLabel = String(localized: "Camera light")
+        lightButton.addTarget(self, action: #selector(toggleLightMode), for: .touchUpInside)
+        updateLightButtonAppearance()
+
+        lightStatusBackground.translatesAutoresizingMaskIntoConstraints = false
+        lightStatusBackground.layer.cornerRadius = 15
+        lightStatusBackground.clipsToBounds = true
+        lightStatusBackground.alpha = 0
+        lightStatusBackground.isUserInteractionEnabled = false
+
+        lightStatusLabel.translatesAutoresizingMaskIntoConstraints = false
+        lightStatusLabel.textColor = .white
+        lightStatusLabel.font = .systemFont(ofSize: 13, weight: .semibold)
+        lightStatusLabel.textAlignment = .center
+        lightStatusLabel.isAccessibilityElement = false
+        lightStatusBackground.contentView.addSubview(lightStatusLabel)
 
         instructionLabel.translatesAutoresizingMaskIntoConstraints = false
-        instructionLabel.text = String(localized: "Center stamp in the frame")
+        instructionLabel.numberOfLines = usesFullPhoto ? 2 : 1
         instructionLabel.textColor = .white
         instructionLabel.font = .systemFont(ofSize: 13, weight: .semibold)
         instructionLabel.textAlignment = .center
@@ -355,6 +454,7 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
             self?.updateInstructionText(for: shape)
         }
         frameShapeControl.accessibilityLabel = String(localized: "Frame Shape")
+        frameShapeControl.isHidden = usesFullPhoto
 
         zoomControlBackground.translatesAutoresizingMaskIntoConstraints = false
         zoomControlBackground.layer.cornerRadius = 22
@@ -381,11 +481,14 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
 
         framingOverlayView.translatesAutoresizingMaskIntoConstraints = false
         framingOverlayView.isUserInteractionEnabled = true
+        framingOverlayView.isHidden = usesFullPhoto
 
         view.addSubview(framingOverlayView)
         view.addSubview(titleLabel)
         view.addSubview(cancelButton)
+        view.addSubview(lightButton)
         view.addSubview(frameShapeControl)
+        view.addSubview(lightStatusBackground)
         view.addSubview(zoomControlBackground)
         view.addSubview(zoomSlider)
         view.addSubview(zoomValueLabel)
@@ -414,13 +517,28 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
             cancelButton.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 20),
             cancelButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 16),
 
+            lightButton.widthAnchor.constraint(equalToConstant: 44),
+            lightButton.heightAnchor.constraint(equalToConstant: 44),
+            lightButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -20),
+            lightButton.centerYAnchor.constraint(equalTo: cancelButton.centerYAnchor),
+
             titleLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             titleLabel.centerYAnchor.constraint(equalTo: cancelButton.centerYAnchor),
+            titleLabel.leadingAnchor.constraint(greaterThanOrEqualTo: cancelButton.trailingAnchor, constant: 8),
+            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: lightButton.leadingAnchor, constant: -8),
 
             frameShapeControl.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             frameShapeControl.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 26),
             frameShapeControl.widthAnchor.constraint(equalToConstant: 232),
             frameShapeControl.heightAnchor.constraint(equalToConstant: 32),
+
+            lightStatusBackground.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            lightStatusBackground.bottomAnchor.constraint(equalTo: zoomControlBackground.topAnchor, constant: -10),
+            lightStatusBackground.heightAnchor.constraint(equalToConstant: 30),
+
+            lightStatusLabel.leadingAnchor.constraint(equalTo: lightStatusBackground.contentView.leadingAnchor, constant: 14),
+            lightStatusLabel.trailingAnchor.constraint(equalTo: lightStatusBackground.contentView.trailingAnchor, constant: -14),
+            lightStatusLabel.centerYAnchor.constraint(equalTo: lightStatusBackground.contentView.centerYAnchor),
 
             zoomControlBackground.widthAnchor.constraint(equalToConstant: 260),
             zoomControlBackground.heightAnchor.constraint(equalToConstant: 44),
@@ -437,12 +555,21 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
             zoomValueLabel.widthAnchor.constraint(equalToConstant: 44),
 
             instructionLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            instructionLabel.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: 36),
             instructionLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 188),
-            instructionLabel.heightAnchor.constraint(equalToConstant: 32)
+            instructionLabel.leadingAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 20),
+            instructionLabel.trailingAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -20),
+            instructionLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 32)
         ])
 
-        updateInstructionText(for: framingOverlayView.frameShape)
+        if usesFullPhoto {
+            instructionLabel.text = captureMode == .centering
+                ? String(localized: "Keep all four stamp edges in view")
+                : String(localized: "Leave space between stamps and keep every edge in view")
+            instructionLabel.topAnchor.constraint(equalTo: cancelButton.bottomAnchor, constant: 12).isActive = true
+        } else {
+            updateInstructionText(for: framingOverlayView.frameShape)
+            instructionLabel.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: 36).isActive = true
+        }
     }
 
     private func updateInstructionText(for shape: StampCameraFrameShape) {
@@ -482,8 +609,91 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
         focus(at: CGPoint(x: 0.5, y: 0.5))
     }
 
+    @objc private func toggleLightMode() {
+        guard availableLightModes.count > 1 else { return }
+        let currentIndex = availableLightModes.firstIndex(of: lightMode) ?? 0
+        let nextMode = availableLightModes[(currentIndex + 1) % availableLightModes.count]
+        applyLightMode(nextMode, announceStatus: true)
+    }
+
+    private func applyLightMode(_ mode: StampCameraLightMode, announceStatus: Bool) {
+        lightMode = mode
+        updateLightButtonAppearance()
+
+        if announceStatus {
+            UISelectionFeedbackGenerator().selectionChanged()
+            showLightStatus(mode.statusText)
+        }
+
+        let shouldEnableTorch = mode == .torch
+        sessionQueue.async { [weak self] in
+            guard let camera = self?.videoDevice else { return }
+            let succeeded = Self.setTorch(enabled: shouldEnableTorch, on: camera)
+            if shouldEnableTorch && !succeeded {
+                DispatchQueue.main.async {
+                    guard let self, self.lightMode == .torch else { return }
+                    let fallbackMode: StampCameraLightMode = self.availableLightModes.contains(.flash) ? .flash : .off
+                    self.lightMode = fallbackMode
+                    self.updateLightButtonAppearance()
+                    if announceStatus {
+                        self.showLightStatus(fallbackMode.statusText)
+                    }
+                }
+            }
+        }
+    }
+
+    private func updateLightButtonAppearance() {
+        let symbolConfiguration = UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)
+        lightButton.setImage(UIImage(systemName: lightMode.symbolName, withConfiguration: symbolConfiguration), for: .normal)
+        lightButton.accessibilityValue = lightMode.statusText
+
+        if lightMode.isActive {
+            lightButton.backgroundColor = .systemYellow
+            lightButton.tintColor = .black
+            lightButton.layer.borderColor = UIColor.clear.cgColor
+            lightButton.layer.borderWidth = 0
+        } else {
+            lightButton.backgroundColor = UIColor.black.withAlphaComponent(0.38)
+            lightButton.tintColor = .white
+            lightButton.layer.borderColor = UIColor.white.withAlphaComponent(0.28).cgColor
+            lightButton.layer.borderWidth = 1
+        }
+    }
+
+    private func showLightStatus(_ text: String) {
+        lightStatusHideWorkItem?.cancel()
+        lightStatusLabel.text = text
+        UIView.animate(withDuration: 0.18) {
+            self.lightStatusBackground.alpha = 1
+        }
+
+        let hideWorkItem = DispatchWorkItem { [weak self] in
+            UIView.animate(withDuration: 0.25) {
+                self?.lightStatusBackground.alpha = 0
+            }
+        }
+        lightStatusHideWorkItem = hideWorkItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.3, execute: hideWorkItem)
+    }
+
+    @objc private func handleAppWillResignActive() {
+        guard lightMode == .torch else { return }
+        lightMode = .off
+        updateLightButtonAppearance()
+        sessionQueue.async { [weak self] in
+            guard let camera = self?.videoDevice else { return }
+            Self.setTorch(enabled: false, on: camera)
+        }
+    }
+
     @objc private func capturePhoto() {
         let settings = AVCapturePhotoSettings()
+        if lightMode == .flash, photoOutput.supportedFlashModes.contains(.on) {
+            settings.flashMode = .on
+        } else if photoOutput.supportedFlashModes.contains(.off) {
+            settings.flashMode = .off
+        }
         if let connection = photoOutput.connection(with: .video), connection.isVideoOrientationSupported {
             connection.videoOrientation = currentVideoOrientation
         }
@@ -524,12 +734,11 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
         }
 
         let normalizedImage = image.normalizedForStampCapture()
-        if framingOverlayView.frameShape == .fullCanvas {
-            onMultiStampImage(normalizedImage)
-            return
+        DispatchQueue.main.async {
+            let framed = self.captureMode == .identification
+                ? self.cropImageToFramingGuide(normalizedImage) : normalizedImage
+            self.onImage(normalizedImage, framed)
         }
-
-        onImage(cropImageToFramingGuide(normalizedImage))
     }
 
     private func cropImageToFramingGuide(_ image: UIImage) -> UIImage {
@@ -563,6 +772,38 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
             let request = PHAssetCreationRequest.forAsset()
             request.addResource(with: .photo, data: data, options: nil)
         }
+    }
+}
+
+private enum StampCameraLightMode: Equatable {
+    case off
+    case torch
+    case flash
+
+    var symbolName: String {
+        switch self {
+        case .off:
+            return "bolt.slash.fill"
+        case .torch:
+            return "flashlight.on.fill"
+        case .flash:
+            return "bolt.fill"
+        }
+    }
+
+    var statusText: String {
+        switch self {
+        case .off:
+            return String(localized: "Light Off")
+        case .torch:
+            return String(localized: "Torch On")
+        case .flash:
+            return String(localized: "Flash On")
+        }
+    }
+
+    var isActive: Bool {
+        self != .off
     }
 }
 

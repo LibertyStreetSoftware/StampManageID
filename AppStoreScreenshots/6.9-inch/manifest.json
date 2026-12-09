@@ -69,6 +69,27 @@
       "headline": "Reports & Charts To Document Your Collection",
       "mockup_source": "sources/english-batch/reports-screen.png",
       "background_source": "sources/english-batch/stamp-album.png"
+    },
+    {
+      "filename": "detailed-stamp-info-6.9-en.png",
+      "locale": "en",
+      "headline": "Detailed Info About Each Stamp - Estimated Value, Rarity & More",
+      "mockup_source": "sources/english-batch/details-screen.png",
+      "background_source": "sources/english-batch/stamp-album.png"
+    },
+    {
+      "filename": "crop-rotate-stamp-scans-6.9-en.png",
+      "locale": "en",
+      "headline": "Crop & Rotate Your Stamp Scans",
+      "mockup_source": "sources/english-batch/crop-rotate-screen.png",
+      "background_source": "sources/english-batch/stamp-album.png"
+    },
+    {
+      "filename": "topical-stamp-collectors-6.9-en.png",
+      "locale": "en",
+      "headline": "For Topical Stamp Collectors - View Stamps By Topic",
+      "mockup_source": "sources/english-batch/topics-screen.png",
+      "background_source": "sources/english-batch/stamp-album.png"
     }
   ]
 }

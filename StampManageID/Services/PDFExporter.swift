@@ -1261,15 +1261,24 @@ private struct PDFValueBreakdownGroup {
 
     static var defaultGroups: [PDFValueBreakdownGroup] {
         [
-            PDFValueBreakdownGroup(title: pdfLocalized("Stamps worth $1000 or more"), lowerBound: 1000, upperBound: nil, acceptsFaceValue: false),
-            PDFValueBreakdownGroup(title: pdfLocalized("Stamps worth $500 or more"), lowerBound: 500, upperBound: 1000, acceptsFaceValue: false),
-            PDFValueBreakdownGroup(title: pdfLocalized("Stamps worth $100 or more"), lowerBound: 100, upperBound: 500, acceptsFaceValue: false),
-            PDFValueBreakdownGroup(title: pdfLocalized("Stamps worth $25 or more"), lowerBound: 25, upperBound: 100, acceptsFaceValue: false),
-            PDFValueBreakdownGroup(title: pdfLocalized("Stamps worth $10 or more"), lowerBound: 10, upperBound: 25, acceptsFaceValue: false),
-            PDFValueBreakdownGroup(title: pdfLocalized("Stamps worth $5 or more"), lowerBound: 5, upperBound: 10, acceptsFaceValue: false),
-            PDFValueBreakdownGroup(title: pdfLocalized("Stamps worth $2 or more"), lowerBound: 2, upperBound: 5, acceptsFaceValue: false),
+            group(lowerBound: 1000, upperBound: nil),
+            group(lowerBound: 500, upperBound: 1000),
+            group(lowerBound: 100, upperBound: 500),
+            group(lowerBound: 25, upperBound: 100),
+            group(lowerBound: 10, upperBound: 25),
+            group(lowerBound: 5, upperBound: 10),
+            group(lowerBound: 2, upperBound: 5),
             PDFValueBreakdownGroup(title: pdfLocalized("Stamps worth Face Value or less"), lowerBound: 0, upperBound: 2, acceptsFaceValue: true)
         ]
+    }
+
+    private static func group(lowerBound: Decimal, upperBound: Decimal?) -> PDFValueBreakdownGroup {
+        PDFValueBreakdownGroup(
+            title: pdfLocalized("Stamps worth %@ or more", CurrencyValueService.formattedCurrency(lowerBound)),
+            lowerBound: lowerBound,
+            upperBound: upperBound,
+            acceptsFaceValue: false
+        )
     }
 
     var summaryText: String {
@@ -1373,34 +1382,20 @@ private extension Dictionary where Key == NSAttributedString.Key, Value == Any {
 private enum PDFReportValue {
     static func total(for records: [StampRecord]) -> Decimal {
         records.reduce(Decimal.zero) { partialResult, record in
-            partialResult + decimalValue(from: record.identification.estimatedValue)
+            partialResult + CurrencyValueService.decimalValue(from: record.identification.estimatedValue)
         }
     }
 
     static func formatted(_ total: Decimal) -> String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .currency
-        formatter.locale = .current
-        return formatter.string(from: total as NSDecimalNumber) ?? "\(total)"
+        CurrencyValueService.formattedCurrency(total)
     }
 
     static func decimalValue(from text: String) -> Decimal {
-        decimalValues(from: text).first ?? .zero
+        CurrencyValueService.decimalValue(from: text)
     }
 
     static func highDecimalValue(from text: String) -> Decimal {
-        decimalValues(from: text).max() ?? .zero
-    }
-
-    private static func decimalValues(from text: String) -> [Decimal] {
-        let allowed = CharacterSet(charactersIn: "0123456789.,")
-        let tokens = text.components(separatedBy: allowed.inverted)
-        return tokens
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-            .compactMap { token in
-                Decimal(string: token.replacingOccurrences(of: ",", with: ""))
-            }
+        CurrencyValueService.highDecimalValue(from: text)
     }
 }
 
@@ -1416,7 +1411,7 @@ private extension StampIdentification {
     }
 
     var pdfReportDetail: String {
-        [condition, color, estimatedValue].filter { !$0.isEmpty }.joined(separator: " - ")
+        [condition, color, CurrencyValueService.localizedEstimatedValue(estimatedValue)].filter { !$0.isEmpty }.joined(separator: " - ")
     }
 
     var pdfReportGradingDetail: String {

@@ -114,10 +114,10 @@ CRITICAL VALUATION PROTOCOL: You must provide a realistic, estimated retail or d
 
 Apply the following decision matrix based on your visual appraisal:
 
-* Common Minimum Baseline: If the stamp is identified as a common, mass-produced definitive or commemorative issue showing standard usage or typical faults, apply a standard baseline minimum retail value (e.g., "$0.15 USD" to "$0.25 USD") to represent its minimum packet/filler value, rather than returning zero or null.
+* Common Minimum Baseline: If the stamp is identified as a common, mass-produced definitive or commemorative issue showing standard usage or typical faults, apply a standard baseline minimum retail value in the requested collection currency (for example, "0.15-0.25 [requested ISO currency]") to represent its minimum packet/filler value, rather than returning zero or null.
 * Condition-Adjusted Discounting: Visually inspect for the faults identified in Section 8. Substantially discount the value if you spot thins, missing perforations, creases, or heavy cancellations compared to a pristine example.
 * Premium Identification: If the visual elements indicate a scarcer shade, a specific plate variety, an exceptional centering grade (e.g., XF or Superb), or a pristine Mint Never Hinged (MNH) state, adjust the valuation upward to reflect a premium.
-* Uncertainty Range Fallback: If the exact catalog sub-variety or condition grade cannot be definitively proven from the image alone, provide a realistic estimated price range (e.g., "$5.00 - $12.00 USD") representing typical retail expectations for that issue.
+* Uncertainty Range Fallback: If the exact catalog sub-variety or condition grade cannot be definitively proven from the image alone, provide a realistic estimated price range in the requested collection currency (for example, "5.00-12.00 [requested ISO currency]") representing typical retail expectations for that issue.
 
 13. Topic Identification:
 Identify up to 3 of the most accurate thematic topics for the stamp from the Official Topic List below.

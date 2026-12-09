@@ -8,6 +8,8 @@ struct StampDetailView: View {
     @Environment(\.dismiss) private var dismiss
 
     let parentRecords: [StampRecord]
+    let onSelectRecord: ((StampRecord.ID) -> Void)?
+    let onCloseDetail: (() -> Void)?
     @State private var record: StampRecord
     @State private var selectedCountry: String
     @State private var shareSheetItem: ShareSheetItem?
@@ -21,13 +23,21 @@ struct StampDetailView: View {
     @State private var isShowingCreateAlbum = false
     @State private var imageActionMenuTarget: StampImageActionTarget?
     @State private var cropEditorTarget: StampImageCropTarget?
+    @State private var isShowingCenteringAnalyzer = false
     @State private var imageRefreshID = UUID()
     @State private var topics: [String]
     @State private var topicPendingDeletion: String?
     @State private var isShowingDeleteConfirmation = false
 
-    init(record: StampRecord, parentRecords: [StampRecord] = []) {
+    init(
+        record: StampRecord,
+        parentRecords: [StampRecord] = [],
+        onSelectRecord: ((StampRecord.ID) -> Void)? = nil,
+        onCloseDetail: (() -> Void)? = nil
+    ) {
         self.parentRecords = parentRecords
+        self.onSelectRecord = onSelectRecord
+        self.onCloseDetail = onCloseDetail
         _record = State(initialValue: record)
         _selectedCountry = State(initialValue: record.identification.country)
         _selectedAlbumID = State(initialValue: record.albumID)
@@ -46,13 +56,23 @@ struct StampDetailView: View {
     }
 
     var body: some View {
+        let frontImage = obverseImage
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 14) {
-                    detailImageButton(title: "Obverse", image: obverseImage, path: record.obverseImagePath)
+                    detailImageButton(title: "Obverse", image: frontImage, path: record.obverseImagePath)
                     if reverseImage != nil {
                         detailImageButton(title: "Reverse", image: reverseImage, path: record.reverseImagePath)
                     }
+                }
+
+                if frontImage != nil {
+                    Button {
+                        isShowingCenteringAnalyzer = true
+                    } label: {
+                        Label("Measure Centering", systemImage: "viewfinder")
+                    }
+                    .buttonStyle(.bordered)
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
@@ -201,6 +221,9 @@ struct StampDetailView: View {
         }
         .sheet(item: $shareSheetItem) { item in
             ActivityView(activityItems: [item.url])
+        }
+        .sheet(isPresented: $isShowingCenteringAnalyzer) {
+            CenteringAnalyzerSheet(sourceImage: ImageStorage.loadOriginal(path: record.obverseImagePath))
         }
         .sheet(isPresented: $isShowingCreateAlbum) {
             CreateStampAlbumView { description, image1, image2 in
@@ -448,6 +471,10 @@ struct StampDetailView: View {
 
     private func showRecord(_ newRecord: StampRecord) {
         guard newRecord.id != record.id else { return }
+        if let onSelectRecord {
+            onSelectRecord(newRecord.id)
+            return
+        }
         record = newRecord
         syncEditableState(with: newRecord)
         shareSheetItem = nil
@@ -731,7 +758,7 @@ struct StampDetailView: View {
 
     private func showTopicInBrowse(_ topic: String) {
         appState.showBrowseTopic(topic)
-        dismiss()
+        closeDetail()
     }
 
     private func deleteTopic(_ topic: String) {
@@ -748,9 +775,17 @@ struct StampDetailView: View {
     private func deleteCurrentRecord() {
         do {
             try appState.delete(records: [record])
-            dismiss()
+            closeDetail()
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    private func closeDetail() {
+        if let onCloseDetail {
+            onCloseDetail()
+        } else {
+            dismiss()
         }
     }
 

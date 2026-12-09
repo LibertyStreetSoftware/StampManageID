@@ -22,6 +22,7 @@ struct BrowseTopicSelectionRequest: Equatable {
 struct BulkCapturedImagesRequest: Equatable {
     let id = UUID()
     let images: [UIImage]
+    let identifyAll: Bool
 
     static func == (lhs: BulkCapturedImagesRequest, rhs: BulkCapturedImagesRequest) -> Bool {
         lhs.id == rhs.id
@@ -32,7 +33,6 @@ struct BulkCapturedImagesRequest: Equatable {
 final class AppState: ObservableObject {
     @Published var selectedTab: AppTab = .browse
     @Published var identificationResetRequest = 0
-    @Published var bulkPhotoSelectionRequest = 0
     @Published var bulkCapturedImagesRequest: BulkCapturedImagesRequest?
     @Published var savedStampNavigationRequestID: Int?
     @Published var browseTopicSelectionRequest: BrowseTopicSelectionRequest?
@@ -47,6 +47,7 @@ final class AppState: ObservableObject {
     @Published var hasActiveSubscription = false
     @Published var subscriptionExpirationDate: Date?
     @Published private(set) var firstUseDate: Date
+    @Published private(set) var currencyRatesRevision = 0
 
     let database = StampDatabase()
     private let subscriptionService = SubscriptionService()
@@ -118,6 +119,18 @@ final class AppState: ObservableObject {
         subscriptionService.configure()
         Task {
             await refreshSubscriptionStatus()
+        }
+    }
+
+    func prepareCurrencyRates() {
+        Task {
+            do {
+                try await CurrencyValueService.refreshExchangeRatesIfNeeded()
+                currencyRatesRevision += 1
+                refreshDailyStats()
+            } catch {
+                // Preserve original currency text when rates are unavailable.
+            }
         }
     }
 
@@ -349,12 +362,9 @@ final class AppState: ObservableObject {
         identificationResetRequest += 1
     }
 
-    func requestBulkPhotoSelection() {
-        bulkPhotoSelectionRequest += 1
-    }
-
-    func showBulkIdentification(images: [UIImage]) {
-        bulkCapturedImagesRequest = BulkCapturedImagesRequest(images: images)
+    func showBulkIdentification(images: [UIImage], identifyAll: Bool = false) {
+        guard !identifyAll || hasActiveSubscription else { return }
+        bulkCapturedImagesRequest = BulkCapturedImagesRequest(images: images, identifyAll: identifyAll)
         selectedTab = .bulkIdentification
     }
 

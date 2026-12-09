@@ -10,7 +10,8 @@ struct ScanView: View {
     @State private var selectedPickerTarget: PickerTarget = .obverse
     @State private var activePicker: ActiveImagePicker?
     @State private var isIdentifying = false
-    @State private var isPreparingBulkCapture = false
+    @State private var pendingFrontPhoto: UIImage?
+    @State private var separationTask: Task<Void, Never>?
     @State private var result: IdentificationResult?
     @State private var errorMessage: String?
 
@@ -27,6 +28,7 @@ struct ScanView: View {
                     scanHero
 
                     capturePanel
+                        .disabled(isIdentifying || isCheckingFrontPhoto)
 
                     Button {
                         Task { await identify() }
@@ -43,7 +45,7 @@ struct ScanView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(.stampTeal)
-                    .disabled(obverseImage == nil || isIdentifying)
+                    .disabled(obverseImage == nil || isIdentifying || isCheckingFrontPhoto)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 2)
@@ -52,10 +54,10 @@ struct ScanView: View {
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Identification")
             .navigationBarTitleDisplayMode(.inline)
-            .fullScreenCover(item: cameraPickerBinding) { picker in
+            .fullScreenCover(item: cameraPickerBinding, onDismiss: checkPendingFrontPhoto) { picker in
                 imagePicker(for: picker)
             }
-            .sheet(item: photoLibraryPickerBinding) { picker in
+            .sheet(item: photoLibraryPickerBinding, onDismiss: checkPendingFrontPhoto) { picker in
                 imagePicker(for: picker)
             }
             .sheet(item: $result) { result in
@@ -83,12 +85,16 @@ struct ScanView: View {
                 resetCapture()
             }
             .overlay {
-                if isPreparingBulkCapture {
+                if isCheckingFrontPhoto {
                     ProgressView("Separating stamps...")
                         .padding()
                         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
             }
+        }
+        .onDisappear {
+            separationTask?.cancel()
+            separationTask = nil
         }
     }
 
@@ -117,9 +123,10 @@ struct ScanView: View {
             source: picker.source,
             image: picker.target == .obverse ? $obverseImage : $reverseImage,
             saveCameraCapturesToPhotoLibrary: saveCameraCapturesToPhotoLibrary,
-            onMultiStampImage: { image in
-                Task { await prepareBulkIdentification(from: image) }
-            }
+            onFrontPhoto: picker.target == .obverse ? { fullPhoto, framedPhoto in
+                obverseImage = framedPhoto
+                pendingFrontPhoto = fullPhoto
+            } : nil
         )
     }
 
@@ -131,7 +138,9 @@ struct ScanView: View {
         result = nil
         errorMessage = nil
         isIdentifying = false
-        isPreparingBulkCapture = false
+        separationTask?.cancel()
+        separationTask = nil
+        pendingFrontPhoto = nil
     }
 
     private var scanHero: some View {
@@ -237,20 +246,28 @@ struct ScanView: View {
         }
     }
 
-    private func prepareBulkIdentification(from image: UIImage) async {
-        isPreparingBulkCapture = true
-        defer { isPreparingBulkCapture = false }
+    private var isCheckingFrontPhoto: Bool {
+        pendingFrontPhoto != nil || separationTask != nil
+    }
 
-        do {
-            let stampImages = try await Task.detached(priority: .userInitiated) {
-                try StampImageSegmenter.images(from: image)
-            }.value
-            guard stampImages.count >= 2 else {
-                throw StampIdentificationError.identificationFailed("Could not find multiple full stamps in the image. Try placing the stamps on a plain, contrasting background with space between each stamp.")
+    private func checkPendingFrontPhoto() {
+        guard let image = pendingFrontPhoto else { return }
+        pendingFrontPhoto = nil
+        separationTask?.cancel()
+        separationTask = Task {
+            let worker = Task.detached(priority: .userInitiated) {
+                try StampImageSegmenter.automaticallySeparatedImages(from: image)
             }
-            appState.showBulkIdentification(images: stampImages)
-        } catch {
-            errorMessage = error.localizedDescription
+            let crops = await withTaskCancellationHandler {
+                try? await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
+            guard !Task.isCancelled else { return }
+            separationTask = nil
+            // Single or uncertain captures stay available for normal identification.
+            guard let crops, crops.count >= 2 else { return }
+            appState.showBulkIdentification(images: crops)
         }
     }
 

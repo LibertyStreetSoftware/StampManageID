@@ -17,15 +17,8 @@ struct MainTabView: View {
                 .ignoresSafeArea(edges: .bottom)
             }
             .onChange(of: appState.selectedTab) { _, selectedTab in
-                switch selectedTab {
-                case .identification:
+                if selectedTab == .identification {
                     appState.resetIdentificationForNewCapture()
-                case .bulkIdentification:
-                    if appState.bulkCapturedImagesRequest == nil {
-                        appState.requestBulkPhotoSelection()
-                    }
-                default:
-                    break
                 }
             }
     }

@@ -165,7 +165,7 @@ final class StampDatabase {
         }
 
         let insertedID = Int(sqlite3_last_insert_rowid(db))
-        try incrementDailyStats(by: Self.decimalValue(from: identification.estimatedValue))
+        try incrementDailyStats(by: CurrencyValueService.decimalValue(from: identification.estimatedValue))
         return insertedID
     }
 
@@ -511,7 +511,7 @@ final class StampDatabase {
             let current = grouped[dayKey] ?? .empty
             grouped[dayKey] = DailyStampStats(
                 stampsEntered: current.stampsEntered + 1,
-                dailyValue: current.dailyValue + Self.decimalValue(from: text(statement, 1))
+                dailyValue: current.dailyValue + CurrencyValueService.decimalValue(from: text(statement, 1))
             )
         }
 
@@ -519,14 +519,11 @@ final class StampDatabase {
     }
 
     private func bestAvailableStats(_ tableStats: DailyStampStats, _ stampStats: DailyStampStats) -> DailyStampStats {
-        if stampStats.stampsEntered > tableStats.stampsEntered {
+        // Recalculate from the stamp records whenever possible so legacy USD
+        // values use the device currency instead of stale stored totals.
+        if stampStats.stampsEntered > 0 {
             return stampStats
         }
-
-        if stampStats.stampsEntered == tableStats.stampsEntered, stampStats.dailyValue > tableStats.dailyValue {
-            return stampStats
-        }
-
         return tableStats
     }
 
@@ -1069,7 +1066,7 @@ final class StampDatabase {
             let current = statsByDay[day] ?? .empty
             statsByDay[day] = DailyStampStats(
                 stampsEntered: current.stampsEntered + 1,
-                dailyValue: current.dailyValue + Self.decimalValue(from: record.identification.estimatedValue)
+                dailyValue: current.dailyValue + CurrencyValueService.decimalValue(from: record.identification.estimatedValue)
             )
         }
 
@@ -1299,18 +1296,6 @@ final class StampDatabase {
 
     private func bool(_ statement: OpaquePointer?, _ column: Int32) -> Bool {
         sqlite3_column_int(statement, column) != 0
-    }
-
-    private static func decimalValue(from text: String) -> Decimal {
-        let allowed = CharacterSet(charactersIn: "0123456789.,")
-        let tokens = text.components(separatedBy: allowed.inverted)
-        let numberStrings = tokens
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-
-        guard let firstNumber = numberStrings.first else { return .zero }
-        let normalized = firstNumber.replacingOccurrences(of: ",", with: "")
-        return Decimal(string: normalized) ?? .zero
     }
 
     private static func dayString(from date: Date) -> String {

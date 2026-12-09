@@ -2,13 +2,18 @@ import SwiftUI
 import UIKit
 
 struct IdentificationResultView: View {
+    struct Actions {
+        let save: (Int) -> Void
+        let discard: () -> Void
+    }
+
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
 
     let result: IdentificationResult
     let obverseImage: UIImage?
     let reverseImage: UIImage?
-    var onSave: ((Int) -> Void)?
+    var actions: Actions?
 
     @State private var selectedIdentificationIndex = 0
     @State private var selectedPreviewImage: UIImage?
@@ -18,6 +23,7 @@ struct IdentificationResultView: View {
     @State private var isSaving = false
     @State private var isPreparingShare = false
     @State private var isShowingDiscardConfirmation = false
+    @State private var isShowingCenteringAnalyzer = false
 
     private var selectedIdentification: StampIdentification {
         guard result.identifications.indices.contains(selectedIdentificationIndex) else {
@@ -34,10 +40,23 @@ struct IdentificationResultView: View {
         result.hasMultipleIdentifications ? String(localized: "Save All") : String(localized: "Save")
     }
 
+    private var hasCenteringImage: Bool {
+        obverseImage != nil || result.obverseImageURL(at: selectedIdentificationIndex) != nil
+    }
+
+    private var centeringImage: UIImage? {
+        result.obverseImage(at: selectedIdentificationIndex) ?? obverseImage
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
+                    Text("Identification")
+                        .font(.title.bold())
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+
                     if result.hasMultipleIdentifications {
                         Picker("Stamp", selection: $selectedIdentificationIndex) {
                             ForEach(result.identifications.indices, id: \.self) { index in
@@ -51,8 +70,9 @@ struct IdentificationResultView: View {
                         }
                     }
 
-                    HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 12) {
                         StampThumbnail(image: selectedPreviewImage)
+                            .frame(maxWidth: .infinity)
                         VStack(alignment: .leading, spacing: 6) {
                             Text(selectedIdentification.displayTitle)
                                 .font(.title3.bold())
@@ -65,6 +85,16 @@ struct IdentificationResultView: View {
                     .padding()
                     .background(Color(.secondarySystemGroupedBackground))
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+
+                    if hasCenteringImage {
+                        Button {
+                            isShowingCenteringAnalyzer = true
+                        } label: {
+                            Label("Measure Centering", systemImage: "viewfinder")
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(isSaving)
+                    }
 
                     VStack(spacing: 0) {
                         ForEach(Array(selectedRows.enumerated()), id: \.element.id) { index, row in
@@ -116,7 +146,6 @@ struct IdentificationResultView: View {
                 .padding(20)
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("Identification")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -157,7 +186,11 @@ struct IdentificationResultView: View {
                 titleVisibility: .visible
             ) {
                 Button("Discard", role: .destructive) {
-                    dismiss()
+                    if let actions {
+                        actions.discard()
+                    } else {
+                        dismiss()
+                    }
                 }
                 Button("Keep Editing", role: .cancel) {}
             } message: {
@@ -189,6 +222,9 @@ struct IdentificationResultView: View {
             .sheet(item: $shareItem) { item in
                 ActivityView(activityItems: [item.url])
             }
+            .sheet(isPresented: $isShowingCenteringAnalyzer) {
+                CenteringAnalyzerSheet(sourceImage: centeringImage)
+            }
             .alert("Action Failed", isPresented: Binding(
                 get: { errorMessage != nil },
                 set: { if !$0 { errorMessage = nil } }
@@ -202,7 +238,9 @@ struct IdentificationResultView: View {
             loadSelectedPreviewImage()
         }
         .onDisappear {
-            cleanupTemporarySegmentFiles()
+            if actions == nil && !isShowingCenteringAnalyzer {
+                cleanupTemporarySegmentFiles()
+            }
         }
     }
 
@@ -229,13 +267,15 @@ struct IdentificationResultView: View {
 
             appState.refreshSavedStamps()
             if let firstRecordID = savedRecordIDs.first {
-                if let onSave {
-                    onSave(firstRecordID)
+                if let actions {
+                    actions.save(firstRecordID)
                 } else {
                     appState.showSavedStamp(id: firstRecordID)
                 }
             }
-            dismiss()
+            if actions == nil {
+                dismiss()
+            }
         } catch {
             isSaving = false
             loadSelectedPreviewImage()
