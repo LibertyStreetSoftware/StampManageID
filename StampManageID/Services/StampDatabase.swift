@@ -100,8 +100,9 @@ final class StampDatabase {
             cancel_type, centering, faults, grading_service, certification_number,
             condition_comments, plate_number, variety, text_on_stamp, asking_price,
             estimated_value, short_desc, rarity, historical_notes, interesting_facts, condition,
-            designers, stamp_size_mm, gum_type, topic1, topic2, topic3, AlbumPage, xColumn, yRow, localizations_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            designers, stamp_size_mm, gum_type, topic1, topic2, topic3, AlbumPage, xColumn, yRow, localizations_json, personal_notes,
+            scott_number, michel_number, gibbons_number
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
         """
 
         var statement: OpaquePointer?
@@ -159,6 +160,10 @@ final class StampDatabase {
         bind(1, to: statement, at: &index)
         bind(1, to: statement, at: &index)
         bind(Self.localizationJSON(for: identification.localizations), to: statement, at: &index)
+        bind(identification.personalNotes, to: statement, at: &index)
+        bind(identification.scottNumber ?? "", to: statement, at: &index)
+        bind(identification.michelNumber ?? "", to: statement, at: &index)
+        bind(identification.gibbonsNumber ?? "", to: statement, at: &index)
 
         guard sqlite3_step(statement) == SQLITE_DONE else {
             throw StampDatabaseError.executeFailed(lastError)
@@ -178,7 +183,8 @@ final class StampDatabase {
                cancel_type, centering, faults, grading_service, certification_number,
                condition_comments, plate_number, variety, text_on_stamp, asking_price,
                estimated_value, short_desc, rarity, historical_notes, interesting_facts, condition,
-               designers, stamp_size_mm, gum_type, topic1, topic2, topic3, AlbumPage, xColumn, yRow, localizations_json
+               designers, stamp_size_mm, gum_type, topic1, topic2, topic3, AlbumPage, xColumn, yRow, localizations_json, personal_notes,
+               scott_number, michel_number, gibbons_number
         FROM stamps
         WHERE collectionid = ?
         ORDER BY datetime(created_at) DESC;
@@ -201,6 +207,9 @@ final class StampDatabase {
                 stampCategory: text(statement, 10),
                 country: text(statement, 11),
                 issuerType: text(statement, 12),
+                scottNumber: text(statement, 49).isEmpty ? nil : text(statement, 49),
+                michelNumber: text(statement, 50).isEmpty ? nil : text(statement, 50),
+                gibbonsNumber: text(statement, 51).isEmpty ? nil : text(statement, 51),
                 denomination: text(statement, 13),
                 year: text(statement, 14),
                 color: text(statement, 15),
@@ -232,6 +241,7 @@ final class StampDatabase {
                 topic1: text(statement, 41),
                 topic2: text(statement, 42),
                 topic3: text(statement, 43),
+                personalNotes: text(statement, 48),
                 localizations: Self.decodeLocalizations(from: text(statement, 47))
             )
 
@@ -558,6 +568,154 @@ final class StampDatabase {
         try ensureDailyStatsRow(for: Self.dayString(from: Date()))
     }
 
+    func updateStamp(
+        id: Int,
+        identification: StampIdentification,
+        reverseImagePath: String? = nil
+    ) throws {
+        try ensureOpen()
+        let now = ISO8601DateFormatter().string(from: Date())
+        let reverseClause = reverseImagePath == nil ? "" : ", reverse_image_path = ?"
+        let sql = """
+        UPDATE stamps SET
+            is_postal_stationery = ?, category = ?, stamp_category = ?, country = ?, issuer_type = ?,
+            denomination = ?, year = ?, color = ?, design_subject = ?, format = ?,
+            perforation = ?, watermark = ?, printing_method = ?, is_used = ?, cancel_type = ?,
+            centering = ?, faults = ?, grading_service = ?, certification_number = ?, condition_comments = ?,
+            plate_number = ?, variety = ?, text_on_stamp = ?, asking_price = ?, estimated_value = ?,
+            short_desc = ?, rarity = ?, historical_notes = ?, interesting_facts = ?, condition = ?,
+            designers = ?, stamp_size_mm = ?, gum_type = ?, topic1 = ?, topic2 = ?, topic3 = ?,
+            personal_notes = ?, scott_number = ?, michel_number = ?, gibbons_number = ?, localizations_json = ?, updated_at = ?\(reverseClause)
+        WHERE id = ?;
+        """
+
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        var index: Int32 = 1
+        bind(identification.isPostalStationery, to: statement, at: &index)
+        bind(identification.category, to: statement, at: &index)
+        bind(identification.stampCategory, to: statement, at: &index)
+        bind(identification.country, to: statement, at: &index)
+        bind(identification.issuerType, to: statement, at: &index)
+        bind(identification.denomination, to: statement, at: &index)
+        bind(identification.year, to: statement, at: &index)
+        bind(identification.color, to: statement, at: &index)
+        bind(identification.designSubject, to: statement, at: &index)
+        bind(identification.format, to: statement, at: &index)
+        bind(identification.perforation, to: statement, at: &index)
+        bind(identification.watermark, to: statement, at: &index)
+        bind(identification.printingMethod, to: statement, at: &index)
+        bind(identification.isUsed, to: statement, at: &index)
+        bind(identification.cancelType, to: statement, at: &index)
+        bind(identification.centering, to: statement, at: &index)
+        bind(identification.faults, to: statement, at: &index)
+        bind(identification.gradingService, to: statement, at: &index)
+        bind(identification.certificationNumber, to: statement, at: &index)
+        bind(identification.conditionComments, to: statement, at: &index)
+        bind(identification.plateNumber, to: statement, at: &index)
+        bind(identification.variety, to: statement, at: &index)
+        bind(identification.textOnStamp, to: statement, at: &index)
+        bind(identification.askingPrice, to: statement, at: &index)
+        bind(identification.estimatedValue, to: statement, at: &index)
+        bind(identification.shortDesc, to: statement, at: &index)
+        bind(identification.rarity, to: statement, at: &index)
+        bind(identification.historicalNotes, to: statement, at: &index)
+        bind(identification.interestingFacts, to: statement, at: &index)
+        bind(identification.condition, to: statement, at: &index)
+        bind(identification.designers, to: statement, at: &index)
+        bind(identification.stampSizeMM, to: statement, at: &index)
+        bind(identification.gumType, to: statement, at: &index)
+        bind(identification.topic1, to: statement, at: &index)
+        bind(identification.topic2, to: statement, at: &index)
+        bind(identification.topic3, to: statement, at: &index)
+        bind(identification.personalNotes, to: statement, at: &index)
+        bind(identification.scottNumber ?? "", to: statement, at: &index)
+        bind(identification.michelNumber ?? "", to: statement, at: &index)
+        bind(identification.gibbonsNumber ?? "", to: statement, at: &index)
+        bind(Self.localizationJSON(for: identification.localizations), to: statement, at: &index)
+        bind(now, to: statement, at: &index)
+        if let reverseImagePath {
+            bind(reverseImagePath, to: statement, at: &index)
+        }
+        sqlite3_bind_int64(statement, index, sqlite3_int64(id))
+
+        guard sqlite3_step(statement) == SQLITE_DONE else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
+    }
+
+    func updateStampReverseImagePath(id: Int, reverseImagePath: String) throws {
+        try ensureOpen()
+        let now = ISO8601DateFormatter().string(from: Date())
+        let sql = "UPDATE stamps SET reverse_image_path = ?, updated_at = ? WHERE id = ?;"
+
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        var index: Int32 = 1
+        bind(reverseImagePath, to: statement, at: &index)
+        bind(now, to: statement, at: &index)
+        sqlite3_bind_int64(statement, index, sqlite3_int64(id))
+
+        guard sqlite3_step(statement) == SQLITE_DONE else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
+    }
+
+    func updateStampPerforation(id: Int, perforation: String) throws {
+        try ensureOpen()
+        let now = ISO8601DateFormatter().string(from: Date())
+        let sql = "UPDATE stamps SET perforation = ?, updated_at = ? WHERE id = ?;"
+
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        var index: Int32 = 1
+        bind(perforation, to: statement, at: &index)
+        bind(now, to: statement, at: &index)
+        sqlite3_bind_int64(statement, index, sqlite3_int64(id))
+
+        guard sqlite3_step(statement) == SQLITE_DONE else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
+    }
+
+    func updateStampCentering(id: Int, centering: String, localizations: [String: [String: String]]) throws {
+        try ensureOpen()
+        let now = ISO8601DateFormatter().string(from: Date())
+        var updatedLocalizations = localizations
+        for languageCode in updatedLocalizations.keys {
+            updatedLocalizations[languageCode]?["centering"] = nil
+        }
+        let sql = "UPDATE stamps SET centering = ?, localizations_json = ?, updated_at = ? WHERE id = ?;"
+
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        var index: Int32 = 1
+        bind(centering, to: statement, at: &index)
+        bind(Self.localizationJSON(for: updatedLocalizations), to: statement, at: &index)
+        bind(now, to: statement, at: &index)
+        sqlite3_bind_int64(statement, index, sqlite3_int64(id))
+
+        guard sqlite3_step(statement) == SQLITE_DONE else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
+    }
+
     func updateStampCountry(id: Int, country: String, localizations: [String: [String: String]]) throws {
         try ensureOpen()
         let now = ISO8601DateFormatter().string(from: Date())
@@ -783,7 +941,11 @@ final class StampDatabase {
             AlbumPage INTEGER DEFAULT 1,
             xColumn INTEGER DEFAULT 1,
             yRow INTEGER DEFAULT 1,
-            localizations_json TEXT
+            localizations_json TEXT,
+            personal_notes TEXT,
+            scott_number TEXT,
+            michel_number TEXT,
+            gibbons_number TEXT
         );
         """
 
@@ -1112,6 +1274,10 @@ final class StampDatabase {
         try addColumnIfNeeded(named: "xColumn", definition: "INTEGER DEFAULT 1")
         try addColumnIfNeeded(named: "yRow", definition: "INTEGER DEFAULT 1")
         try addColumnIfNeeded(named: "localizations_json", definition: "TEXT")
+        try addColumnIfNeeded(named: "personal_notes", definition: "TEXT")
+        try addColumnIfNeeded(named: "scott_number", definition: "TEXT")
+        try addColumnIfNeeded(named: "michel_number", definition: "TEXT")
+        try addColumnIfNeeded(named: "gibbons_number", definition: "TEXT")
         try backfillAlbumPositionDefaultsIfNeeded()
         try backfillStampCollectionIDsIfNeeded()
     }

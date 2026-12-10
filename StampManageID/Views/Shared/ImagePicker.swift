@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreMotion
 import Photos
 import SwiftUI
 import UIKit
@@ -22,6 +23,7 @@ struct ImagePicker: UIViewControllerRepresentable {
         case identification
         case centering
         case separator
+        case perforation
     }
 
     let source: Source
@@ -112,6 +114,14 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
     private var availableLightModes: [StampCameraLightMode] = [.off]
     private var lightMode: StampCameraLightMode = .off
     private var lightStatusHideWorkItem: DispatchWorkItem?
+    private let motionManager = CMMotionManager()
+    private let flatnessLevelView = StampCameraFlatnessLevelView()
+    private let levelFeedbackGenerator = UIImpactFeedbackGenerator(style: .light)
+    private var wasCameraLevel = false
+
+    private var showsFlatnessLevel: Bool {
+        true
+    }
 
     init(
         saveCapturesToPhotoLibrary: Bool,
@@ -132,6 +142,7 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
     }
 
     deinit {
+        motionManager.stopDeviceMotionUpdates()
         lightStatusHideWorkItem?.cancel()
         NotificationCenter.default.removeObserver(self)
     }
@@ -156,6 +167,7 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
             object: nil
         )
         requestCameraAccessAndStart()
+        startFlatnessMonitorIfNeeded()
     }
 
     override func viewDidLayoutSubviews() {
@@ -167,6 +179,7 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        motionManager.stopDeviceMotionUpdates()
         lightStatusHideWorkItem?.cancel()
         if lightMode == .torch {
             lightMode = .off
@@ -410,6 +423,7 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
         case .identification: titleLabel.text = String(localized: "Identify a stamp")
         case .centering: titleLabel.text = String(localized: "Measure Centering")
         case .separator: titleLabel.text = String(localized: "Stamp Separator")
+        case .perforation: titleLabel.text = String(localized: "Perforation Gauge")
         }
         titleLabel.textColor = .white
         titleLabel.font = .systemFont(ofSize: 17, weight: .semibold)
@@ -483,7 +497,11 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
         framingOverlayView.isUserInteractionEnabled = true
         framingOverlayView.isHidden = usesFullPhoto
 
+        flatnessLevelView.translatesAutoresizingMaskIntoConstraints = false
+        flatnessLevelView.isHidden = !showsFlatnessLevel
+
         view.addSubview(framingOverlayView)
+        view.addSubview(flatnessLevelView)
         view.addSubview(titleLabel)
         view.addSubview(cancelButton)
         view.addSubview(lightButton)
@@ -501,6 +519,11 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
             framingOverlayView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             framingOverlayView.topAnchor.constraint(equalTo: view.topAnchor),
             framingOverlayView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+
+            flatnessLevelView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            flatnessLevelView.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: -20),
+            flatnessLevelView.widthAnchor.constraint(equalToConstant: 120),
+            flatnessLevelView.heightAnchor.constraint(equalToConstant: 112),
 
             shutterButton.widthAnchor.constraint(equalToConstant: 88),
             shutterButton.heightAnchor.constraint(equalToConstant: 88),
@@ -562,13 +585,38 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
         ])
 
         if usesFullPhoto {
-            instructionLabel.text = captureMode == .centering
-                ? String(localized: "Keep all four stamp edges in view")
-                : String(localized: "Leave space between stamps and keep every edge in view")
+            switch captureMode {
+            case .centering:
+                instructionLabel.text = String(localized: "Hold phone flat above stamp — keep all four edges in view")
+            case .perforation:
+                instructionLabel.text = String(localized: "Hold flat — include stamp and reference coin or card")
+            default:
+                instructionLabel.text = String(localized: "Leave space between stamps and keep every edge in view")
+            }
             instructionLabel.topAnchor.constraint(equalTo: cancelButton.bottomAnchor, constant: 12).isActive = true
         } else {
             updateInstructionText(for: framingOverlayView.frameShape)
-            instructionLabel.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: 36).isActive = true
+            instructionLabel.topAnchor.constraint(equalTo: frameShapeControl.bottomAnchor, constant: 10).isActive = true
+        }
+    }
+
+    private func startFlatnessMonitorIfNeeded() {
+        guard showsFlatnessLevel, motionManager.isDeviceMotionAvailable else {
+            flatnessLevelView.isHidden = true
+            return
+        }
+        levelFeedbackGenerator.prepare()
+        motionManager.deviceMotionUpdateInterval = 0.04
+        motionManager.startDeviceMotionUpdates(to: .main) { [weak self] motion, _ in
+            guard let self, let gravity = motion?.gravity else { return }
+            let tiltRadians = atan2(hypot(gravity.x, gravity.y), abs(gravity.z))
+            let tiltDegrees = tiltRadians * 180.0 / .pi
+            let isLevel = tiltDegrees <= 3.5 && gravity.z < -0.5
+            if isLevel && !self.wasCameraLevel {
+                self.levelFeedbackGenerator.impactOccurred(intensity: 0.6)
+            }
+            self.wasCameraLevel = isLevel
+            self.flatnessLevelView.update(gravityX: gravity.x, gravityY: gravity.y, tiltDegrees: tiltDegrees, isLevel: isLevel)
         }
     }
 
@@ -1303,5 +1351,124 @@ private extension UIImage {
         }
 
         return UIImage(cgImage: croppedCGImage, scale: scale, orientation: .up)
+    }
+}
+
+private final class StampCameraFlatnessLevelView: UIView {
+    private let outerRing = CAShapeLayer()
+    private let fixedCross = CAShapeLayer()
+    private let movingCross = CAShapeLayer()
+    private let badgeBackground = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
+    private let statusLabel = UILabel()
+
+    private var currentOffset: CGPoint = .zero
+    private var isCurrentlyLevel = false
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        backgroundColor = .clear
+
+        outerRing.fillColor = UIColor.clear.cgColor
+        outerRing.strokeColor = UIColor.white.withAlphaComponent(0.65).cgColor
+        outerRing.lineWidth = 1.6
+        layer.addSublayer(outerRing)
+
+        fixedCross.strokeColor = UIColor.white.withAlphaComponent(0.75).cgColor
+        fixedCross.lineWidth = 1.6
+        fixedCross.lineCap = .round
+        layer.addSublayer(fixedCross)
+
+        movingCross.strokeColor = UIColor.systemYellow.cgColor
+        movingCross.lineWidth = 2.2
+        movingCross.lineCap = .round
+        layer.addSublayer(movingCross)
+
+        badgeBackground.translatesAutoresizingMaskIntoConstraints = false
+        badgeBackground.layer.cornerRadius = 11
+        badgeBackground.clipsToBounds = true
+        addSubview(badgeBackground)
+
+        statusLabel.translatesAutoresizingMaskIntoConstraints = false
+        statusLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+        statusLabel.textColor = .white
+        statusLabel.textAlignment = .center
+        statusLabel.text = String(localized: "Level")
+        badgeBackground.contentView.addSubview(statusLabel)
+
+        NSLayoutConstraint.activate([
+            badgeBackground.centerXAnchor.constraint(equalTo: centerXAnchor),
+            badgeBackground.bottomAnchor.constraint(equalTo: bottomAnchor),
+            badgeBackground.heightAnchor.constraint(equalToConstant: 22),
+            statusLabel.leadingAnchor.constraint(equalTo: badgeBackground.contentView.leadingAnchor, constant: 10),
+            statusLabel.trailingAnchor.constraint(equalTo: badgeBackground.contentView.trailingAnchor, constant: -10),
+            statusLabel.centerYAnchor.constraint(equalTo: badgeBackground.contentView.centerYAnchor)
+        ])
+    }
+
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let center = CGPoint(x: bounds.midX, y: 38)
+        let ringRadius: CGFloat = 30
+        outerRing.path = UIBezierPath(
+            arcCenter: center,
+            radius: ringRadius,
+            startAngle: 0,
+            endAngle: .pi * 2,
+            clockwise: true
+        ).cgPath
+
+        let crossLen: CGFloat = 10
+        let fixedPath = UIBezierPath()
+        fixedPath.move(to: CGPoint(x: center.x - crossLen, y: center.y))
+        fixedPath.addLine(to: CGPoint(x: center.x + crossLen, y: center.y))
+        fixedPath.move(to: CGPoint(x: center.x, y: center.y - crossLen))
+        fixedPath.addLine(to: CGPoint(x: center.x, y: center.y + crossLen))
+        fixedCross.path = fixedPath.cgPath
+
+        redrawMovingCross(center: center)
+    }
+
+    func update(gravityX: Double, gravityY: Double, tiltDegrees: Double, isLevel: Bool) {
+        isCurrentlyLevel = isLevel
+        let maxShift: CGFloat = 26
+        let rawX = CGFloat(gravityX) * 110
+        let rawY = CGFloat(-gravityY) * 110
+        let dist = hypot(rawX, rawY)
+        if dist > maxShift, dist > 0 {
+            let scale = maxShift / dist
+            currentOffset = CGPoint(x: rawX * scale, y: rawY * scale)
+        } else {
+            currentOffset = isLevel ? .zero : CGPoint(x: rawX, y: rawY)
+        }
+
+        let accent: UIColor = isLevel ? .systemGreen : (tiltDegrees <= 8 ? .systemYellow : .systemOrange)
+        outerRing.strokeColor = isLevel ? UIColor.systemGreen.withAlphaComponent(0.95).cgColor : UIColor.white.withAlphaComponent(0.6).cgColor
+        fixedCross.strokeColor = isLevel ? UIColor.systemGreen.cgColor : UIColor.white.withAlphaComponent(0.75).cgColor
+        movingCross.strokeColor = accent.cgColor
+        statusLabel.textColor = isLevel ? .systemGreen : .white
+        if isLevel {
+            statusLabel.text = String(localized: "Level")
+        } else {
+            statusLabel.text = String(localized: "Tilt \(Int(tiltDegrees.rounded()))°")
+        }
+
+        let center = CGPoint(x: bounds.midX, y: 38)
+        redrawMovingCross(center: center)
+    }
+
+    private func redrawMovingCross(center: CGPoint) {
+        let pt = CGPoint(x: center.x + currentOffset.x, y: center.y + currentOffset.y)
+        let len: CGFloat = 10
+        let path = UIBezierPath()
+        path.move(to: CGPoint(x: pt.x - len, y: pt.y))
+        path.addLine(to: CGPoint(x: pt.x + len, y: pt.y))
+        path.move(to: CGPoint(x: pt.x, y: pt.y - len))
+        path.addLine(to: CGPoint(x: pt.x, y: pt.y + len))
+        movingCross.path = path.cgPath
     }
 }

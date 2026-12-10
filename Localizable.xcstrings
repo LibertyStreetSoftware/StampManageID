@@ -11,6 +11,35 @@
         }
       }
     },
+    "-%lld pts" : {
+
+    },
+    "(Wide/Jumbo margins)" : {
+
+    },
+    "/ 100" : {
+
+    },
+    "%@ (-%lld)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ (-%2$lld)"
+          }
+        }
+      }
+    },
+    "%@ (%lld)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ (%2$lld)"
+          }
+        }
+      }
+    },
     "%@ image" : {
       "localizations" : {
         "fr" : {
@@ -78,7 +107,38 @@
         }
       }
     },
+    "%lld historical" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld historiques"
+          }
+        }
+      }
+    },
+    "%lld of %lld countries" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld pays sur %2$lld"
+          }
+        }
+      }
+    },
+    "%lld of %lld Countries" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld pays sur %2$lld"
+          }
+        }
+      }
+    },
     "%lld px" : {
+      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -128,6 +188,16 @@
         }
       }
     },
+    "%lld%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld%2$@"
+          }
+        }
+      }
+    },
     "%lld%%" : {
       "localizations" : {
         "fr" : {
@@ -137,6 +207,15 @@
           }
         }
       }
+    },
+    "•" : {
+
+    },
+    "+90°" : {
+
+    },
+    "−90°" : {
+
     },
     "📥 Batch" : {
       "localizations" : {
@@ -169,6 +248,46 @@
         }
       }
     },
+    "£1 Coin" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pièce de 1 £"
+          }
+        }
+      }
+    },
+    "£1 Coin (23.43 mm)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pièce de 1 £ (23,43 mm)"
+          }
+        }
+      }
+    },
+    "€1 Coin" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pièce de 1 €"
+          }
+        }
+      }
+    },
+    "€1 Coin (23.25 mm)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pièce de 1 € (23,25 mm)"
+          }
+        }
+      }
+    },
     "1 Common" : {
       "localizations" : {
         "fr" : {
@@ -190,7 +309,6 @@
       }
     },
     "1 stamp" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -206,6 +324,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1 timbre - %@"
+          }
+        }
+      }
+    },
+    "1:1 Square" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1:1 Carré"
+          }
+        }
+      }
+    },
+    "2.5×" : {
+
+    },
+    "4:5 Instagram" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "4:5 Instagram"
           }
         }
       }
@@ -230,12 +371,41 @@
         }
       }
     },
+    "20 mm" : {
+
+    },
     "50 / 50 means equal opposite margins." : {
+      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "50 / 50 signifie que les marges opposées sont égales."
+          }
+        }
+      }
+    },
+    "50 Avg" : {
+
+    },
+    "70 F" : {
+
+    },
+    "80 VF" : {
+
+    },
+    "90 XF" : {
+
+    },
+    "100 Gem" : {
+
+    },
+    "1600px HD export — use 1:1 Light for HipStamp & eBay zoom, or 4:5 Dark for Instagram." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export HD 1600 px — utilisez 1:1 Clair pour le zoom HipStamp et eBay, ou 4:5 Sombre pour Instagram."
           }
         }
       }
@@ -255,6 +425,7 @@
 
     },
     "A grade estimate requires clearly detected stamp edges." : {
+      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -265,6 +436,7 @@
       }
     },
     "A stamp edge appears cut off. Use a new photo with all four edges visible." : {
+      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -273,6 +445,9 @@
           }
         }
       }
+    },
+    "A stamp edge appears near the frame border. Tap Adjust Stamp Outline to place boundaries manually, or retake the photo." : {
+
     },
     "About" : {
       "localizations" : {
@@ -314,6 +489,46 @@
         }
       }
     },
+    "Add Back Photo" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter le verso"
+          }
+        }
+      }
+    },
+    "Add custom topic" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter un thème personnalisé"
+          }
+        }
+      }
+    },
+    "Add personal notes, purchase details, or reminders..." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajoutez des notes personnelles, détails d’achat ou rappels…"
+          }
+        }
+      }
+    },
+    "Add Topic" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter un thème"
+          }
+        }
+      }
+    },
     "Add your Gemini API key in Settings before identifying a stamp." : {
       "localizations" : {
         "fr" : {
@@ -330,6 +545,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajoutez votre clé SDK publique RevenueCat et l’identifiant d’accès dans SubscriptionService.swift."
+          }
+        }
+      }
+    },
+    "Additional Text" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Texte supplémentaire"
+          }
+        }
+      }
+    },
+    "Adjust" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajuster"
           }
         }
       }
@@ -354,6 +589,26 @@
         }
       }
     },
+    "Adjust Reference" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajuster la référence"
+          }
+        }
+      }
+    },
+    "Adjust Stamp" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajuster le timbre"
+          }
+        }
+      }
+    },
     "Adjust Stamp Outline" : {
       "localizations" : {
         "fr" : {
@@ -365,11 +620,22 @@
       }
     },
     "Adjust the design boundary if the printed edges are distinct." : {
+      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajustez le contour du motif si ses limites sont bien distinctes."
+          }
+        }
+      }
+    },
+    "Africa" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afrique"
           }
         }
       }
@@ -424,6 +690,26 @@
         }
       }
     },
+    "Analyzing Copy B…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analyse de l’exemplaire B…"
+          }
+        }
+      }
+    },
+    "Analyzing perforations…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analyse de la dentelure…"
+          }
+        }
+      }
+    },
     "Analyzing stamp…" : {
       "localizations" : {
         "fr" : {
@@ -454,13 +740,53 @@
         }
       }
     },
+    "Apply" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appliquer"
+          }
+        }
+      }
+    },
+    "Asia" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asie"
+          }
+        }
+      }
+    },
     "Asking Price" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prix demandé"
+          }
+        }
+      }
+    },
+    "Aspect Ratio" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Format d’image"
+          }
+        }
+      }
+    },
+    "Assessment Summary" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Résumé de l’évaluation"
           }
         }
       }
@@ -485,12 +811,103 @@
         }
       }
     },
+    "AU $1" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 $ AU"
+          }
+        }
+      }
+    },
+    "AU $1 Coin (25.00 mm)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pièce de 1 $ AU (25,00 mm)"
+          }
+        }
+      }
+    },
+    "Auto" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto"
+          }
+        }
+      }
+    },
+    "Auto-calibrated to your display (%lld PPI)." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calibré automatiquement pour votre écran (%lld ppp)."
+          }
+        }
+      }
+    },
+    "Average (Avg 50)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moyen (Avg 50)"
+          }
+        }
+      }
+    },
     "Average (Avg)" : {
+      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Moyen (Avg)"
+          }
+        }
+      }
+    },
+    "BACK" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VERSO"
+          }
+        }
+      }
+    },
+    "Back (Reverse) Photo" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo du verso"
+          }
+        }
+      }
+    },
+    "Background Style" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Style d’arrière-plan"
+          }
+        }
+      }
+    },
+    "Basic Info" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Informations de base"
           }
         }
       }
@@ -515,6 +932,36 @@
         }
       }
     },
+    "Both copies grade equally (%lld / 100)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les deux exemplaires ont la même note (%lld / 100)"
+          }
+        }
+      }
+    },
+    "Bottom" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bas"
+          }
+        }
+      }
+    },
+    "Bottom Left Corner" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coin inférieur gauche"
+          }
+        }
+      }
+    },
     "Bottom Margin" : {
       "localizations" : {
         "fr" : {
@@ -535,12 +982,42 @@
         }
       }
     },
+    "Boundaries" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contours"
+          }
+        }
+      }
+    },
+    "Breakdown" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Répartition"
+          }
+        }
+      }
+    },
     "Browse" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Parcourir"
+          }
+        }
+      }
+    },
+    "Browse Official Topics" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parcourir les thèmes officiels"
           }
         }
       }
@@ -586,6 +1063,36 @@
         }
       }
     },
+    "CA $1" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 $ CA"
+          }
+        }
+      }
+    },
+    "CA $1 Loonie (26.50 mm)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pièce de 1 $ CA (26,50 mm)"
+          }
+        }
+      }
+    },
+    "Calibrate width in mm" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calibrer la largeur en mm"
+          }
+        }
+      }
+    },
     "Camera" : {
       "localizations" : {
         "fr" : {
@@ -606,6 +1113,16 @@
         }
       }
     },
+    "Camera tilt was automatically perspective-straightened. Tap Adjust if you want to refine the boundaries." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’inclinaison de l’appareil a été redressée automatiquement. Touchez Ajuster si vous souhaitez affiner les bords."
+          }
+        }
+      }
+    },
     "Cancel" : {
       "localizations" : {
         "fr" : {
@@ -617,7 +1134,6 @@
       }
     },
     "Cancel Type" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -633,6 +1149,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Photographiez plusieurs timbres"
+          }
+        }
+      }
+    },
+    "Catalog #" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "N° catalogue"
+          }
+        }
+      }
+    },
+    "Catalog # (optional, e.g. Scott #294)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "N° catalogue (facultatif, ex. Yvert n° 294)"
+          }
+        }
+      }
+    },
+    "Catalog Number" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Numéro de catalogue"
+          }
+        }
+      }
+    },
+    "Catalog Number & Price" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Numéro de catalogue et prix"
+          }
+        }
+      }
+    },
+    "Cataloged with StampManage ID" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Catalogué avec StampManage ID"
           }
         }
       }
@@ -657,8 +1225,17 @@
         }
       }
     },
+    "Centered" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Centré"
+          }
+        }
+      }
+    },
     "Centering" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -668,7 +1245,29 @@
         }
       }
     },
+    "Centering & Grade Analysis" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analyse du centrage et de la note"
+          }
+        }
+      }
+    },
+    "Centering %@ (%lld) • -%lld pts faults" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Centering %1$@ (%2$lld) • -%3$lld pts faults"
+          }
+        }
+      }
+    },
     "Centering Analyzer" : {
+      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -678,7 +1277,43 @@
         }
       }
     },
+    "Centering Assessment" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Évaluation du centrage"
+          }
+        }
+      }
+    },
+    "Centering Balance & Shift" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Équilibre et décalage"
+          }
+        }
+      }
+    },
+    "Centering Certificate" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Certificat de centrage"
+          }
+        }
+      }
+    },
+    "Centering margins measured from selected boundaries." : {
+
+    },
     "Centering Measurement" : {
+      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -688,8 +1323,27 @@
         }
       }
     },
+    "Centering Report" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rapport de centrage"
+          }
+        }
+      }
+    },
+    "Certificate & Export" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Certificat et exportation"
+          }
+        }
+      }
+    },
     "Certification #" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -720,6 +1374,16 @@
         }
       }
     },
+    "Choose Country" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisir un pays"
+          }
+        }
+      }
+    },
     "Choose Stamp Photos" : {
       "localizations" : {
         "fr" : {
@@ -740,12 +1404,85 @@
         }
       }
     },
+    "Choose Topic" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisir un thème"
+          }
+        }
+      }
+    },
     "Choose up to 2 Images" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choisissez jusqu’à 2 images"
+          }
+        }
+      }
+    },
+    "Clear" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Effacer"
+          }
+        }
+      }
+    },
+    "Clear Copy B" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Effacer l’exemplaire B"
+          }
+        }
+      }
+    },
+    "Clear of Design" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dégagé du dessin"
+          }
+        }
+      }
+    },
+    "Clearance" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dégagement"
+          }
+        }
+      }
+    },
+    "Clearly off-center with one or more narrow margins, though clear of the design." : {
+
+    },
+    "Close" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fermer"
+          }
+        }
+      }
+    },
+    "Close comparison" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fermer la comparaison"
           }
         }
       }
@@ -771,6 +1508,27 @@
         }
       }
     },
+    "Collector Notes" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes du collectionneur"
+          }
+        }
+      }
+    },
+    "Collector notes (optional)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes du collectionneur (facultatif)"
+          }
+        }
+      }
+    },
     "Collector Tools" : {
       "localizations" : {
         "fr" : {
@@ -782,7 +1540,6 @@
       }
     },
     "Color" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -792,8 +1549,17 @@
         }
       }
     },
+    "Compare" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparer"
+          }
+        }
+      }
+    },
     "Condition" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -804,12 +1570,132 @@
       }
     },
     "Condition Notes" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Notes sur l’état"
+          }
+        }
+      }
+    },
+    "CONDITION NOTES" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NOTES D’ÉTAT"
+          }
+        }
+      }
+    },
+    "Condition notes (e.g. MNH, VF centering, sound)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes d’état (ex. MNH, centrage TB, sain)"
+          }
+        }
+      }
+    },
+    "Continents" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continents"
+          }
+        }
+      }
+    },
+    "Copied!" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copié !"
+          }
+        }
+      }
+    },
+    "Copy A" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exemplaire A"
+          }
+        }
+      }
+    },
+    "Copy A is better centered (+%lld pts)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’exemplaire A est mieux centré (+%lld pts)"
+          }
+        }
+      }
+    },
+    "Copy B" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exemplaire B"
+          }
+        }
+      }
+    },
+    "Copy B is better centered (+%lld pts)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’exemplaire B est mieux centré (+%lld pts)"
+          }
+        }
+      }
+    },
+    "Copy Image" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copier l’image"
+          }
+        }
+      }
+    },
+    "Copy Listing Text" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copier le texte d’annonce"
+          }
+        }
+      }
+    },
+    "Could not analyze Copy B. Try another photo." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d’analyser l’exemplaire B. Essayez une autre photo."
+          }
+        }
+      }
+    },
+    "Could not automatically detect Copy B’s borders. Try a clearer photo or flatter angle." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de détecter automatiquement les bords de l’exemplaire B. Essayez une photo plus nette ou plus à plat."
           }
         }
       }
@@ -834,12 +1720,42 @@
         }
       }
     },
+    "Could not detect both the reference object and stamp automatically. Tap Adjust Reference and Adjust Stamp above to frame them." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de détecter automatiquement l’objet de référence et le timbre. Touchez Ajuster la référence et Ajuster le timbre ci-dessus pour les encadrer."
+          }
+        }
+      }
+    },
+    "Could Not Save Photo" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d’enregistrer la photo"
+          }
+        }
+      }
+    },
     "Couldn’t Separate Stamps" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Impossible de séparer les timbres"
+          }
+        }
+      }
+    },
+    "Countries (%lld)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pays (%lld)"
           }
         }
       }
@@ -895,6 +1811,27 @@
         }
       }
     },
+    "Create PDF Certificate" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Créer un certificat PDF"
+          }
+        }
+      }
+    },
+    "Create PDF Report" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Créer un rapport PDF"
+          }
+        }
+      }
+    },
     "Create Stamp Album..." : {
       "localizations" : {
         "fr" : {
@@ -905,12 +1842,85 @@
         }
       }
     },
+    "Credit Card" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Carte bancaire"
+          }
+        }
+      }
+    },
+    "Credit Card Width (53.98 mm)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Largeur de carte bancaire (53,98 mm)"
+          }
+        }
+      }
+    },
     "Crop" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recadrer"
+          }
+        }
+      }
+    },
+    "Crosshairs" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réticules"
+          }
+        }
+      }
+    },
+    "Crosshairs: Stamp vs. Design Center" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réticules : centre du timbre vs du dessin"
+          }
+        }
+      }
+    },
+    "Cyan: Stamp Outline" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cyan : contour du timbre"
+          }
+        }
+      }
+    },
+    "Dark" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sombre"
+          }
+        }
+      }
+    },
+    "Dark Studio" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Studio sombre"
           }
         }
       }
@@ -943,6 +1953,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Date de modification"
+          }
+        }
+      }
+    },
+    "Decrease gauge by 0.25" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diminuer la dentelure de 0,25"
           }
         }
       }
@@ -1054,7 +2074,6 @@
       }
     },
     "Denomination" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -1084,8 +2103,20 @@
         }
       }
     },
+    "Design Clearance" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dégagement du dessin"
+          }
+        }
+      }
+    },
+    "Design is heavily shifted with perforations touching or crowding the frame line." : {
+
+    },
     "Design Subject" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -1096,12 +2127,21 @@
       }
     },
     "Designers" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Concepteurs"
+          }
+        }
+      }
+    },
+    "Deskew" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redresser"
           }
         }
       }
@@ -1146,12 +2186,122 @@
         }
       }
     },
+    "Done Adjusting" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminer l’ajustement"
+          }
+        }
+      }
+    },
     "Double tap to open full screen. Long press for image edits." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Touchez deux fois pour le plein écran. Maintenez appuyé pour modifier l’image."
+          }
+        }
+      }
+    },
+    "Drag any corner or use ±1 px buttons so the outline meets the four outer edges of the stamp." : {
+
+    },
+    "Drag any corner or use ±1 px buttons to match the edges of the printed design." : {
+
+    },
+    "Drag the handles to frame all four outer edges of the stamp." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faites glisser les poignées pour encadrer les quatre bords extérieurs du timbre."
+          }
+        }
+      }
+    },
+    "Drag the handles to frame the reference coin or card tightly." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faites glisser les poignées pour encadrer précisément la pièce ou la carte de référence."
+          }
+        }
+      }
+    },
+    "e.g. $15.00" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ex. 15,00 €"
+          }
+        }
+      }
+    },
+    "e.g. 25" : {
+
+    },
+    "e.g. Asking $25 · Free shipping · From my collection" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ex. Prix 25 € · Livraison gratuite · De ma collection"
+          }
+        }
+      }
+    },
+    "e.g. C12" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ex. C12"
+          }
+        }
+      }
+    },
+    "e.g. Free shipping · 30-day returns · From my collection" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ex. Livraison gratuite · Retours 30 jours · De ma collection"
+          }
+        }
+      }
+    },
+    "Edge" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bord"
+          }
+        }
+      }
+    },
+    "Edit" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifier"
+          }
+        }
+      }
+    },
+    "Edit Stamp" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifier le timbre"
           }
         }
       }
@@ -1177,6 +2327,7 @@
       }
     },
     "Estimated Centering Grade" : {
+      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -1186,8 +2337,17 @@
         }
       }
     },
+    "Estimated from handheld photo. Drag any corner in Adjust with the magnifier to fine-tune boundaries." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estimé à partir d’une photo à main levée. Déplacez un coin dans Ajuster avec la loupe pour affiner les bords."
+          }
+        }
+      }
+    },
     "Estimated Value" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -1196,6 +2356,29 @@
           }
         }
       }
+    },
+    "Europe" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Europe"
+          }
+        }
+      }
+    },
+    "Exact Score" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Score exact"
+          }
+        }
+      }
+    },
+    "Exceptional centering with near-equal opposing margins on both axes." : {
+
     },
     "Expired" : {
       "localizations" : {
@@ -1218,7 +2401,18 @@
         }
       }
     },
+    "Extremely Fine (XF 90)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extrêmement beau (XF 90)"
+          }
+        }
+      }
+    },
     "Extremely Fine (XF)" : {
+      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -1228,8 +2422,28 @@
         }
       }
     },
-    "Faults" : {
+    "Extremely Fine to Superb (XF-Sup 95)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extrêmement beau à superbe (XF-Sup 95)"
+          }
+        }
+      }
+    },
+    "Fault Adjustment" : {
       "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déduction défauts"
+          }
+        }
+      }
+    },
+    "Faults" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -1239,7 +2453,28 @@
         }
       }
     },
+    "Faults & Deductions" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Défauts et déductions"
+          }
+        }
+      }
+    },
+    "Fine (F 70)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beau (F 70)"
+          }
+        }
+      }
+    },
     "Fine (F)" : {
+      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -1249,12 +2484,34 @@
         }
       }
     },
+    "Fine to Very Fine (F-VF 75)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beau à très beau (F-VF 75)"
+          }
+        }
+      }
+    },
     "Fine to Very Fine (F–VF)" : {
+      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fin à très fin (F–VF)"
+          }
+        }
+      }
+    },
+    "Fine-Tune Edges (±1 px)" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajustement fin des bords (±1 px)"
           }
         }
       }
@@ -1270,12 +2527,31 @@
       }
     },
     "Format" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Format"
+          }
+        }
+      }
+    },
+    "Format & Style" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Format et style"
+          }
+        }
+      }
+    },
+    "Format, Gum & Fault Adjustments" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Format, gomme et défauts"
           }
         }
       }
@@ -1307,6 +2583,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Du Penny Black de 1840 au tournant du siècle. Il s’agit presque exclusivement de timbres gravés en taille-douce ou typographiés, souvent non dentelés au début, et de grande valeur."
+          }
+        }
+      }
+    },
+    "FRONT" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RECTO"
+          }
+        }
+      }
+    },
+    "Gauge Mode" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mode d’odontomètre"
+          }
+        }
+      }
+    },
+    "Gem (100)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gemme (100)"
           }
         }
       }
@@ -1352,6 +2658,16 @@
         }
       }
     },
+    "Generous & Clear" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Large et dégagé"
+          }
+        }
+      }
+    },
     "Get Started" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1363,8 +2679,37 @@
         }
       }
     },
+    "Gibbons #" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "N° Gibbons"
+          }
+        }
+      }
+    },
+    "Gibbons Number" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Numéro Gibbons"
+          }
+        }
+      }
+    },
+    "Grade Centering" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Évaluer le centrage"
+          }
+        }
+      }
+    },
     "Grading Service" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -1374,8 +2719,38 @@
         }
       }
     },
-    "Gum Type" : {
+    "Grid" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grille"
+          }
+        }
+      }
+    },
+    "Grid: Alignment Reference" : {
       "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grille : repère d’alignement"
+          }
+        }
+      }
+    },
+    "Gum / Status" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gomme / État"
+          }
+        }
+      }
+    },
+    "Gum Type" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -1385,13 +2760,173 @@
         }
       }
     },
+    "Heavily High" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fortement haut"
+          }
+        }
+      }
+    },
+    "Heavily Left" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fortement à gauche"
+          }
+        }
+      }
+    },
+    "Heavily Low" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fortement bas"
+          }
+        }
+      }
+    },
+    "Heavily Right" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fortement à droite"
+          }
+        }
+      }
+    },
+    "Heavy Cancel / Stain" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oblitération lourde / Tache"
+          }
+        }
+      }
+    },
+    "High Confidence" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fiabilité élevée"
+          }
+        }
+      }
+    },
+    "Historical" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Historiques"
+          }
+        }
+      }
+    },
+    "Historical (%lld)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Historiques (%lld)"
+          }
+        }
+      }
+    },
+    "Historical / Former Issuing Entity" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entité historique / ancienne administration postale"
+          }
+        }
+      }
+    },
+    "Historical / Former Issuing Entity • %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entité historique • %@"
+          }
+        }
+      }
+    },
     "Historical Notes" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Notes historiques"
+          }
+        }
+      }
+    },
+    "Historical Notes & Facts" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes historiques et anecdotes"
+          }
+        }
+      }
+    },
+    "Hold flat — include stamp and reference coin or card" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tenez à plat — incluez le timbre et la pièce ou carte de référence"
+          }
+        }
+      }
+    },
+    "Hold phone flat above stamp — keep all four edges in view" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tenez le téléphone à plat au-dessus du timbre — gardez les quatre bords visibles"
+          }
+        }
+      }
+    },
+    "Horizontal (Top / Bottom)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Horizontale (haut / bas)"
+          }
+        }
+      }
+    },
+    "Horizontal balance is %lld/%lld (%@ symmetry, %@) and vertical balance is %lld/%lld (%@ symmetry, %@). Clearance: %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Horizontal balance is %1$lld/%2$lld (%3$@ symmetry, %4$@) and vertical balance is %5$lld/%6$lld (%7$@ symmetry, %8$@). Clearance: %9$@."
+          }
+        }
+      }
+    },
+    "Horizontal Shift" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Décalage horizontal"
           }
         }
       }
@@ -1412,6 +2947,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Erreur d’identification"
+          }
+        }
+      }
+    },
+    "Identification request failed (HTTP %@): %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Identification request failed (HTTP %1$@): %2$@"
+          }
+        }
+      }
+    },
+    "Identification request failed (HTTP %@). Please try again." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La demande d’identification a échoué (HTTP %@). Veuillez réessayer."
           }
         }
       }
@@ -1462,6 +3017,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tout identifier"
+          }
+        }
+      }
+    },
+    "Identify and save stamps to shade countries on your world map." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Identifiez et enregistrez des timbres pour colorer les pays sur votre carte du monde."
           }
         }
       }
@@ -1517,6 +3082,37 @@
         }
       }
     },
+    "Image Copied!" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Image copiée !"
+          }
+        }
+      }
+    },
+    "Image Options" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Options de l’image"
+          }
+        }
+      }
+    },
+    "Imperforate" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non dentelé"
+          }
+        }
+      }
+    },
     "Inactive" : {
       "localizations" : {
         "fr" : {
@@ -1527,8 +3123,68 @@
         }
       }
     },
-    "Interesting Facts" : {
+    "Include Back Photo" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inclure la photo du verso"
+          }
+        }
+      }
+    },
+    "Include Condition Notes" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inclure les notes d’état"
+          }
+        }
+      }
+    },
+    "Include StampManage ID Credit" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inclure le crédit StampManage ID"
+          }
+        }
+      }
+    },
+    "Include the stamp and reference coin or card flat in view" : {
       "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Placez le timbre et la pièce ou carte de référence bien à plat dans le cadre"
+          }
+        }
+      }
+    },
+    "Increase gauge by 0.25" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Augmenter la dentelure de 0,25"
+          }
+        }
+      }
+    },
+    "Instanta Lines" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lignes Instanta"
+          }
+        }
+      }
+    },
+    "Interesting Facts" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -1539,7 +3195,6 @@
       }
     },
     "Issuer Type" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -1549,7 +3204,19 @@
         }
       }
     },
+    "JUMBO" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JUMBO"
+          }
+        }
+      }
+    },
     "Keep all four stamp edges in view" : {
+      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -1585,6 +3252,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Espacez les timbres et cadrez tous leurs bords"
+          }
+        }
+      }
+    },
+    "Left" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gauche"
           }
         }
       }
@@ -1629,12 +3306,73 @@
         }
       }
     },
+    "Level" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À plat"
+          }
+        }
+      }
+    },
+    "Light (eBay)" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clair (eBay)"
+          }
+        }
+      }
+    },
+    "Light (HipStamp / eBay)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clair (HipStamp / eBay)"
+          }
+        }
+      }
+    },
+    "Light background blended with stamp paper. Tap Adjust Stamp Outline to align the cyan box to the perforations." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le fond clair se confond avec le papier du timbre. Touchez Ajuster le contour du timbre pour aligner le cadre cyan sur les dents."
+          }
+        }
+      }
+    },
+    "Light Crease" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pli léger"
+          }
+        }
+      }
+    },
     "Light Off" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Éclairage désactivé"
+          }
+        }
+      }
+    },
+    "Load a second copy of the stamp to compare centering side by side." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chargez un second exemplaire du timbre pour comparer le centrage côte à côte."
           }
         }
       }
@@ -1659,7 +3397,60 @@
         }
       }
     },
+    "Low Confidence" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fiabilité faible"
+          }
+        }
+      }
+    },
+    "Margin & Condition Details" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Détails des marges et de l’état"
+          }
+        }
+      }
+    },
+    "Margin Measurements" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mesures des marges"
+          }
+        }
+      }
+    },
+    "Margins" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marges"
+          }
+        }
+      }
+    },
+    "Mark as Estimated (?)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Indiquer comme estimé (?)"
+          }
+        }
+      }
+    },
     "Mark the four outer edges if they are all visible, or try a clearer photo." : {
+      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -1669,12 +3460,147 @@
         }
       }
     },
+    "Mathematically balanced, generous margins on all four sides." : {
+
+    },
     "Measure Centering" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mesurer le centrage"
+          }
+        }
+      }
+    },
+    "Measure Perf" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dentelure"
+          }
+        }
+      }
+    },
+    "Measure Stamp Centering" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mesurer le centrage du timbre"
+          }
+        }
+      }
+    },
+    "Measured Perforation" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dentelure mesurée"
+          }
+        }
+      }
+    },
+    "Medium Confidence" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fiabilité moyenne"
+          }
+        }
+      }
+    },
+    "Method: Automatic edge & perforation clearance analysis" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Méthode : analyse automatique des bords et de la dentelure"
+          }
+        }
+      }
+    },
+    "Method: User-refined boundaries" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Méthode : contours ajustés par l’utilisateur"
+          }
+        }
+      }
+    },
+    "Michel #" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "N° Michel"
+          }
+        }
+      }
+    },
+    "Michel Number" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Numéro Michel"
+          }
+        }
+      }
+    },
+    "Mint Hinged (OG H)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuf avec charnière (OG H)"
+          }
+        }
+      }
+    },
+    "Mint Lightly Hinged (OG LH)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuf charnière légère (OG LH)"
+          }
+        }
+      }
+    },
+    "Mint Never Hinged (OG NH)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuf sans charnière (OG NH)"
+          }
+        }
+      }
+    },
+    "Mint No Gum (NG)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuf sans gomme (NG)"
+          }
+        }
+      }
+    },
+    "Mint Regummed (RG)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuf regommé (RG)"
           }
         }
       }
@@ -1689,7 +3615,61 @@
         }
       }
     },
+    "Moderately High" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modérément haut"
+          }
+        }
+      }
+    },
+    "Moderately Left" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modérément à gauche"
+          }
+        }
+      }
+    },
+    "Moderately Low" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modérément bas"
+          }
+        }
+      }
+    },
+    "Moderately Right" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modérément à droite"
+          }
+        }
+      }
+    },
+    "Modern sovereign countries collected" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pays souverains modernes collectionnés"
+          }
+        }
+      }
+    },
+    "More than one object was detected (e.g., stamp on cover). Tap Adjust Stamp Outline to frame the stamp manually." : {
+
+    },
     "More than one stamp was detected. Use a photo of a single stamp." : {
+      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -1740,6 +3720,7 @@
       }
     },
     "Move the handles so the outline meets the four outer edges of the stamp." : {
+      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -1750,6 +3731,7 @@
       }
     },
     "Move the handles to the edges of the printed design." : {
+      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -1840,6 +3822,16 @@
         }
       }
     },
+    "No back photo attached." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune photo du verso jointe."
+          }
+        }
+      }
+    },
     "No categories" : {
       "localizations" : {
         "fr" : {
@@ -1860,6 +3852,16 @@
         }
       }
     },
+    "No countries collected yet" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun pays collectionné pour l’instant"
+          }
+        }
+      }
+    },
     "No expiration" : {
       "localizations" : {
         "fr" : {
@@ -1870,12 +3872,42 @@
         }
       }
     },
+    "No historical or dead countries yet" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun pays historique pour l’instant"
+          }
+        }
+      }
+    },
+    "No image was found on the clipboard. Copy a stamp image first, then tap Paste." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune image trouvée dans le presse-papiers. Copiez d’abord l’image d’un timbre, puis touchez Coller."
+          }
+        }
+      }
+    },
     "No Images Selected" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucune image sélectionnée"
+          }
+        }
+      }
+    },
+    "No Matching Topics" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun thème correspondant"
           }
         }
       }
@@ -1928,6 +3960,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucun timbre affecté à un album n’a été trouvé."
+          }
+        }
+      }
+    },
+    "No stamps collected yet" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun timbre collectionné"
           }
         }
       }
@@ -1985,6 +4027,27 @@
         }
       }
     },
+    "None" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun"
+          }
+        }
+      }
+    },
+    "North America" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amérique du Nord"
+          }
+        }
+      }
+    },
     "Not configured" : {
       "localizations" : {
         "fr" : {
@@ -2005,6 +4068,70 @@
         }
       }
     },
+    "Not Set" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non défini"
+          }
+        }
+      }
+    },
+    "Not Specified" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non précisé"
+          }
+        }
+      }
+    },
+    "Noted Faults" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Défauts constatés"
+          }
+        }
+      }
+    },
+    "Notice" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Information"
+          }
+        }
+      }
+    },
+    "Noticeably shifted along one axis, with margins reasonably clear on all sides." : {
+
+    },
+    "Nudge edge inward" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Décaler le bord vers l’intérieur"
+          }
+        }
+      }
+    },
+    "Nudge edge outward" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Décaler le bord vers l’extérieur"
+          }
+        }
+      }
+    },
     "Obverse" : {
       "localizations" : {
         "fr" : {
@@ -2015,12 +4142,73 @@
         }
       }
     },
+    "Oceania" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Océanie"
+          }
+        }
+      }
+    },
     "OK" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "OK"
+          }
+        }
+      }
+    },
+    "On Cover / Piece" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur lettre / fragment"
+          }
+        }
+      }
+    },
+    "On-Screen" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur l’écran"
+          }
+        }
+      }
+    },
+    "Optical Centering" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Centrage optique"
+          }
+        }
+      }
+    },
+    "Optical centering alone grades %@ (score %lld), adjusted by -%lld pts for: %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Optical centering alone grades %1$@ (score %2$lld), adjusted by -%3$lld pts for: %4$@."
+          }
+        }
+      }
+    },
+    "Optical centering assessment based on philatelic PSE-style margin balance standards. Soundness, gum, and faults are evaluated separately." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Évaluation optique du centrage selon les normes philatéliques de type PSE. La gomme, la qualité du papier et les défauts sont évalués séparément."
           }
         }
       }
@@ -2041,6 +4229,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Autres apps"
+          }
+        }
+      }
+    },
+    "Overall Balance" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Équilibre global"
+          }
+        }
+      }
+    },
+    "OVERALL CENTERING GRADE" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NOTE GLOBALE DE CENTRAGE"
+          }
+        }
+      }
+    },
+    "Overall Grade" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note globale"
+          }
+        }
+      }
+    },
+    "OVERALL GRADE" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NOTE GLOBALE"
+          }
+        }
+      }
+    },
+    "Overall Symmetry" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Symétrie globale"
           }
         }
       }
@@ -2078,6 +4318,58 @@
         }
       }
     },
+    "Paste" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coller"
+          }
+        }
+      }
+    },
+    "Paste from Clipboard" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coller depuis le presse-papiers"
+          }
+        }
+      }
+    },
+    "PDF Certificate" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Certificat PDF"
+          }
+        }
+      }
+    },
+    "PDF Report" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rapport PDF"
+          }
+        }
+      }
+    },
+    "PDF Report Options" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Options du rapport PDF"
+          }
+        }
+      }
+    },
     "Percentage" : {
       "localizations" : {
         "fr" : {
@@ -2088,13 +4380,75 @@
         }
       }
     },
+    "Perf %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dent. %@"
+          }
+        }
+      }
+    },
+    "Perforated" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dentelé"
+          }
+        }
+      }
+    },
     "Perforation" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dentelure"
+          }
+        }
+      }
+    },
+    "Perforation Gauge" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odontomètre"
+          }
+        }
+      }
+    },
+    "Perforation Measurement" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mesure de la dentelure"
+          }
+        }
+      }
+    },
+    "Perforations or edges cut into the printed design on at least one side." : {
+
+    },
+    "Personal Notes" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes personnelles"
+          }
+        }
+      }
+    },
+    "Philatelic Details" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Détails philatéliques"
           }
         }
       }
@@ -2129,6 +4483,36 @@
         }
       }
     },
+    "Place a coin or credit card flat beside the stamp, then shoot straight from above on a contrasting background." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Placez une pièce ou une carte bancaire à plat à côté du timbre, puis photographiez bien à la verticale sur un fond contrasté."
+          }
+        }
+      }
+    },
+    "Place a loose stamp gently on the screen along the guide line, then adjust until every dot centers inside a perforation hole." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Posez délicatement un timbre sur l’écran le long de la ligne repère, puis ajustez jusqu’à ce que chaque point corresponde à un trou de dentelure."
+          }
+        }
+      }
+    },
+    "Place a loose stamp gently on the screen and slide it up or down until the slanted lines align with every perforation hole." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Posez délicatement un timbre sur l’écran et faites-le glisser verticalement jusqu’à ce que les lignes obliques s’alignent sur chaque trou de dentelure."
+          }
+        }
+      }
+    },
     "Plans" : {
       "localizations" : {
         "fr" : {
@@ -2140,7 +4524,6 @@
       }
     },
     "Plate Number" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -2171,7 +4554,6 @@
       }
     },
     "Postal Stationery" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -2191,8 +4573,37 @@
         }
       }
     },
+    "Price" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prix"
+          }
+        }
+      }
+    },
+    "Price Tag (optional)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prix (optionnel)"
+          }
+        }
+      }
+    },
+    "Print" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imprimer"
+          }
+        }
+      }
+    },
     "Printing Method" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -2263,12 +4674,32 @@
         }
       }
     },
+    "Readout" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lecture"
+          }
+        }
+      }
+    },
     "Ready" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prêt"
+          }
+        }
+      }
+    },
+    "Reference" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Référence"
           }
         }
       }
@@ -2293,12 +4724,42 @@
         }
       }
     },
+    "Remove Back Photo" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer la photo du verso"
+          }
+        }
+      }
+    },
+    "Repaired / Reperforated" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réparé / Redentelé"
+          }
+        }
+      }
+    },
     "Repeat Onboarding" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Revoir l’introduction"
+          }
+        }
+      }
+    },
+    "Replace Copy B" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remplacer l’exemplaire B"
           }
         }
       }
@@ -2383,6 +4844,36 @@
         }
       }
     },
+    "Reset Zoom" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réinitialiser le zoom"
+          }
+        }
+      }
+    },
+    "Rest stamp edge here" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Placez le bord du timbre ici"
+          }
+        }
+      }
+    },
+    "Restore Automatic" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rétablir l’auto-détection"
+          }
+        }
+      }
+    },
     "Restore Automatic Boundaries" : {
       "localizations" : {
         "fr" : {
@@ -2435,12 +4926,43 @@
         }
       }
     },
+    "Right" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Droite"
+          }
+        }
+      }
+    },
     "Right Margin" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Marge droite"
+          }
+        }
+      }
+    },
+    "Rotate" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pivoter"
+          }
+        }
+      }
+    },
+    "Rotate & Deskew" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pivoter et redresser"
           }
         }
       }
@@ -2486,6 +5008,16 @@
         }
       }
     },
+    "Save Centering to Stamp" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrer le centrage sur le timbre"
+          }
+        }
+      }
+    },
     "Save stamps, organize records, and browse your collection by country, category, and topic." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2493,6 +5025,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enregistrez vos timbres, organisez-les et parcourez votre collection par pays, catégorie et thème."
+          }
+        }
+      }
+    },
+    "Save to Photos" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrer dans Photos"
+          }
+        }
+      }
+    },
+    "Save to Stamp" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrer sur le timbre"
           }
         }
       }
@@ -2517,12 +5069,85 @@
         }
       }
     },
+    "Saved to Photos" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistré dans Photos"
+          }
+        }
+      }
+    },
+    "Saved!" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistré !"
+          }
+        }
+      }
+    },
+    "Scale" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Échelle"
+          }
+        }
+      }
+    },
+    "Scan a stamp, load from Photos, or paste an image from eBay/web. Works on dark or light backgrounds—hold the phone flat above the stamp." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Numérisez un timbre, chargez depuis Photos ou collez une image d’eBay/web. Fonctionne sur fond sombre ou clair — tenez le téléphone à plat au-dessus du timbre."
+          }
+        }
+      }
+    },
     "Scanning" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Numérisation"
+          }
+        }
+      }
+    },
+    "Scott #" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "N° Scott"
+          }
+        }
+      }
+    },
+    "Scott # (Est.)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "N° Scott (est.)"
+          }
+        }
+      }
+    },
+    "Scott Number" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Numéro Scott"
           }
         }
       }
@@ -2543,6 +5168,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rechercher des timbres"
+          }
+        }
+      }
+    },
+    "Search topics" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechercher des thèmes"
           }
         }
       }
@@ -2617,6 +5252,26 @@
         }
       }
     },
+    "Set Horizontal" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fixer horizontale"
+          }
+        }
+      }
+    },
+    "Set Vertical" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fixer verticale"
+          }
+        }
+      }
+    },
     "Settings" : {
       "localizations" : {
         "fr" : {
@@ -2637,13 +5292,104 @@
         }
       }
     },
-    "Short Description" : {
+    "Share Annotated Image" : {
       "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
+            "value" : "Partager l’image annotée"
+          }
+        }
+      }
+    },
+    "Share as Image" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partager en image"
+          }
+        }
+      }
+    },
+    "Share Image" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partager l’image"
+          }
+        }
+      }
+    },
+    "Share PDF" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partager en PDF"
+          }
+        }
+      }
+    },
+    "Share Stamp Image" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partager l’image du timbre"
+          }
+        }
+      }
+    },
+    "Shift" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Décalage"
+          }
+        }
+      }
+    },
+    "Short / Pulled Perf" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dent courte / manquante"
+          }
+        }
+      }
+    },
+    "Short description" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
             "value" : "Brève description"
+          }
+        }
+      }
+    },
+    "Short Description" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brève description"
+          }
+        }
+      }
+    },
+    "Show Quick-Spec Badges" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher les badges clés"
           }
         }
       }
@@ -2658,12 +5404,43 @@
         }
       }
     },
+    "Shown below condition notes in smaller text (great for eBay, Instagram, or Facebook)." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affiché sous les notes d’état en plus petit texte (idéal pour eBay, Instagram ou Facebook)."
+          }
+        }
+      }
+    },
+    "Shown below condition notes in smaller text (great for HipStamp, eBay, Instagram, or Facebook)." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affiché sous les notes d’état en plus petit texte (idéal pour HipStamp, eBay, Instagram ou Facebook)."
+          }
+        }
+      }
+    },
     "Shows a confirmation before discarding this result" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Affiche une confirmation avant d’abandonner ce résultat"
+          }
+        }
+      }
+    },
+    "Side-by-Side Compare" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparaison côte à côte"
           }
         }
       }
@@ -2679,12 +5456,72 @@
         }
       }
     },
+    "Slightly High" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Légèrement haut"
+          }
+        }
+      }
+    },
+    "Slightly Left" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Légèrement à gauche"
+          }
+        }
+      }
+    },
+    "Slightly Low" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Légèrement bas"
+          }
+        }
+      }
+    },
+    "Slightly Right" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Légèrement à droite"
+          }
+        }
+      }
+    },
+    "Small Tear" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Petite déchirure"
+          }
+        }
+      }
+    },
     "Some stamps could not be identified. You can retry them from the list." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Certains timbres n’ont pas pu être identifiés. Vous pouvez réessayer depuis la liste."
+          }
+        }
+      }
+    },
+    "South America" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amérique du Sud"
           }
         }
       }
@@ -2729,13 +5566,64 @@
         }
       }
     },
+    "Stamp auto-isolated from album mount and perspective-straightened. Tap Adjust to refine boundaries if needed." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timbre isolé automatiquement de la pochette d’album et redressé en perspective. Touchez Ajuster pour affiner les bords si besoin."
+          }
+        }
+      }
+    },
+    "Stamp auto-isolated from album mount. Tap Adjust if you want to refine the boundaries." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timbre isolé automatiquement de la pochette d’album. Touchez Ajuster si vous souhaitez affiner les bords."
+          }
+        }
+      }
+    },
     "Stamp Category" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Catégorie de timbre"
+          }
+        }
+      }
+    },
+    "STAMP CENTERING CERTIFICATE" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CERTIFICAT DE CENTRAGE DU TIMBRE"
+          }
+        }
+      }
+    },
+    "STAMP CENTERING REPORT" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RAPPORT DE CENTRAGE DU TIMBRE"
+          }
+        }
+      }
+    },
+    "Stamp Centering Tool" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outil de centrage"
           }
         }
       }
@@ -2746,6 +5634,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Détails du timbre"
+          }
+        }
+      }
+    },
+    "Stamp Format" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Format du timbre"
           }
         }
       }
@@ -2791,12 +5689,21 @@
       }
     },
     "Stamp Size" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Taille du timbre"
+          }
+        }
+      }
+    },
+    "Stamp title (optional, shown on PDF)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titre du timbre (facultatif, affiché sur le PDF)"
           }
         }
       }
@@ -2818,6 +5725,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Répartition de la valeur des timbres"
+          }
+        }
+      }
+    },
+    "Stamp Width (mm, optional)" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Largeur du timbre (mm, facultatif)"
+          }
+        }
+      }
+    },
+    "Stamp Width (mm)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Largeur du timbre (mm)"
           }
         }
       }
@@ -2882,6 +5810,16 @@
         }
       }
     },
+    "Stamps Around the World" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timbres autour du monde"
+          }
+        }
+      }
+    },
     "Stamps by Album" : {
       "localizations" : {
         "fr" : {
@@ -2929,6 +5867,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Timbres par thème"
+          }
+        }
+      }
+    },
+    "Stamps from former issuing entities like Bavaria, Newfoundland, USSR, French Colonies, Yugoslavia, or Rhodesia appear here." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les timbres d’anciennes entités comme la Bavière, Terre-Neuve, l’URSS, les Colonies françaises, la Yougoslavie ou la Rhodésie apparaissent ici."
           }
         }
       }
@@ -3042,6 +5990,9 @@
         }
       }
     },
+    "Standard collector benchmark—attractive, reasonably balanced margins clear of the design." : {
+
+    },
     "Start scanning and managing your stamps with StampManage ID." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3059,6 +6010,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "État"
+          }
+        }
+      }
+    },
+    "Straight Edge (SE)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bord droit (SE)"
+          }
+        }
+      }
+    },
+    "Strong visual balance with full, clear margins and only minor asymmetry." : {
+
+    },
+    "Style" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Style"
           }
         }
       }
@@ -3104,11 +6078,42 @@
       }
     },
     "Superb" : {
+      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Superbe"
+          }
+        }
+      }
+    },
+    "Superb (Sup 98)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Superbe (Sup 98)"
+          }
+        }
+      }
+    },
+    "Swap A ↔ B" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Échanger A ↔ B"
+          }
+        }
+      }
+    },
+    "Take a flat photo of any stamp to calculate its PSE centering grade, margin ratios, symmetry, and export a PDF certificate." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prenez une photo à plat d’un timbre pour calculer sa note de centrage PSE, ses ratios de marges, sa symétrie et exporter un certificat PDF."
           }
         }
       }
@@ -3119,6 +6124,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prendre une photo"
+          }
+        }
+      }
+    },
+    "Take Photo of Stamp" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prendre le timbre en photo"
           }
         }
       }
@@ -3134,6 +6149,33 @@
         }
       }
     },
+    "Tap a country for details" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchez un pays pour voir les détails"
+          }
+        }
+      }
+    },
+    "Tap Adjust Design to frame the printed design edges." : {
+
+    },
+    "Tap Adjust Stamp Outline to frame the four outer edges manually, or try a darker background." : {
+
+    },
+    "Teal: Margin % Callouts" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turquoise : marges (%)"
+          }
+        }
+      }
+    },
     "Terms of Use" : {
       "localizations" : {
         "fr" : {
@@ -3144,8 +6186,17 @@
         }
       }
     },
+    "Text Copied!" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Texte copié !"
+          }
+        }
+      }
+    },
     "Text on Stamp" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -3253,6 +6304,7 @@
       }
     },
     "The stamp appears tilted in the photo. Retake it straight from above." : {
+      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -3261,6 +6313,9 @@
           }
         }
       }
+    },
+    "The stamp appears tilted. Use Rotate/Deskew above or tap Adjust Stamp Outline to measure manually." : {
+
     },
     "The stamp database could not be opened." : {
       "localizations" : {
@@ -3279,6 +6334,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ces timbres n’ont pas d’année d’émission reconnue à quatre chiffres dans les données d’identification enregistrées."
+          }
+        }
+      }
+    },
+    "Thin Spot" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aminci"
           }
         }
       }
@@ -3303,6 +6368,16 @@
         }
       }
     },
+    "This photo could not be analyzed. Try another photo on a plain background." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d’analyser cette photo. Essayez une autre photo sur un fond uni."
+          }
+        }
+      }
+    },
     "This will permanently delete all records in the stamps table. The collection UI will be empty afterward." : {
       "localizations" : {
         "fr" : {
@@ -3323,12 +6398,83 @@
         }
       }
     },
+    "Tight on Narrowest Side" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Étroit du côté le plus serré"
+          }
+        }
+      }
+    },
+    "Tilt %lld°" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inclinaison %lld°"
+          }
+        }
+      }
+    },
     "Time left" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Temps restant"
+          }
+        }
+      }
+    },
+    "Tip: Works on dark or light backgrounds—use the on-screen level guide to hold the camera flat above the stamp." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Astuce : fonctionne sur fond sombre ou clair — utilisez le niveau à l’écran pour tenir l’appareil à plat au-dessus du timbre."
+          }
+        }
+      }
+    },
+    "Title" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titre"
+          }
+        }
+      }
+    },
+    "Title & Attribution" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titre et attribution"
+          }
+        }
+      }
+    },
+    "Tooth Matcher" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Points alignés"
+          }
+        }
+      }
+    },
+    "Top" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Haut"
           }
         }
       }
@@ -3359,6 +6505,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Marge supérieure"
+          }
+        }
+      }
+    },
+    "Top Right Corner" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coin supérieur droit"
           }
         }
       }
@@ -3446,6 +6602,16 @@
         }
       }
     },
+    "Touching / Cut-In" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchant / entamé"
+          }
+        }
+      }
+    },
     "Track daily progress" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3477,12 +6643,32 @@
         }
       }
     },
+    "Try Sample Stamp" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Essayer avec un timbre exemple"
+          }
+        }
+      }
+    },
     "Try taking a new photo or choosing another one." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prenez une nouvelle photo ou choisissez-en une autre."
+          }
+        }
+      }
+    },
+    "Unable to read" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Illisible"
           }
         }
       }
@@ -3540,7 +6726,78 @@
         }
       }
     },
+    "Up to 3 topics can be assigned to a stamp." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jusqu’à 3 thèmes peuvent être attribués à un timbre."
+          }
+        }
+      }
+    },
+    "US Nickel" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 ¢ US"
+          }
+        }
+      }
+    },
+    "US Nickel (21.21 mm)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pièce de 5 ¢ US (21,21 mm)"
+          }
+        }
+      }
+    },
+    "US Penny" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 ¢ US"
+          }
+        }
+      }
+    },
+    "US Penny (19.05 mm)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pièce de 1 ¢ US (19,05 mm)"
+          }
+        }
+      }
+    },
+    "US Quarter" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "25 ¢ US"
+          }
+        }
+      }
+    },
+    "US Quarter (24.26 mm)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pièce de 25 ¢ US (24,26 mm)"
+          }
+        }
+      }
+    },
     "Use a photo or scan of one stamp. For best results, shoot straight from above on a matte dark background, with space around all four edges." : {
+      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -3556,6 +6813,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Valider le contour"
+          }
+        }
+      }
+    },
+    "Use Dark Surface" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fond sombre"
+          }
+        }
+      }
+    },
+    "Use Light Surface" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fond clair"
           }
         }
       }
@@ -3582,7 +6859,6 @@
       }
     },
     "Used" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -3592,8 +6868,17 @@
         }
       }
     },
+    "Value & Condition" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valeur et état"
+          }
+        }
+      }
+    },
     "Variety" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -3613,12 +6898,64 @@
         }
       }
     },
+    "Vertical (Left / Right)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verticale (gauche / droite)"
+          }
+        }
+      }
+    },
+    "Vertical Shift" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Décalage vertical"
+          }
+        }
+      }
+    },
+    "Very Fine (VF 80)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Très beau (VF 80)"
+          }
+        }
+      }
+    },
     "Very Fine (VF)" : {
+      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Très fin (VF)"
+          }
+        }
+      }
+    },
+    "Very Fine to Extremely Fine (VF-XF 85)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Très beau à extrêmement beau (VF-XF 85)"
+          }
+        }
+      }
+    },
+    "Very Good to Fine (VG-F 60)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assez beau à beau (VG-F 60)"
           }
         }
       }
@@ -3633,8 +6970,20 @@
         }
       }
     },
+    "View Stamps" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voir les timbres"
+          }
+        }
+      }
+    },
+    "Virtually centered to the eye with beautifully balanced margins all around." : {
+
+    },
     "Watermark" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -3644,13 +6993,37 @@
         }
       }
     },
-    "Year" : {
+    "Well-centered with wide, clean margins and very slight deviation from center." : {
+
+    },
+    "White background blended with stamp paper. Tap Adjust Stamp Outline to align the cyan box to the perforations." : {
       "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
+            "value" : "Le fond blanc se confond avec le papier du timbre. Touchez Ajuster le contour du timbre pour aligner le cadre cyan sur les dents."
+          }
+        }
+      }
+    },
+    "Year" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
             "value" : "Année"
+          }
+        }
+      }
+    },
+    "Yellow: Design Boundary" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jaune : limite du dessin"
           }
         }
       }

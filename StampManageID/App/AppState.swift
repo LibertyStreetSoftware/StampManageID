@@ -19,6 +19,21 @@ struct BrowseTopicSelectionRequest: Equatable {
     }
 }
 
+struct BrowseCountrySelectionRequest: Equatable {
+    let id = UUID()
+    let country: String
+
+    static func == (lhs: BrowseCountrySelectionRequest, rhs: BrowseCountrySelectionRequest) -> Bool {
+        lhs.id == rhs.id
+    }
+}
+
+enum StampReverseImageChange {
+    case unchanged
+    case set(UIImage)
+    case remove
+}
+
 struct BulkCapturedImagesRequest: Equatable {
     let id = UUID()
     let images: [UIImage]
@@ -36,6 +51,7 @@ final class AppState: ObservableObject {
     @Published var bulkCapturedImagesRequest: BulkCapturedImagesRequest?
     @Published var savedStampNavigationRequestID: Int?
     @Published var browseTopicSelectionRequest: BrowseTopicSelectionRequest?
+    @Published var browseCountrySelectionRequest: BrowseCountrySelectionRequest?
     @Published var savedStamps: [StampRecord] = []
     @Published var stampCollections: [StampCollection] = []
     @Published var stampAlbums: [StampAlbum] = []
@@ -319,6 +335,88 @@ final class AppState: ObservableObject {
         refreshSavedStamps()
     }
 
+    func updatePerforation(for record: StampRecord, to perforation: String) throws {
+        try database.updateStampPerforation(id: record.id, perforation: perforation)
+        refreshSavedStamps()
+    }
+
+    func updateCentering(for record: StampRecord, to centering: String) throws {
+        try database.updateStampCentering(
+            id: record.id,
+            centering: centering,
+            localizations: record.identification.localizations
+        )
+        refreshSavedStamps()
+    }
+
+    func updateStamp(
+        record: StampRecord,
+        identification: StampIdentification,
+        reverseImageChange: StampReverseImageChange = .unchanged
+    ) throws {
+        let updatedReversePath: String?
+        let previousReversePath = record.reverseImagePath
+        let imagePrefix = record.recordGUID.isEmpty ? UUID().uuidString : record.recordGUID
+
+        switch reverseImageChange {
+        case .unchanged:
+            updatedReversePath = nil
+        case .set(let image):
+            if previousReversePath.isEmpty {
+                updatedReversePath = try ImageStorage.save(image, named: "\(imagePrefix)-reverse")
+            } else {
+                try ImageStorage.replaceImage(path: previousReversePath, with: image)
+                updatedReversePath = previousReversePath
+            }
+        case .remove:
+            updatedReversePath = ""
+        }
+
+        do {
+            try database.updateStamp(
+                id: record.id,
+                identification: identification,
+                reverseImagePath: updatedReversePath
+            )
+        } catch {
+            if case .set = reverseImageChange, previousReversePath.isEmpty, let updatedReversePath {
+                ImageStorage.delete(path: updatedReversePath)
+            }
+            throw error
+        }
+
+        if case .remove = reverseImageChange, !previousReversePath.isEmpty {
+            ImageStorage.delete(path: previousReversePath)
+        }
+
+        refreshSavedStamps()
+        refreshDailyStats()
+    }
+
+    func updateReverseImage(for record: StampRecord, to image: UIImage) throws {
+        let previousReversePath = record.reverseImagePath
+        let imagePrefix = record.recordGUID.isEmpty ? UUID().uuidString : record.recordGUID
+        let savedPath: String
+
+        if previousReversePath.isEmpty {
+            savedPath = try ImageStorage.save(image, named: "\(imagePrefix)-reverse")
+        } else {
+            try ImageStorage.replaceImage(path: previousReversePath, with: image)
+            savedPath = previousReversePath
+        }
+
+        do {
+            try database.updateStampReverseImagePath(id: record.id, reverseImagePath: savedPath)
+        } catch {
+            if previousReversePath.isEmpty {
+                ImageStorage.delete(path: savedPath)
+            }
+            throw error
+        }
+
+        refreshSavedStamps()
+    }
+
     @discardableResult
     func save(
         identification: StampIdentification,
@@ -356,6 +454,21 @@ final class AppState: ObservableObject {
     func showBrowseTopic(_ topic: String) {
         selectedTab = .browse
         browseTopicSelectionRequest = BrowseTopicSelectionRequest(topic: topic)
+    }
+
+    func showBrowseCountry(_ country: String) {
+        if !savedStamps.contains(where: { $0.identification.country == country }) {
+            for collection in stampCollections where collection.id != selectedCollectionID {
+                if let records = try? database.fetchStamps(collectionID: collection.id),
+                   records.contains(where: { $0.identification.country == country }) {
+                    selectedCollectionID = collection.id
+                    savedStamps = records
+                    break
+                }
+            }
+        }
+        selectedTab = .browse
+        browseCountrySelectionRequest = BrowseCountrySelectionRequest(country: country)
     }
 
     func resetIdentificationForNewCapture() {

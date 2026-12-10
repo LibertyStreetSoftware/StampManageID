@@ -1015,6 +1015,446 @@ enum PDFExporter {
         }
         return lhs.identification.pdfReportTitle.localizedCaseInsensitiveCompare(rhs.identification.pdfReportTitle) == .orderedAscending
     }
+
+    static func exportCenteringReport(
+        annotatedImage: UIImage,
+        measurement: StampCenteringAnalyzer.Measurement,
+        stampTitle: String = "",
+        catalogNumber: String = "",
+        collectorNotes: String = "",
+        annotationOptions: StampCenteringAnalyzer.AnnotationOptions = .init()
+    ) throws -> URL {
+        let pageBounds = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let margin: CGFloat = 34
+        let contentWidth = pageBounds.width - margin * 2
+        let certificateToken = String(UUID().uuidString.prefix(6)).uppercased()
+        let dayStamp: String = {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX")
+            f.dateFormat = "yyyyMMdd"
+            return f.string(from: Date())
+        }()
+        let certificateID = "SM-CTR-\(dayStamp)-\(certificateToken)"
+        let output = FileManager.default.temporaryDirectory
+            .appendingPathComponent("StampManage-Centering-Certificate-\(certificateToken)")
+            .appendingPathExtension("pdf")
+
+        let renderer = UIGraphicsPDFRenderer(bounds: pageBounds)
+
+        let effectiveScore = measurement.finalNumericScore
+        let gradeColor: UIColor = {
+            switch effectiveScore {
+            case 95...: return UIColor(red: 0.10, green: 0.56, blue: 0.34, alpha: 1)
+            case 85..<95: return UIColor(red: 0.08, green: 0.50, blue: 0.54, alpha: 1)
+            case 75..<85: return UIColor(red: 0.14, green: 0.42, blue: 0.68, alpha: 1)
+            case 70..<75: return UIColor(red: 0.78, green: 0.48, blue: 0.10, alpha: 1)
+            default: return UIColor(red: 0.72, green: 0.22, blue: 0.20, alpha: 1)
+            }
+        }()
+
+        func formattedMarginText(_ px: CGFloat, share: Double, mm: Double?) -> String {
+            if let mm {
+                return String(format: "%.2f mm (%.1f%%)", mm, share)
+            }
+            return String(format: "%d px (%.1f%%)", Int(px.rounded()), share)
+        }
+
+        try renderer.writePDF(to: output) { context in
+            func drawCertificateFrameAndFooter() {
+                // Formal double-line philatelic certificate border
+                let outerFrame = pageBounds.insetBy(dx: 16, dy: 16)
+                let innerFrame = pageBounds.insetBy(dx: 20, dy: 20)
+                UIColor(red: 0.09, green: 0.15, blue: 0.22, alpha: 0.85).setStroke()
+                let outerPath = UIBezierPath(roundedRect: outerFrame, cornerRadius: 8)
+                outerPath.lineWidth = 1.4
+                outerPath.stroke()
+
+                UIColor(red: 0.18, green: 0.48, blue: 0.52, alpha: 0.45).setStroke()
+                let innerPath = UIBezierPath(roundedRect: innerFrame, cornerRadius: 6)
+                innerPath.lineWidth = 0.6
+                innerPath.stroke()
+
+                // Compact PSE reference strip + disclaimer
+                let pseLegend = "PSE Scale: 100 Gem · 98 Sup · 95 XF-Sup · 90 XF · 85 VF-XF · 80 VF · 75 F-VF · 70 F · 60 VG-F · 50 Avg"
+                let centerStyle = NSMutableParagraphStyle()
+                centerStyle.alignment = .center
+                pseLegend.draw(
+                    in: CGRect(x: margin, y: pageBounds.height - 54, width: contentWidth, height: 11),
+                    withAttributes: [
+                        .font: UIFont.systemFont(ofSize: 7.5, weight: .semibold),
+                        .foregroundColor: UIColor(red: 0.20, green: 0.30, blue: 0.38, alpha: 1),
+                        .paragraphStyle: centerStyle
+                    ]
+                )
+
+                let disclaimer = pdfLocalized("Optical centering assessment based on philatelic PSE-style margin balance standards. Soundness, gum, and faults are evaluated separately.")
+                disclaimer.draw(
+                    in: CGRect(x: margin, y: pageBounds.height - 41, width: contentWidth - 130, height: 18),
+                    withAttributes: [
+                        .font: UIFont.systemFont(ofSize: 7.0),
+                        .foregroundColor: UIColor.systemGray
+                    ]
+                )
+
+                let rightStyle = NSMutableParagraphStyle()
+                rightStyle.alignment = .right
+                "stampmanageidentifier.app".draw(
+                    in: CGRect(x: pageBounds.width - margin - 130, y: pageBounds.height - 37, width: 130, height: 12),
+                    withAttributes: [
+                        .font: UIFont.systemFont(ofSize: 7.5, weight: .semibold),
+                        .foregroundColor: UIColor.systemGray,
+                        .paragraphStyle: rightStyle
+                    ]
+                )
+            }
+
+            context.beginPage()
+            drawCertificateFrameAndFooter()
+
+            var y: CGFloat = margin
+
+            // 1. Bold Overall Grade Certificate Banner
+            let bannerRect = CGRect(x: margin, y: y, width: contentWidth, height: 86)
+            UIColor(red: 0.08, green: 0.14, blue: 0.21, alpha: 1).setFill()
+            UIBezierPath(roundedRect: bannerRect, cornerRadius: 10).fill()
+
+            let eyebrowText = "\(pdfLocalized("STAMP CENTERING CERTIFICATE").uppercased())   •   \(certificateID)"
+            eyebrowText.draw(
+                in: CGRect(x: bannerRect.minX + 16, y: bannerRect.minY + 10, width: contentWidth - 118, height: 13),
+                withAttributes: [
+                    .font: UIFont.systemFont(ofSize: 8.5, weight: .bold),
+                    .foregroundColor: UIColor(red: 0.45, green: 0.85, blue: 0.82, alpha: 1),
+                    .kern: 0.8
+                ]
+            )
+
+            let overallHeadline = "\(pdfLocalized("Overall Grade")): \(measurement.overallGradeCode)"
+            overallHeadline.draw(
+                in: CGRect(x: bannerRect.minX + 16, y: bannerRect.minY + 26, width: contentWidth - 118, height: 29),
+                withAttributes: [
+                    .font: UIFont.systemFont(ofSize: 21, weight: .heavy),
+                    .foregroundColor: UIColor.white
+                ]
+            )
+
+            let sublineText: String = {
+                if let finalGrade = measurement.finalGrade {
+                    if measurement.profile.totalFaultDeduction > 0, let rawGrade = measurement.grade {
+                        return "\(finalGrade.fullName)  •  \(pdfLocalized("Centering")): \(rawGrade.shortCode) (-\(measurement.profile.totalFaultDeduction) pts)"
+                    }
+                    return finalGrade.fullName
+                }
+                return "\(measurement.leftPercent)/\(measurement.rightPercent) L/R • \(measurement.topPercent)/\(measurement.bottomPercent) T/B"
+            }()
+            sublineText.draw(
+                in: CGRect(x: bannerRect.minX + 16, y: bannerRect.minY + 58, width: contentWidth - 118, height: 16),
+                withAttributes: [
+                    .font: UIFont.systemFont(ofSize: 10, weight: .medium),
+                    .foregroundColor: UIColor.white.withAlphaComponent(0.84)
+                ]
+            )
+
+            // Formal Numeric PSE Seal on right of banner
+            let badgeRect = CGRect(x: bannerRect.maxX - 90, y: bannerRect.minY + 13, width: 74, height: 60)
+            gradeColor.setFill()
+            UIBezierPath(roundedRect: badgeRect, cornerRadius: 10).fill()
+            UIColor.white.withAlphaComponent(0.35).setStroke()
+            let sealBorder = UIBezierPath(roundedRect: badgeRect.insetBy(dx: 2, dy: 2), cornerRadius: 8)
+            sealBorder.lineWidth = 1
+            sealBorder.stroke()
+
+            let centerStyle = NSMutableParagraphStyle()
+            centerStyle.alignment = .center
+            let jumboTag = (measurement.isJumboCandidate && measurement.profile.totalFaultDeduction == 0) ? "J" : ""
+            "\(effectiveScore)\(jumboTag)".draw(
+                in: CGRect(x: badgeRect.minX, y: badgeRect.minY + 8, width: badgeRect.width, height: 28),
+                withAttributes: [
+                    .font: UIFont.monospacedDigitSystemFont(ofSize: 22, weight: .black),
+                    .foregroundColor: UIColor.white,
+                    .paragraphStyle: centerStyle
+                ]
+            )
+            "/ 100".draw(
+                in: CGRect(x: badgeRect.minX, y: badgeRect.minY + 38, width: badgeRect.width, height: 14),
+                withAttributes: [
+                    .font: UIFont.systemFont(ofSize: 9, weight: .semibold),
+                    .foregroundColor: UIColor.white.withAlphaComponent(0.88),
+                    .paragraphStyle: centerStyle
+                ]
+            )
+
+            y += bannerRect.height + 9
+
+            // 2. Stamp Identity / Metadata Strip (2 clean lines so nothing ever truncates)
+            let trimmedTitle = stampTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmedCatalog = catalogNumber.trimmingCharacters(in: .whitespacesAndNewlines)
+            let rightStyle = NSMutableParagraphStyle()
+            rightStyle.alignment = .right
+            let dateLine = pdfLocalized("Generated %@", Date().formatted(date: .abbreviated, time: .shortened))
+
+            if !trimmedTitle.isEmpty {
+                trimmedTitle.draw(
+                    in: CGRect(x: margin, y: y, width: contentWidth * 0.68, height: 15),
+                    withAttributes: [
+                        .font: UIFont.boldSystemFont(ofSize: 10.5),
+                        .foregroundColor: UIColor(white: 0.10, alpha: 1)
+                    ]
+                )
+                dateLine.draw(
+                    in: CGRect(x: margin + contentWidth * 0.68, y: y + 1, width: contentWidth * 0.32, height: 14),
+                    withAttributes: [
+                        .font: UIFont.systemFont(ofSize: 8.5),
+                        .foregroundColor: UIColor.darkGray,
+                        .paragraphStyle: rightStyle
+                    ]
+                )
+                y += 15
+            }
+
+            let detailParts = [
+                trimmedCatalog.isEmpty ? "" : "\(pdfLocalized("Catalog #")): \(trimmedCatalog)",
+                measurement.profile.format.localizedTitle,
+                measurement.profile.gumStatus == .unspecified ? "" : measurement.profile.gumStatus.localizedTitle
+            ].filter { !$0.isEmpty }
+            let detailLine = detailParts.joined(separator: "  •  ")
+            detailLine.draw(
+                in: CGRect(x: margin, y: y, width: trimmedTitle.isEmpty ? contentWidth * 0.68 : contentWidth, height: 14),
+                withAttributes: [
+                    .font: UIFont.systemFont(ofSize: 8.8, weight: .medium),
+                    .foregroundColor: UIColor.darkGray
+                ]
+            )
+            if trimmedTitle.isEmpty {
+                dateLine.draw(
+                    in: CGRect(x: margin + contentWidth * 0.68, y: y, width: contentWidth * 0.32, height: 14),
+                    withAttributes: [
+                        .font: UIFont.systemFont(ofSize: 8.5),
+                        .foregroundColor: UIColor.darkGray,
+                        .paragraphStyle: rightStyle
+                    ]
+                )
+            }
+            y += 18
+
+            // 3. Annotated Stamp Presentation Frame (JPEG-backed for compact, sharp PDF embedding)
+            let imageCardRect = CGRect(x: margin, y: y, width: contentWidth, height: 222)
+            UIColor(red: 0.11, green: 0.12, blue: 0.14, alpha: 1).setFill()
+            UIBezierPath(roundedRect: imageCardRect, cornerRadius: 10).fill()
+            let pdfImage: UIImage
+            if let jpegData = annotatedImage.jpegData(compressionQuality: 0.90),
+               let compressed = UIImage(data: jpegData) {
+                pdfImage = compressed
+            } else {
+                pdfImage = annotatedImage
+            }
+            pdfImage.drawAspectFit(in: imageCardRect.insetBy(dx: 12, dy: 10))
+            y += imageCardRect.height + 5
+
+            // Overlay Legend
+            var legendParts: [String] = []
+            if annotationOptions.showBoundaries {
+                legendParts.append(pdfLocalized("Cyan: Stamp Outline"))
+                legendParts.append(pdfLocalized("Yellow: Design Boundary"))
+            }
+            if annotationOptions.showMarginCallouts {
+                legendParts.append(pdfLocalized("Teal: Margin % Callouts"))
+            }
+            if annotationOptions.showCenterCrosshairs {
+                legendParts.append(pdfLocalized("Crosshairs: Stamp vs. Design Center"))
+            }
+            if annotationOptions.showAlignmentGrid {
+                legendParts.append(pdfLocalized("Grid: Alignment Reference"))
+            }
+            if !legendParts.isEmpty {
+                legendParts.joined(separator: "  •  ").draw(
+                    in: CGRect(x: margin, y: y, width: contentWidth, height: 13),
+                    withAttributes: [
+                        .font: UIFont.systemFont(ofSize: 8.0, weight: .medium),
+                        .foregroundColor: UIColor.darkGray,
+                        .paragraphStyle: centerStyle
+                    ]
+                )
+                y += 16
+            } else {
+                y += 5
+            }
+
+            // 4. Visual PSE Numeric Centering Scale Bar (50 to 100)
+            let scaleCardRect = CGRect(x: margin, y: y, width: contentWidth, height: 48)
+            UIColor(white: 0.96, alpha: 1).setFill()
+            UIBezierPath(roundedRect: scaleCardRect, cornerRadius: 8).fill()
+
+            let barX = scaleCardRect.minX + 16
+            let barW = scaleCardRect.width - 32
+            let barY = scaleCardRect.minY + 15
+            UIColor(white: 0.85, alpha: 1).setFill()
+            UIBezierPath(roundedRect: CGRect(x: barX, y: barY, width: barW, height: 8), cornerRadius: 4).fill()
+
+            let finalFraction = CGFloat(min(max(Double(effectiveScore - 50) / 50.0, 0), 1))
+            gradeColor.setFill()
+            UIBezierPath(roundedRect: CGRect(x: barX, y: barY, width: max(8, barW * finalFraction), height: 8), cornerRadius: 4).fill()
+
+            // If faults lowered the score, also draw a subtle hollow ring at the raw optical centering score
+            if measurement.profile.totalFaultDeduction > 0, let rawGrade = measurement.grade {
+                let rawFrac = CGFloat(min(max(Double(rawGrade.numericScore - 50) / 50.0, 0), 1))
+                let rawMarkerRect = CGRect(x: barX + barW * rawFrac - 5, y: barY - 1, width: 10, height: 10)
+                UIColor.darkGray.setStroke()
+                let rawRing = UIBezierPath(ovalIn: rawMarkerRect)
+                rawRing.lineWidth = 1.6
+                rawRing.stroke()
+            }
+
+            let markerRect = CGRect(x: barX + barW * finalFraction - 6, y: barY - 2, width: 12, height: 12)
+            UIColor.white.setFill()
+            UIBezierPath(ovalIn: markerRect).fill()
+            gradeColor.setStroke()
+            let markerStroke = UIBezierPath(ovalIn: markerRect)
+            markerStroke.lineWidth = 2.5
+            markerStroke.stroke()
+
+            let scaleTicks: [(Int, String)] = [(50, "50 Avg"), (60, "60 VG-F"), (70, "70 F"), (80, "80 VF"), (90, "90 XF"), (100, "100 Gem")]
+            for (score, label) in scaleTicks {
+                let frac = CGFloat(score - 50) / 50.0
+                let tickX = barX + barW * frac
+                let style = NSMutableParagraphStyle()
+                style.alignment = score == 50 ? .left : (score == 100 ? .right : .center)
+                let labelWidth: CGFloat = 50
+                let labelX: CGFloat = score == 50 ? tickX : (score == 100 ? tickX - labelWidth : tickX - labelWidth / 2)
+                label.draw(
+                    in: CGRect(x: labelX, y: barY + 12, width: labelWidth, height: 11),
+                    withAttributes: [
+                        .font: UIFont.systemFont(ofSize: 7.5, weight: .semibold),
+                        .foregroundColor: UIColor.darkGray,
+                        .paragraphStyle: style
+                    ]
+                )
+            }
+            y += scaleCardRect.height + 10
+
+            // 5. Two-Column Comprehensive Grading & Margin Metrics Grid
+            let colGap: CGFloat = 12
+            let colWidth = (contentWidth - colGap) / 2
+            let cardHeight: CGFloat = 152
+            let leftCardRect = CGRect(x: margin, y: y, width: colWidth, height: cardHeight)
+            let rightCardRect = CGRect(x: margin + colWidth + colGap, y: y, width: colWidth, height: cardHeight)
+
+            func drawMetricsCard(in rect: CGRect, title: String, rows: [(String, String)]) {
+                UIColor(white: 0.96, alpha: 1).setFill()
+                UIBezierPath(roundedRect: rect, cornerRadius: 8).fill()
+
+                title.draw(
+                    in: CGRect(x: rect.minX + 11, y: rect.minY + 9, width: rect.width - 22, height: 15),
+                    withAttributes: [
+                        .font: UIFont.boldSystemFont(ofSize: 10),
+                        .foregroundColor: UIColor(red: 0.09, green: 0.15, blue: 0.22, alpha: 1)
+                    ]
+                )
+
+                var rowY = rect.minY + 29
+                let labelAttrs: [NSAttributedString.Key: Any] = [
+                    .font: UIFont.systemFont(ofSize: 9),
+                    .foregroundColor: UIColor.darkGray
+                ]
+                for (label, value) in rows {
+                    let measuredLabelWidth = ceil((label as NSString).size(withAttributes: labelAttrs).width)
+                    let labelWidth = min(measuredLabelWidth + 2, rect.width * 0.46)
+                    label.draw(
+                        in: CGRect(x: rect.minX + 11, y: rowY, width: labelWidth, height: 15),
+                        withAttributes: labelAttrs
+                    )
+                    let valueX = rect.minX + 11 + labelWidth + 6
+                    let valueWidth = max(40, rect.maxX - 11 - valueX)
+                    var valueFont = UIFont.monospacedDigitSystemFont(ofSize: 9, weight: .semibold)
+                    if (value as NSString).size(withAttributes: [.font: valueFont]).width > valueWidth {
+                        valueFont = UIFont.monospacedDigitSystemFont(ofSize: 8.0, weight: .semibold)
+                    }
+                    value.draw(
+                        in: CGRect(x: valueX, y: rowY, width: valueWidth, height: 15),
+                        withAttributes: [
+                            .font: valueFont,
+                            .foregroundColor: UIColor.black,
+                            .paragraphStyle: rightStyle
+                        ]
+                    )
+                    rowY += 19
+                }
+            }
+
+            let hSym = String(format: "%.1f%%", measurement.horizontalBalancePercent)
+            let vSym = String(format: "%.1f%%", measurement.verticalBalancePercent)
+            let overallSym = String(format: "%.1f%%", measurement.overallBalancePercent)
+            let rawGradeText = measurement.grade.map { "\($0.shortCode) (\(measurement.exactCenteringScore))" } ?? "—"
+            let faultText = measurement.profile.totalFaultDeduction > 0
+                ? "-\(measurement.profile.totalFaultDeduction) pts"
+                : pdfLocalized("None")
+
+            drawMetricsCard(
+                in: leftCardRect,
+                title: pdfLocalized("Centering & Grade Analysis"),
+                rows: [
+                    (pdfLocalized("Optical Centering"), rawGradeText),
+                    (pdfLocalized("Fault Adjustment"), faultText),
+                    (pdfLocalized("Left / Right"), "\(measurement.leftPercent)/\(measurement.rightPercent) (\(hSym))"),
+                    (pdfLocalized("Top / Bottom"), "\(measurement.topPercent)/\(measurement.bottomPercent) (\(vSym))"),
+                    (pdfLocalized("Overall Balance"), overallSym),
+                    (pdfLocalized("Shift"), "\(measurement.horizontalShiftDescription), \(measurement.verticalShiftDescription)")
+                ]
+            )
+
+            drawMetricsCard(
+                in: rightCardRect,
+                title: pdfLocalized("Margin & Condition Details"),
+                rows: [
+                    (pdfLocalized("Top Margin"), formattedMarginText(measurement.top, share: measurement.topMarginSharePercent, mm: measurement.topMM)),
+                    (pdfLocalized("Bottom Margin"), formattedMarginText(measurement.bottom, share: measurement.bottomMarginSharePercent, mm: measurement.bottomMM)),
+                    (pdfLocalized("Left Margin"), formattedMarginText(measurement.left, share: measurement.leftMarginSharePercent, mm: measurement.leftMM)),
+                    (pdfLocalized("Right Margin"), formattedMarginText(measurement.right, share: measurement.rightMarginSharePercent, mm: measurement.rightMM)),
+                    (pdfLocalized("Clearance"), measurement.clearanceStatus.localizedTitle),
+                    (pdfLocalized("Gum / Status"), measurement.profile.gumStatus.localizedTitle)
+                ]
+            )
+
+            y += cardHeight + 10
+
+            // 6. Assessment Summary & Collector Notes
+            let narrativeAttrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 9.2),
+                .foregroundColor: UIColor(white: 0.15, alpha: 1)
+            ]
+            let methodLine = measurement.isManualEstimate
+                ? pdfLocalized("Method: User-refined boundaries")
+                : pdfLocalized("Method: Automatic edge & perforation clearance analysis")
+
+            var fullAssessment = "\(measurement.summaryNarrative)\n\(methodLine)"
+            if !measurement.profile.sortedFaults.isEmpty {
+                let faultsJoined = measurement.profile.sortedFaults.map { "\($0.localizedTitle) (-\($0.pointDeduction))" }.joined(separator: ", ")
+                fullAssessment += "\n\(pdfLocalized("Noted Faults")): \(faultsJoined)"
+            }
+            let trimmedNotes = collectorNotes.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmedNotes.isEmpty {
+                fullAssessment += "\n\(pdfLocalized("Collector Notes")): \(trimmedNotes)"
+            }
+
+            let availableHeight = max(62, pageBounds.height - 62 - y)
+            let narrativeCardRect = CGRect(x: margin, y: y, width: contentWidth, height: availableHeight)
+            UIColor(white: 0.96, alpha: 1).setFill()
+            UIBezierPath(roundedRect: narrativeCardRect, cornerRadius: 8).fill()
+
+            pdfLocalized("Assessment Summary").draw(
+                in: CGRect(x: narrativeCardRect.minX + 12, y: narrativeCardRect.minY + 8, width: contentWidth - 24, height: 14),
+                withAttributes: [
+                    .font: UIFont.boldSystemFont(ofSize: 10),
+                    .foregroundColor: UIColor(red: 0.09, green: 0.15, blue: 0.22, alpha: 1)
+                ]
+            )
+            fullAssessment.draw(
+                in: CGRect(x: narrativeCardRect.minX + 12, y: narrativeCardRect.minY + 24, width: contentWidth - 24, height: availableHeight - 28),
+                withAttributes: narrativeAttrs
+            )
+        }
+
+        return output
+    }
 }
 
 private struct PDFCountryGroup {

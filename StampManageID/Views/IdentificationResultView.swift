@@ -15,6 +15,8 @@ struct IdentificationResultView: View {
     let reverseImage: UIImage?
     var actions: Actions?
 
+    @State private var editableIdentifications: [StampIdentification]
+    @State private var editableReverseImage: UIImage?
     @State private var selectedIdentificationIndex = 0
     @State private var selectedPreviewImage: UIImage?
     @State private var saveMessage: String?
@@ -24,12 +26,28 @@ struct IdentificationResultView: View {
     @State private var isPreparingShare = false
     @State private var isShowingDiscardConfirmation = false
     @State private var isShowingCenteringAnalyzer = false
+    @State private var isShowingPerforationGauge = false
+    @State private var isShowingEditSheet = false
+
+    init(
+        result: IdentificationResult,
+        obverseImage: UIImage?,
+        reverseImage: UIImage?,
+        actions: Actions? = nil
+    ) {
+        self.result = result
+        self.obverseImage = obverseImage
+        self.reverseImage = reverseImage
+        self.actions = actions
+        _editableIdentifications = State(initialValue: result.identifications)
+        _editableReverseImage = State(initialValue: reverseImage)
+    }
 
     private var selectedIdentification: StampIdentification {
-        guard result.identifications.indices.contains(selectedIdentificationIndex) else {
-            return result.identification
+        guard editableIdentifications.indices.contains(selectedIdentificationIndex) else {
+            return editableIdentifications.first ?? result.identification
         }
-        return result.identifications[selectedIdentificationIndex]
+        return editableIdentifications[selectedIdentificationIndex]
     }
 
     private var selectedRows: [StampFieldRow] {
@@ -71,8 +89,14 @@ struct IdentificationResultView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 12) {
-                        StampThumbnail(image: selectedPreviewImage)
-                            .frame(maxWidth: .infinity)
+                        HStack(spacing: 12) {
+                            StampThumbnail(image: selectedPreviewImage)
+                                .frame(maxWidth: .infinity)
+                            if !result.hasMultipleIdentifications, let editableReverseImage {
+                                StampThumbnail(image: editableReverseImage)
+                                    .frame(maxWidth: .infinity)
+                            }
+                        }
                         VStack(alignment: .leading, spacing: 6) {
                             Text(selectedIdentification.displayTitle)
                                 .font(.title3.bold())
@@ -86,14 +110,13 @@ struct IdentificationResultView: View {
                     .background(Color(.secondarySystemGroupedBackground))
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
-                    if hasCenteringImage {
-                        Button {
-                            isShowingCenteringAnalyzer = true
-                        } label: {
-                            Label("Measure Centering", systemImage: "viewfinder")
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 10) {
+                            resultActionButtons
                         }
-                        .buttonStyle(.bordered)
-                        .disabled(isSaving)
+                        VStack(alignment: .leading, spacing: 10) {
+                            resultActionButtons
+                        }
                     }
 
                     VStack(spacing: 0) {
@@ -223,7 +246,31 @@ struct IdentificationResultView: View {
                 ActivityView(activityItems: [item.url])
             }
             .sheet(isPresented: $isShowingCenteringAnalyzer) {
-                CenteringAnalyzerSheet(sourceImage: centeringImage)
+                CenteringAnalyzerSheet(
+                    sourceImage: centeringImage,
+                    stampTitle: selectedIdentification.displayTitle,
+                    identification: selectedIdentification
+                ) { measuredCentering in
+                    applyPreSaveCentering(measuredCentering)
+                }
+            }
+            .sheet(isPresented: $isShowingPerforationGauge) {
+                PerforationGaugeSheet { measuredPerforation in
+                    applyPreSavePerforation(measuredPerforation)
+                }
+            }
+            .sheet(isPresented: $isShowingEditSheet) {
+                StampEditView(
+                    identification: selectedIdentification,
+                    reverseImage: result.hasMultipleIdentifications ? nil : editableReverseImage,
+                    allowsReversePhotoEditing: !result.hasMultipleIdentifications
+                ) { updatedIdentification, reverseImageChange in
+                    applyPreSaveEdit(
+                        identification: updatedIdentification,
+                        reverseImageChange: reverseImageChange
+                    )
+                }
+                .environmentObject(appState)
             }
             .alert("Action Failed", isPresented: Binding(
                 get: { errorMessage != nil },
@@ -238,10 +285,77 @@ struct IdentificationResultView: View {
             loadSelectedPreviewImage()
         }
         .onDisappear {
-            if actions == nil && !isShowingCenteringAnalyzer {
+            if actions == nil && !isShowingCenteringAnalyzer && !isShowingPerforationGauge && !isShowingEditSheet {
                 cleanupTemporarySegmentFiles()
             }
         }
+    }
+
+    @ViewBuilder
+    private var resultActionButtons: some View {
+        Button {
+            isShowingEditSheet = true
+        } label: {
+            Label("Edit", systemImage: "pencil")
+        }
+        .buttonStyle(.bordered)
+        .disabled(isSaving)
+
+        if hasCenteringImage {
+            Button {
+                isShowingCenteringAnalyzer = true
+            } label: {
+                Label("Measure Centering", systemImage: "viewfinder")
+            }
+            .buttonStyle(.bordered)
+            .disabled(isSaving)
+        }
+
+        Button {
+            isShowingPerforationGauge = true
+        } label: {
+            Label("Measure Perf", systemImage: "ruler")
+        }
+        .buttonStyle(.bordered)
+        .disabled(isSaving)
+    }
+
+    private func applyPreSaveCentering(_ centering: String) {
+        guard editableIdentifications.indices.contains(selectedIdentificationIndex) else { return }
+        editableIdentifications[selectedIdentificationIndex].centering = centering
+        for languageCode in editableIdentifications[selectedIdentificationIndex].localizations.keys {
+            editableIdentifications[selectedIdentificationIndex].localizations[languageCode]?["centering"] = nil
+        }
+        shareItem = nil
+    }
+
+    private func applyPreSavePerforation(_ perforation: String) {
+        guard editableIdentifications.indices.contains(selectedIdentificationIndex) else { return }
+        editableIdentifications[selectedIdentificationIndex].perforation = perforation
+        shareItem = nil
+    }
+
+    private func applyPreSaveEdit(
+        identification: StampIdentification,
+        reverseImageChange: StampReverseImageChange
+    ) {
+        if editableIdentifications.indices.contains(selectedIdentificationIndex) {
+            editableIdentifications[selectedIdentificationIndex] = identification
+        } else if editableIdentifications.isEmpty {
+            editableIdentifications = [identification]
+        }
+
+        if !result.hasMultipleIdentifications {
+            switch reverseImageChange {
+            case .unchanged:
+                break
+            case .set(let image):
+                editableReverseImage = image
+            case .remove:
+                editableReverseImage = nil
+            }
+        }
+        shareItem = nil
     }
 
     private func saveStamp() {
@@ -252,13 +366,13 @@ struct IdentificationResultView: View {
         do {
             var savedRecordIDs: [Int] = []
 
-            for (index, identification) in result.identifications.enumerated() {
+            for (index, identification) in editableIdentifications.enumerated() {
                 let obverseImageURL = result.obverseImageURL(at: index)
                 let recordID = try appState.save(
                     identification: identification,
                     obverse: obverseImageURL == nil ? obverseImage : nil,
                     obverseImageURL: obverseImageURL,
-                    reverse: obverseImageURL == nil ? reverseImage : nil,
+                    reverse: obverseImageURL == nil ? editableReverseImage : nil,
                     rawResponse: result.rawResponse,
                     refreshAfterSave: false
                 )
@@ -291,7 +405,7 @@ struct IdentificationResultView: View {
             let pdfURL = try PDFExporter.export(
                 identification: selectedIdentification,
                 obverse: selectedPreviewImage,
-                reverse: reverseImage
+                reverse: result.hasMultipleIdentifications ? nil : editableReverseImage
             )
             shareItem = PDFShareItem(url: pdfURL)
         } catch {

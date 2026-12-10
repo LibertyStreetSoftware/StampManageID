@@ -60,6 +60,13 @@ extension StampIdentification {
     var fieldRows: [StampFieldRow] {
         [
             StampFieldRow(label: "Country", value: displayCountry),
+            StampFieldRow(label: "Scott # (Est.)", value: {
+                let trimmed = scottNumber?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                guard !trimmed.isEmpty else { return "" }
+                return trimmed.hasSuffix("?") ? trimmed : "\(trimmed) ?"
+            }()),
+            StampFieldRow(label: "Michel #", value: michelNumber?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""),
+            StampFieldRow(label: "Gibbons #", value: gibbonsNumber?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""),
             StampFieldRow(label: "Stamp Category", value: localizedValue(for: "stamp_category", fallback: stampCategory)),
             StampFieldRow(label: "Category", value: localizedValue(for: "category", fallback: category)),
             StampFieldRow(label: "Denomination", value: localizedValue(for: "denomination", fallback: denomination)),
@@ -89,6 +96,7 @@ extension StampIdentification {
             StampFieldRow(label: "Rarity", value: rarity == 0 ? "" : String(localized: "\(rarity)/10")),
             StampFieldRow(label: "Historical Notes", value: localizedValue(for: "historical_notes", fallback: historicalNotes)),
             StampFieldRow(label: "Interesting Facts", value: localizedValue(for: "interesting_facts", fallback: interestingFacts)),
+            StampFieldRow(label: "Personal Notes", value: personalNotes),
             StampFieldRow(label: "Condition", value: localizedValue(for: "condition", fallback: condition)),
             StampFieldRow(label: "Postal Stationery", value: isPostalStationery ? String(localized: "Yes") : String(localized: "No")),
             StampFieldRow(label: "Issuer Type", value: localizedValue(for: "issuer_type", fallback: issuerType))

@@ -7,6 +7,7 @@ struct ReportsView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var reportPDF: ReportPDF?
+    @State private var isShowingWorldMap = false
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var errorMessage: String?
     @State private var generatingReportTitle: String?
@@ -26,7 +27,11 @@ struct ReportsView: View {
                         .navigationBarTitleDisplayMode(.inline)
                         .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 360)
                 } detail: {
-                    if let reportPDF {
+                    if isShowingWorldMap {
+                        WorldMapView(records: rarityChartRecords) { country in
+                            appState.showBrowseCountry(country)
+                        }
+                    } else if let reportPDF {
                         PDFReportPreview(url: reportPDF.url, title: reportPDF.title)
                             .id(reportPDF.id)
                     } else {
@@ -44,6 +49,17 @@ struct ReportsView: View {
                 .fullScreenCover(item: $reportPDF) { report in
                     NavigationStack {
                         PDFReportPreview(url: report.url, title: report.title, showsDoneButton: true)
+                    }
+                }
+                .fullScreenCover(isPresented: $isShowingWorldMap) {
+                    NavigationStack {
+                        WorldMapView(
+                            records: rarityChartRecords,
+                            showsDoneButton: true
+                        ) { country in
+                            isShowingWorldMap = false
+                            appState.showBrowseCountry(country)
+                        }
                     }
                 }
             }
@@ -120,6 +136,38 @@ struct ReportsView: View {
                     }
                     .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
                 }
+            }
+
+            Section {
+                Button {
+                    reportPDF = nil
+                    isShowingWorldMap = true
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "globe.americas.fill")
+                            .font(.title2)
+                            .foregroundStyle(Color.stampTeal)
+                            .frame(width: 32)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Stamps Around the World")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(.primary)
+                            Text(worldMapRowSubtitle)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Spacer()
+
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(.vertical, 4)
+                }
+                .buttonStyle(.plain)
+                .disabled(!hasReportCollections)
             }
 
             Section {
@@ -303,8 +351,22 @@ struct ReportsView: View {
         }
     }
 
+    private var worldMapSnapshot: WorldMapSnapshot {
+        WorldMapSnapshot.build(from: rarityChartRecords)
+    }
+
+    private var worldMapRowSubtitle: String {
+        let snapshot = worldMapSnapshot
+        let base = String(localized: "\(snapshot.collectedUNCountryCount) of \(snapshot.totalUNCountries) countries")
+        if snapshot.historicalEntities.isEmpty {
+            return base
+        }
+        return "\(base) • \(String(localized: "\(snapshot.historicalEntities.count) historical"))"
+    }
+
     private func createReport(_ kind: ReportKind) {
         guard generatingReportTitle == nil else { return }
+        isShowingWorldMap = false
         generatingReportTitle = kind.title
 
         Task {

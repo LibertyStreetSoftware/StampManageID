@@ -6,6 +6,7 @@ import UIKit
 struct StampDetailView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("saveCameraCapturesToPhotoLibrary") private var saveCameraCapturesToPhotoLibrary = false
 
     let parentRecords: [StampRecord]
     let onSelectRecord: ((StampRecord.ID) -> Void)?
@@ -24,6 +25,13 @@ struct StampDetailView: View {
     @State private var imageActionMenuTarget: StampImageActionTarget?
     @State private var cropEditorTarget: StampImageCropTarget?
     @State private var isShowingCenteringAnalyzer = false
+    @State private var isShowingPerforationGauge = false
+    @State private var isShowingShareImageSheet = false
+    @State private var isShowingEditSheet = false
+    @State private var isShowingReverseCamera = false
+    @State private var isShowingReversePhotoPicker = false
+    @State private var capturedReverseImage: UIImage?
+    @State private var reversePhotoPickerItem: PhotosPickerItem?
     @State private var imageRefreshID = UUID()
     @State private var topics: [String]
     @State private var topicPendingDeletion: String?
@@ -59,20 +67,18 @@ struct StampDetailView: View {
         let frontImage = obverseImage
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                let backImage = reverseImage
                 HStack(spacing: 14) {
                     detailImageButton(title: "Obverse", image: frontImage, path: record.obverseImagePath)
-                    if reverseImage != nil {
-                        detailImageButton(title: "Reverse", image: reverseImage, path: record.reverseImagePath)
+                    if backImage != nil {
+                        detailImageButton(title: "Reverse", image: backImage, path: record.reverseImagePath)
                     }
                 }
 
-                if frontImage != nil {
-                    Button {
-                        isShowingCenteringAnalyzer = true
-                    } label: {
-                        Label("Measure Centering", systemImage: "viewfinder")
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        detailQuickActionButtons(hasFrontImage: frontImage != nil, hasBackImage: backImage != nil)
                     }
-                    .buttonStyle(.bordered)
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
@@ -128,6 +134,13 @@ struct StampDetailView: View {
 
                 if !record.identification.interestingFacts.isEmpty {
                     FieldValueView(row: StampFieldRow(label: "Interesting Facts", value: record.identification.localizedValue(for: "interesting_facts", fallback: record.identification.interestingFacts)))
+                        .padding(.horizontal)
+                        .background(Color(.secondarySystemGroupedBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+
+                if !record.identification.personalNotes.isEmpty {
+                    FieldValueView(row: StampFieldRow(label: "Personal Notes", value: record.identification.personalNotes))
                         .padding(.horizontal)
                         .background(Color(.secondarySystemGroupedBackground))
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -189,18 +202,38 @@ struct StampDetailView: View {
         .navigationTitle("Stamp Details")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button {
+                    isShowingEditSheet = true
+                } label: {
+                    Text("Edit")
+                }
+
                 Menu {
+                    Button {
+                        isShowingEditSheet = true
+                    } label: {
+                        Label("Edit Stamp", systemImage: "pencil")
+                    }
+
                     Button {
                         openGoogleSearch()
                     } label: {
                         Label("Search Google", systemImage: "magnifyingglass")
                     }
 
+                    if obverseImage != nil {
+                        Button {
+                            isShowingShareImageSheet = true
+                        } label: {
+                            Label("Share as Image", systemImage: "photo.badge.arrow.down")
+                        }
+                    }
+
                     Button {
                         sharePDF()
                     } label: {
-                        Label("Share", systemImage: "square.and.arrow.up")
+                        Label("Share PDF", systemImage: "square.and.arrow.up")
                     }
 
                     Divider()
@@ -223,7 +256,67 @@ struct StampDetailView: View {
             ActivityView(activityItems: [item.url])
         }
         .sheet(isPresented: $isShowingCenteringAnalyzer) {
-            CenteringAnalyzerSheet(sourceImage: ImageStorage.loadOriginal(path: record.obverseImagePath))
+            CenteringAnalyzerSheet(
+                sourceImage: ImageStorage.loadOriginal(path: record.obverseImagePath),
+                stampTitle: record.identification.displayTitle,
+                identification: record.identification
+            ) { measuredCentering in
+                saveMeasuredCentering(measuredCentering)
+            }
+        }
+        .sheet(isPresented: $isShowingPerforationGauge) {
+            PerforationGaugeSheet { measuredPerforation in
+                saveMeasuredPerforation(measuredPerforation)
+            }
+        }
+        .sheet(isPresented: $isShowingShareImageSheet) {
+            if let front = ImageStorage.loadOriginal(path: record.obverseImagePath) ?? obverseImage {
+                StampShareImageSheet(
+                    identification: record.identification,
+                    obverseImage: front,
+                    reverseImage: ImageStorage.loadOriginal(path: record.reverseImagePath) ?? reverseImage
+                )
+            }
+        }
+        .sheet(isPresented: $isShowingEditSheet) {
+            StampEditView(
+                identification: record.identification,
+                reverseImage: reverseImage
+            ) { updatedIdentification, reverseImageChange in
+                saveEditedStamp(
+                    identification: updatedIdentification,
+                    reverseImageChange: reverseImageChange
+                )
+            }
+            .environmentObject(appState)
+        }
+        .fullScreenCover(isPresented: $isShowingReverseCamera) {
+            ImagePicker(
+                source: .camera,
+                image: $capturedReverseImage,
+                saveCameraCapturesToPhotoLibrary: saveCameraCapturesToPhotoLibrary
+            )
+            .ignoresSafeArea()
+        }
+        .photosPicker(
+            isPresented: $isShowingReversePhotoPicker,
+            selection: $reversePhotoPickerItem,
+            matching: .images
+        )
+        .onChange(of: capturedReverseImage) { _, image in
+            guard let image else { return }
+            attachReverseImage(image)
+            capturedReverseImage = nil
+        }
+        .onChange(of: reversePhotoPickerItem) { _, item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self),
+                   let image = UIImage(data: data) {
+                    attachReverseImage(image)
+                }
+                reversePhotoPickerItem = nil
+            }
         }
         .sheet(isPresented: $isShowingCreateAlbum) {
             CreateStampAlbumView { description, image1, image2 in
@@ -231,9 +324,18 @@ struct StampDetailView: View {
             }
         }
         .fullScreenCover(item: $selectedImage) { item in
-            ZoomableImageView(item: item) {
-                selectedImage = nil
-            }
+            ZoomableImageView(
+                item: item,
+                onMeasureCentering: item.shareURL == ImageStorage.url(for: record.obverseImagePath)
+                    ? {
+                        selectedImage = nil
+                        isShowingCenteringAnalyzer = true
+                    }
+                    : nil,
+                onClose: {
+                    selectedImage = nil
+                }
+            )
         }
         .fullScreenCover(item: $cropEditorTarget) { target in
             StampImageCropView(
@@ -274,6 +376,7 @@ struct StampDetailView: View {
         .onChange(of: appState.savedStamps) { _, savedStamps in
             guard let updatedRecord = savedStamps.first(where: { $0.id == record.id }) else { return }
             record = updatedRecord
+            syncEditableState(with: updatedRecord)
         }
         .alert("Could Not Complete Action", isPresented: Binding(
             get: { errorMessage != nil },
@@ -410,6 +513,13 @@ struct StampDetailView: View {
                             imageActionButton(title: "Crop", systemImage: "crop") {
                                 openCropEditor()
                             }
+
+                            if target.path == record.obverseImagePath {
+                                imageActionButton(title: "Grade Centering", systemImage: "viewfinder") {
+                                    imageActionMenuTarget = nil
+                                    isShowingCenteringAnalyzer = true
+                                }
+                            }
                         }
                     }
                     .padding(24)
@@ -497,12 +607,15 @@ struct StampDetailView: View {
     }
 
     private var keyFactRows: [StampFieldRow] {
-        rows(withLabels: ["Country", "Stamp Category", "Denomination", "Year", "Color"])
+        rows(withLabels: ["Country", "Scott # (Est.)", "Michel #", "Gibbons #", "Stamp Category", "Denomination", "Year", "Color"])
     }
 
     private var remainingDetailRows: [StampFieldRow] {
         let excludedLabels = Set([
             "Country",
+            "Scott # (Est.)",
+            "Michel #",
+            "Gibbons #",
             "Stamp Category",
             "Denomination",
             "Year",
@@ -510,6 +623,7 @@ struct StampDetailView: View {
             "Rarity",
             "Historical Notes",
             "Interesting Facts",
+            "Personal Notes",
             "Stamp Size"
         ])
         return record.identification.fieldRows.filter { !excludedLabels.contains($0.label) }
@@ -680,6 +794,110 @@ struct StampDetailView: View {
     private var selectedAlbumTitle: String {
         guard !selectedAlbumID.isEmpty else { return String(localized: "No Album") }
         return appState.stampAlbums.first(where: { $0.id == selectedAlbumID })?.displayTitle ?? "Unknown Album"
+    }
+
+    @ViewBuilder
+    private func detailQuickActionButtons(hasFrontImage: Bool, hasBackImage: Bool) -> some View {
+        if hasFrontImage {
+            Button {
+                isShowingShareImageSheet = true
+            } label: {
+                Label("Share Image", systemImage: "photo.badge.arrow.down")
+            }
+            .buttonStyle(.bordered)
+
+            Button {
+                isShowingCenteringAnalyzer = true
+            } label: {
+                Label("Measure Centering", systemImage: "viewfinder")
+            }
+            .buttonStyle(.bordered)
+        }
+
+        Button {
+            isShowingPerforationGauge = true
+        } label: {
+            Label("Measure Perf", systemImage: "ruler")
+        }
+        .buttonStyle(.bordered)
+
+        if !hasBackImage {
+            Menu {
+                if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                    Button {
+                        isShowingReverseCamera = true
+                    } label: {
+                        Label("Camera", systemImage: "camera")
+                    }
+                }
+
+                Button {
+                    isShowingReversePhotoPicker = true
+                } label: {
+                    Label("Photos", systemImage: "photo.on.rectangle")
+                }
+            } label: {
+                Label("Add Back Photo", systemImage: "camera.badge.ellipsis")
+            }
+            .buttonStyle(.bordered)
+        }
+    }
+
+    private func saveEditedStamp(
+        identification: StampIdentification,
+        reverseImageChange: StampReverseImageChange
+    ) {
+        do {
+            try appState.updateStamp(
+                record: record,
+                identification: identification,
+                reverseImageChange: reverseImageChange
+            )
+            if let updated = appState.savedStamps.first(where: { $0.id == record.id }) {
+                record = updated
+                syncEditableState(with: updated)
+            }
+            imageRefreshID = UUID()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func saveMeasuredCentering(_ centering: String) {
+        do {
+            try appState.updateCentering(for: record, to: centering)
+            if let updated = appState.savedStamps.first(where: { $0.id == record.id }) {
+                record = updated
+                syncEditableState(with: updated)
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func saveMeasuredPerforation(_ perforation: String) {
+        do {
+            try appState.updatePerforation(for: record, to: perforation)
+            if let updated = appState.savedStamps.first(where: { $0.id == record.id }) {
+                record = updated
+                syncEditableState(with: updated)
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func attachReverseImage(_ image: UIImage) {
+        do {
+            try appState.updateReverseImage(for: record, to: image)
+            if let updated = appState.savedStamps.first(where: { $0.id == record.id }) {
+                record = updated
+                syncEditableState(with: updated)
+            }
+            imageRefreshID = UUID()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     private func updateCountry(_ country: String) {
@@ -1219,6 +1437,7 @@ private struct CreateStampAlbumView: View {
 
 private struct ZoomableImageView: View {
     let item: StampDetailImage
+    var onMeasureCentering: (() -> Void)? = nil
     let onClose: () -> Void
 
     @State private var scale: CGFloat = 1
@@ -1252,7 +1471,13 @@ private struct ZoomableImageView: View {
                     Button("Done", action: onClose)
                 }
 
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if let onMeasureCentering {
+                        Button(action: onMeasureCentering) {
+                            Label("Grade Centering", systemImage: "viewfinder")
+                        }
+                    }
+
                     if let shareURL = item.shareURL {
                         ShareLink(item: shareURL) {
                             Image(systemName: "square.and.arrow.up")

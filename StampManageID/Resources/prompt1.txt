@@ -10,7 +10,7 @@ Classify the item as a standard Postage Stamp, a Back-of-Book item, or Postal St
 2. Expert Grading Analysis:
 If the stamp is in a holder from a third-party grading service such as PSE, PF, APEX, or ASDA, the holder label is the source of truth. Record the grading_service and certification_number.
 
-Determine the centering of the design within the margins using philatelic terms such as Superb, XF, VF, F-VF, Fine, or Avg.
+Determine the centering of the design within the margins using philatelic terms such as Superb, XF, VF, F-VF, Fine, or Avg. Centering shift always describes where the design shifted (toward the narrower margin: narrower left = shifted left; narrower bottom = shifted low).
 
 Summarize the condition using specific philatelic terms where applicable:
 
@@ -32,7 +32,7 @@ Pay close attention to design varieties, secret marks, types, color differences,
 
 CRITICAL COLOR RULE: When determining the stamp's color for the color field, evaluate ONLY the physical ink and paper of the postage stamp itself. Do NOT use the area outside of the stamp perforations when deciding on stamp color. Completely isolate the stamp from its surroundings. Do not let the color of the background, mount, page, or scanner backing influence your decision (e.g., if an orange stamp is placed on a purple background, the color must be evaluated strictly as orange).
 
-CRITICAL CATALOG NUMBER EXCLUSION: Do NOT include Scott numbers, Michel numbers, Stanley Gibbons numbers, or any other philatelic catalog identifiers anywhere in the JSON response (specifically within short_desc, variety, or condition_comments). Rely entirely on descriptive philatelic characteristics to identify the item.
+Estimated Scott #: Return the estimated Scott code as a string in `scott_number` (e.g., "1880", "C12", "2041A"), or "" if unsure. Keep `short_desc`, `variety`, and `condition_comments` free of catalog numbers.
 
 5. Production and Physical Details:
 If known or reasonably identifiable, return the stamp designer or designers in designers. If multiple designers are known, separate names with semicolons.
@@ -156,6 +156,7 @@ For a single stamp, return a valid JSON object with the following exact keys. Fo
 "stamp_category": "",
 "country": "",
 "issuer_type": "",
+"scott_number": "",
 "denomination": "",
 "year": "",
 "color": "",

@@ -70,13 +70,23 @@ final class GeminiStampIdentifier {
         let (data, response) = try await URLSession.shared.upload(for: request, fromFile: bodyFileURL)
         guard let httpResponse = response as? HTTPURLResponse,
               (200..<300).contains(httpResponse.statusCode) else {
+            let statusCode = (response as? HTTPURLResponse)?.statusCode
             let body = String(data: data, encoding: .utf8) ?? ""
             Self.logIdentificationFailure(
                 reason: "HTTP request failed",
                 payload: body,
-                statusCode: (response as? HTTPURLResponse)?.statusCode
+                statusCode: statusCode
             )
-            throw StampIdentificationError.malformedJSON(body)
+            let codeText = statusCode.map(String.init) ?? "unknown"
+            let detail = Self.extractServerErrorDetail(from: data, fallbackBody: body)
+            if let detail, !detail.isEmpty {
+                throw StampIdentificationError.identificationFailed(
+                    String(localized: "Identification request failed (HTTP \(codeText)): \(detail)")
+                )
+            }
+            throw StampIdentificationError.identificationFailed(
+                String(localized: "Identification request failed (HTTP \(codeText)). Please try again.")
+            )
         }
 
         let rawText: String
@@ -186,6 +196,27 @@ final class GeminiStampIdentifier {
 
             """
         )
+    }
+
+    private static func extractServerErrorDetail(from data: Data, fallbackBody: String) -> String? {
+        if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            if let errorObj = json["error"] as? [String: Any],
+               let msg = errorObj["message"] as? String,
+               !msg.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return String(msg.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))
+            }
+            for key in ["error", "message", "detail", "reason"] {
+                if let msg = json[key] as? String,
+                   !msg.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    return String(msg.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))
+                }
+            }
+        }
+        let cleaned = fallbackBody.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty, !cleaned.lowercased().hasPrefix("<!doctype"), !cleaned.lowercased().hasPrefix("<html") else {
+            return nil
+        }
+        return String(cleaned.prefix(200))
     }
 
     private static func responseText(from data: Data) throws -> String {

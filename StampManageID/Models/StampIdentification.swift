@@ -10,6 +10,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
     var issuerType: String
     var scottNumber: String?
     var michelNumber: String?
+    var gibbonsNumber: String?
     var denomination: String
     var year: String
     var color: String
@@ -41,6 +42,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
     var topic1: String
     var topic2: String
     var topic3: String
+    var personalNotes: String
     var localizations: [String: [String: String]]
 
     enum CodingKeys: String, CodingKey {
@@ -52,6 +54,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         case issuerType = "issuer_type"
         case scottNumber = "scott_number"
         case michelNumber = "michel_number"
+        case gibbonsNumber = "gibbons_number"
         case denomination
         case year
         case color
@@ -83,6 +86,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         case topic1
         case topic2
         case topic3
+        case personalNotes = "personal_notes"
         case localizations
     }
 
@@ -95,6 +99,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         issuerType: String = "",
         scottNumber: String? = nil,
         michelNumber: String? = nil,
+        gibbonsNumber: String? = nil,
         denomination: String = "",
         year: String = "",
         color: String = "",
@@ -126,6 +131,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         topic1: String = "",
         topic2: String = "",
         topic3: String = "",
+        personalNotes: String = "",
         localizations: [String: [String: String]] = [:]
     ) {
         self.isPostalStationery = isPostalStationery
@@ -136,6 +142,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         self.issuerType = issuerType
         self.scottNumber = scottNumber
         self.michelNumber = michelNumber
+        self.gibbonsNumber = gibbonsNumber
         self.denomination = denomination
         self.year = year
         self.color = color
@@ -167,19 +174,21 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         self.topic1 = topic1
         self.topic2 = topic2
         self.topic3 = topic3
+        self.personalNotes = personalNotes
         self.localizations = localizations
     }
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         isPostalStationery = try values.decodeFallbackBool(forKey: .isPostalStationery)
-        isBackOfBook = try values.decodeIfPresent(Bool.self, forKey: .isBackOfBook)
+        isBackOfBook = values.decodeOptionalFallbackBool(forKey: .isBackOfBook)
         category = try values.decodeFallbackString(forKey: .category)
         stampCategory = try values.decodeFallbackString(forKey: .stampCategory)
         country = try values.decodeFallbackString(forKey: .country)
         issuerType = try values.decodeFallbackString(forKey: .issuerType)
-        scottNumber = try values.decodeIfPresent(String.self, forKey: .scottNumber)
-        michelNumber = try values.decodeIfPresent(String.self, forKey: .michelNumber)
+        scottNumber = values.decodeOptionalFallbackString(forKey: .scottNumber)
+        michelNumber = values.decodeOptionalFallbackString(forKey: .michelNumber)
+        gibbonsNumber = values.decodeOptionalFallbackString(forKey: .gibbonsNumber)
         denomination = try values.decodeFallbackString(forKey: .denomination)
         year = try values.decodeFallbackString(forKey: .year)
         color = try values.decodeFallbackString(forKey: .color)
@@ -211,6 +220,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         topic1 = try values.decodeFallbackString(forKey: .topic1)
         topic2 = try values.decodeFallbackString(forKey: .topic2)
         topic3 = try values.decodeFallbackString(forKey: .topic3)
+        personalNotes = try values.decodeFallbackString(forKey: .personalNotes)
         localizations = (try? values.decode([String: [String: String]].self, forKey: .localizations)) ?? [:]
     }
 
@@ -260,6 +270,23 @@ private extension KeyedDecodingContainer {
             return value.joined(separator: ", ")
         }
         return ""
+    }
+
+    func decodeOptionalFallbackString(forKey key: Key) -> String? {
+        guard contains(key) else { return nil }
+        if (try? decodeNil(forKey: key)) == true {
+            return nil
+        }
+        let value = (try? decodeFallbackString(forKey: key))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return value.isEmpty ? nil : value
+    }
+
+    func decodeOptionalFallbackBool(forKey key: Key) -> Bool? {
+        guard contains(key) else { return nil }
+        if (try? decodeNil(forKey: key)) == true {
+            return nil
+        }
+        return try? decodeFallbackBool(forKey: key)
     }
 
     func decodeFallbackBool(forKey key: Key) throws -> Bool {

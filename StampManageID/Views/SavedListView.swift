@@ -16,6 +16,8 @@ struct SavedListView: View {
     @State private var isShowingAbout = false
     @State private var isShowingSettings = false
     @State private var isShowingCollectorTools = false
+    @State private var isShowingCenteringTool = false
+    @State private var isShowingWorldMap = false
     @State private var pendingSeparatorBatch: [UIImage]?
     @State private var isShowingPaywall = false
     @State private var isShowingNewCollectionPrompt = false
@@ -27,6 +29,7 @@ struct SavedListView: View {
     @State private var compactColumn: NavigationSplitViewColumn = .sidebar
     @State private var lastHandledSavedStampRequestID: Int?
     @State private var lastHandledBrowseTopicRequestID: UUID?
+    @State private var lastHandledBrowseCountryRequestID: UUID?
     @State private var errorMessage: String?
 
     private var filteredRecords: [StampRecord] {
@@ -50,6 +53,7 @@ struct SavedListView: View {
                 stamp.displayTitle,
                 stamp.interestingFacts,
                 stamp.localizedValue(for: "interesting_facts", fallback: stamp.interestingFacts),
+                stamp.personalNotes,
                 stamp.denomination,
                 stamp.year
             ].joined(separator: " ").localizedCaseInsensitiveContains(searchText)
@@ -178,12 +182,16 @@ struct SavedListView: View {
             appState.refreshSavedStamps()
             handleSavedStampNavigationRequest(appState.savedStampNavigationRequestID)
             handleBrowseTopicSelectionRequest(appState.browseTopicSelectionRequest)
+            handleBrowseCountrySelectionRequest(appState.browseCountrySelectionRequest)
         }
         .onChange(of: appState.savedStampNavigationRequestID) { _, requestID in
             handleSavedStampNavigationRequest(requestID)
         }
         .onChange(of: appState.browseTopicSelectionRequest) { _, request in
             handleBrowseTopicSelectionRequest(request)
+        }
+        .onChange(of: appState.browseCountrySelectionRequest) { _, request in
+            handleBrowseCountrySelectionRequest(request)
         }
         .onChange(of: appState.savedStamps) { _, savedStamps in
             if let selectedRecordID, !savedStamps.contains(where: { $0.id == selectedRecordID }) {
@@ -332,6 +340,9 @@ struct SavedListView: View {
             .sheet(isPresented: $isShowingAbout) {
                 AboutView()
             }
+            .fullScreenCover(isPresented: $isShowingCenteringTool) {
+                CenteringAnalyzerSheet(sourceImage: nil)
+            }
             .sheet(isPresented: $isShowingCollectorTools, onDismiss: startSeparatorBatch) {
                 NavigationStack {
                     CollectorToolsView { images in
@@ -350,6 +361,17 @@ struct SavedListView: View {
                     presentPaywallFromSettings()
                 }
                 .environmentObject(appState)
+            }
+            .fullScreenCover(isPresented: $isShowingWorldMap) {
+                NavigationStack {
+                    WorldMapView(
+                        records: appState.savedStamps,
+                        showsDoneButton: true
+                    ) { country in
+                        isShowingWorldMap = false
+                        appState.showBrowseCountry(country)
+                    }
+                }
             }
             .subscriptionPaywall(isPresented: $isShowingPaywall)
         }
@@ -767,6 +789,19 @@ struct SavedListView: View {
         endSelecting()
     }
 
+    private func handleBrowseCountrySelectionRequest(_ request: BrowseCountrySelectionRequest?) {
+        guard let request, request.id != lastHandledBrowseCountryRequestID else { return }
+        lastHandledBrowseCountryRequestID = request.id
+        searchText = ""
+        grouping = .country
+        selectedCountry = request.country
+        selectedCategoryCountry = nil
+        selectedStampCategory = nil
+        selectedTopic = nil
+        closeDetail()
+        endSelecting()
+    }
+
     private func showRecord(_ id: StampRecord.ID) {
         selectedRecordID = id
         compactColumn = .detail
@@ -814,6 +849,18 @@ struct SavedListView: View {
             .font(.headline)
         } else {
             Menu {
+                Button {
+                    isShowingCenteringTool = true
+                } label: {
+                    Label("Stamp Centering Tool", systemImage: "viewfinder")
+                }
+
+                Button {
+                    isShowingWorldMap = true
+                } label: {
+                    Label("Stamps Around the World", systemImage: "globe.americas.fill")
+                }
+
                 Button {
                     isShowingCollectorTools = true
                 } label: {
@@ -879,6 +926,12 @@ struct SavedListView: View {
                         beginSelecting()
                     } label: {
                         Label("Select...", systemImage: "checkmark.circle")
+                    }
+
+                    Button {
+                        isShowingCenteringTool = true
+                    } label: {
+                        Label("Measure Centering", systemImage: "viewfinder")
                     }
 
                     Divider()
