@@ -4,6 +4,7 @@ struct SettingsView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
     var onSubscribe: (() -> Void)? = nil
+    @AppStorage(StampIdentificationMode.storageKey) private var identificationMode = StampIdentificationMode.defaultMode
     @AppStorage("saveCameraCapturesToPhotoLibrary") private var saveCameraCapturesToPhotoLibrary = false
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = true
     @State private var isShowingResetConfirmation = false
@@ -34,6 +35,23 @@ struct SettingsView: View {
                         .disabled(appState.subscriptionState == .notConfigured)
                     }
                     .listRowBackground(Color.clear)
+                }
+
+                Section {
+                    Picker("Identification Mode", selection: $identificationMode) {
+                        Text("Fast").tag(StampIdentificationMode.fast)
+                        Text("Medium").tag(StampIdentificationMode.medium)
+                        Text("High").tag(StampIdentificationMode.high)
+                    }
+                    .pickerStyle(.segmented)
+                } header: {
+                    Text("Identification Mode")
+                } footer: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Fast — Everyday identification and bulk scanning.")
+                        Text("Medium (default) — More detailed analysis.")
+                        Text("High — Difficult or unusual stamps.")
+                    }
                 }
 
                 Section("Scanning") {

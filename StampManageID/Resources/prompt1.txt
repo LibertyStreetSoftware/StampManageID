@@ -32,7 +32,7 @@ Pay close attention to design varieties, secret marks, types, color differences,
 
 CRITICAL COLOR RULE: When determining the stamp's color for the color field, evaluate ONLY the physical ink and paper of the postage stamp itself. Do NOT use the area outside of the stamp perforations when deciding on stamp color. Completely isolate the stamp from its surroundings. Do not let the color of the background, mount, page, or scanner backing influence your decision (e.g., if an orange stamp is placed on a purple background, the color must be evaluated strictly as orange).
 
-Estimated Scott #: Return the estimated Scott code as a string in `scott_number` (e.g., "1880", "C12", "2041A"), or "" if unsure. Keep `short_desc`, `variety`, and `condition_comments` free of catalog numbers.
+Estimated Scott #: Always provide your best estimated Scott catalog code as a string in `scott_number` (e.g., "1880", "C12", "2041A") whenever the stamp is identifiable; return "" only if completely unidentifiable. Keep `short_desc`, `variety`, and `condition_comments` free of catalog numbers.
 
 5. Production and Physical Details:
 If known or reasonably identifiable, return the stamp designer or designers in designers. If multiple designers are known, separate names with semicolons.
@@ -88,6 +88,9 @@ Consider the specific variety, condition, and market demand.
 
 10. Historical Notes:
 Provide useful background on the stamp's history and philatelic importance. Include reason for issue, historical event, person depicted, production context, or collecting significance when known.
+For East Asian stamps, inspect even small margin inscriptions. Keep the exact legible characters in text_on_stamp, including original values, era names, overprints, surcharges, issue identifiers and series positions such as (4-2). Leave unreadable details out. Give the specific design subject and issue name in English in design_subject and short_desc. Keep the original unit in denomination with Arabic digits (sen, yen, won, chon, hwan, fen, yuan, etc.). Retain both values of a surcharge.
+Identify the issuing postal authority from the whole inscription, date and overprints. Distinguish Japan, historical Korea, South Korea, North Korea, imperial China, Republic of China, Taiwan and People's Republic of China, including local, occupation and foreign office issues. Never assign an issuer from script alone. Check Japanese syllabic marks and imperial eras, Korean currency and postal legends, and Chinese series codes and set positions. Convert a clearly identified era or ROC calendar issue year to Gregorian in year. Separate historical subject dates and postmarks from issue dates. Never treat a series code as a Scott number.
+
 11. Denomination Identification:
 Translate or interpret face value text when possible.
 

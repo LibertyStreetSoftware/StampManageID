@@ -13,6 +13,7 @@ struct SavedListView: View {
     @State private var isSelecting = false
     @State private var selectedRecordIDs: Set<Int> = []
     @State private var isShowingDeleteConfirmation = false
+    @State private var multiSharePayload: MultiStampSharePayload?
     @State private var isShowingAbout = false
     @State private var isShowingSettings = false
     @State private var isShowingCollectorTools = false
@@ -194,6 +195,7 @@ struct SavedListView: View {
             handleBrowseCountrySelectionRequest(request)
         }
         .onChange(of: appState.savedStamps) { _, savedStamps in
+            if isSelecting { selectedRecordIDs.formIntersection(savedStamps.map(\.id)) }
             if let selectedRecordID, !savedStamps.contains(where: { $0.id == selectedRecordID }) {
                 closeDetail()
             }
@@ -342,6 +344,9 @@ struct SavedListView: View {
             }
             .fullScreenCover(isPresented: $isShowingCenteringTool) {
                 CenteringAnalyzerSheet(sourceImage: nil)
+            }
+            .sheet(item: $multiSharePayload) { payload in
+                StampInfographicView(records: payload.records)
             }
             .sheet(isPresented: $isShowingCollectorTools, onDismiss: startSeparatorBatch) {
                 NavigationStack {
@@ -642,6 +647,7 @@ struct SavedListView: View {
                     )
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(selectedRecordIDs.contains(record.id) ? .isSelected : [])
             } else {
                 Button {
                     showRecord(record.id)
@@ -681,6 +687,17 @@ struct SavedListView: View {
     private func confirmDeleteSelectedRecords() {
         guard !selectedRecordIDs.isEmpty else { return }
         isShowingDeleteConfirmation = true
+    }
+
+    private func openShareSelectedStampsImage() {
+        let records = InfographicStamp.selection(selectedRecordIDs, displayed: displayedRecords, all: appState.savedStamps)
+        guard !records.isEmpty else { return }
+        multiSharePayload = MultiStampSharePayload(records: records)
+    }
+
+    private struct MultiStampSharePayload: Identifiable {
+        let id = UUID()
+        let records: [StampRecord]
     }
 
     private func deleteSelectedRecords() {
@@ -913,11 +930,25 @@ struct SavedListView: View {
     @ViewBuilder
     private var trailingToolbarItems: some View {
         if isSelecting {
-            Button {
-                confirmDeleteSelectedRecords()
-            } label: {
-                Image(systemName: "trash")
+            HStack(spacing: 6) {
+                Button {
+                    openShareSelectedStampsImage()
+                } label: {
+                    Label("Create Infographic", systemImage: "photo.on.rectangle")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+
+                Button {
+                    confirmDeleteSelectedRecords()
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
             }
+            .labelStyle(.iconOnly)
+            .font(.system(size: 20, weight: .semibold))
             .disabled(selectedRecordIDs.isEmpty)
         } else {
             HStack(spacing: 8) {
@@ -967,7 +998,7 @@ struct SavedListView: View {
     private var titleView: some View {
         if isSelecting {
             Text("\(selectedRecordIDs.count) Selected")
-                .font(.system(size: 28, weight: .bold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)

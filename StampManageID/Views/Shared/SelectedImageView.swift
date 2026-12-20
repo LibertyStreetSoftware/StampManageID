@@ -1,11 +1,30 @@
 import SwiftUI
 
+enum StampScanPhase {
+    case idle, scanning, identified, failed
+
+    var isBusy: Bool { self == .scanning || self == .identified }
+}
+
+extension Binding where Value == StampScanPhase {
+    @MainActor
+    func confirmIdentification(title: String) async throws {
+        try Task.checkCancellation()
+        // The decoder can supply an empty placeholder when no stamps were returned.
+        guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw StampIdentificationError.invalidResponse
+        }
+        wrappedValue = .identified
+        try await Task.sleep(for: .milliseconds(750))
+    }
+}
+
 struct SelectedImageView: View {
     let title: String
     let image: UIImage?
     var showsTitle = true
     var showsAdjustmentHint = false
-    var isScanning = false
+    var scanPhase: StampScanPhase = .idle
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -32,7 +51,7 @@ struct SelectedImageView: View {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .fill(Color(.secondarySystemBackground))
                 if let image {
-                    ScannableStampImage(image: image, isScanning: isScanning)
+                    ScannableStampImage(image: image, scanPhase: scanPhase)
                 } else {
                     VStack(spacing: 10) {
                         Image(systemName: "photo")
@@ -50,29 +69,19 @@ struct SelectedImageView: View {
 
 private struct ScannableStampImage: View {
     let image: UIImage
-    let isScanning: Bool
+    let scanPhase: StampScanPhase
 
     var body: some View {
         GeometryReader { proxy in
             let rect = imageRect(for: image, in: proxy.size, padding: 8)
 
-            ZStack {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: rect.width, height: rect.height)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .position(x: rect.midX, y: rect.midY)
-
-                if isScanning {
-                    StampScanLine()
-                        .frame(width: rect.width, height: rect.height)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .position(x: rect.midX, y: rect.midY)
-                        .transition(.opacity)
-                }
-            }
-            .animation(.easeInOut(duration: 0.18), value: isScanning)
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFit()
+                .frame(width: rect.width, height: rect.height)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay { StampScanOverlay(phase: scanPhase) }
+                .position(x: rect.midX, y: rect.midY)
         }
         .padding(8)
     }
@@ -98,50 +107,136 @@ private struct ScannableStampImage: View {
     }
 }
 
-private struct StampScanLine: View {
-    @State private var isAtBottom = false
+struct StampScanOverlay: View {
+    let phase: StampScanPhase
+    var isThumbnail = false
+    @State private var sawScan = false
 
     var body: some View {
         GeometryReader { proxy in
-            let height = max(proxy.size.height, 1)
+            let cornerRadius: CGFloat = isThumbnail ? 10 : 14
+            let badgeSize: CGFloat = isThumbnail ? min(26, proxy.size.width * 0.42) : 50
+            let inset = badgeSize * 0.32
 
             ZStack {
-                Rectangle()
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                Color.stampTeal.opacity(0),
-                                Color.stampTeal.opacity(0.24),
-                                Color.stampTeal.opacity(0)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .frame(height: 32)
-
-                Rectangle()
-                    .fill(Color.white.opacity(0.95))
-                    .frame(height: 2)
-                    .shadow(color: Color.stampTeal.opacity(0.9), radius: 8, y: 0)
-                    .overlay(
-                        Rectangle()
-                            .fill(Color.stampTeal.opacity(0.9))
-                            .frame(height: 1)
-                            .offset(y: 2)
-                    )
-            }
-            .position(x: proxy.size.width / 2, y: isAtBottom ? height - 4 : 4)
-            .onAppear {
-                isAtBottom = false
-                withAnimation(.easeInOut(duration: 1.15).repeatForever(autoreverses: true)) {
-                    isAtBottom = true
+                if phase == .scanning {
+                    StampScanLine(cornerRadius: cornerRadius, isThumbnail: isThumbnail)
+                        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                        .onAppear { sawScan = true }
+                        .transition(.opacity)
+                } else if phase == .identified || phase == .failed {
+                    StampScanBadge(failed: phase == .failed, animate: !isThumbnail || sawScan)
+                        .id(phase)
+                        .scaleEffect(badgeSize / 50)
+                        .position(x: proxy.size.width - inset, y: proxy.size.height - inset)
+                        .zIndex(1)
+                        .transition(.opacity)
                 }
             }
-            .onDisappear {
-                isAtBottom = false
+            .animation(.easeInOut(duration: 0.18), value: phase)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct StampScanBadge: View {
+    let failed: Bool
+    let animate: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var appeared = false
+    private var complete: Bool { appeared || reduceMotion || !animate }
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(failed ? Color(red: 0.82, green: 0.1, blue: 0.14) : Color(red: 0, green: 0.54, blue: 0.275))
+                .overlay(Circle().strokeBorder(.white, lineWidth: 3))
+                .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
+
+            Path { path in
+                if failed {
+                    path.move(to: CGPoint(x: 16, y: 16))
+                    path.addLine(to: CGPoint(x: 34, y: 34))
+                    path.move(to: CGPoint(x: 34, y: 16))
+                    path.addLine(to: CGPoint(x: 16, y: 34))
+                } else {
+                    path.move(to: CGPoint(x: 14, y: 25))
+                    path.addLine(to: CGPoint(x: 22, y: 33))
+                    path.addLine(to: CGPoint(x: 37, y: 17))
+                }
+            }
+            .trim(from: 0, to: complete ? 1 : 0)
+            .stroke(.white, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.24).delay(0.1), value: appeared)
+        }
+        .frame(width: 50, height: 50)
+        .scaleEffect(complete ? 1 : 0.55)
+        .animation(reduceMotion ? nil : .spring(duration: 0.32, bounce: 0.35), value: appeared)
+        .onAppear { appeared = true }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct StampScanLine: View {
+    let cornerRadius: CGFloat
+    let isThumbnail: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private let blue = Color(red: 0, green: 0.55, blue: 1)
+    private let cyan = Color(red: 0, green: 0.9, blue: 1)
+
+    var body: some View {
+        GeometryReader { proxy in
+            if reduceMotion {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(cyan, lineWidth: isThumbnail ? 2 : 3)
+            } else {
+                beam
+                    .scaleEffect(y: isThumbnail ? 0.5 : 1)
+                    .keyframeAnimator(initialValue: CGFloat.zero) { content, progress in
+                        // Fade at both edges so the return to the top is invisible.
+                        content
+                            .opacity(Double(min(1, progress * 10, (1 - progress) * 10)))
+                            .position(x: proxy.size.width / 2, y: proxy.size.height * progress)
+                    } keyframes: { _ in
+                        LinearKeyframe(1, duration: 2.05)
+                        MoveKeyframe(0)
+                        LinearKeyframe(0, duration: 0.15)
+                    }
             }
         }
         .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private var beam: some View {
+        ZStack {
+            // A longer trail above the bright core emphasizes the downward sweep.
+            LinearGradient(
+                stops: [
+                    .init(color: blue.opacity(0), location: 0),
+                    .init(color: blue.opacity(0.22), location: 0.48),
+                    .init(color: cyan.opacity(0.65), location: 0.72),
+                    .init(color: blue.opacity(0.28), location: 0.8),
+                    .init(color: blue.opacity(0), location: 1)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 72)
+            .offset(y: -16)
+
+            Capsule()
+                .fill(blue)
+                .frame(height: 7)
+                .shadow(color: blue, radius: 9)
+                .shadow(color: cyan, radius: 4)
+            Capsule()
+                .fill(Color(red: 0.76, green: 1, blue: 1))
+                .frame(height: 3)
+                .shadow(color: cyan, radius: 2)
+        }
     }
 }

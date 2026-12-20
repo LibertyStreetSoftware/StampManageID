@@ -393,6 +393,8 @@ final class StampDatabase {
     }
 
     func fetchCountryNames() throws -> [String] {
+        // App updates can refresh the country picker without replacing the user's collection.
+        if let names = StampCatalog.countryNames() { return names }
         try ensureOpen()
         let sql = """
         SELECT CountryName

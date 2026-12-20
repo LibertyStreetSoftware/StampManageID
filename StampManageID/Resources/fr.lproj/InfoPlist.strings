@@ -1,3 +1,3 @@
 "NSCameraUsageDescription" = "StampManage ID utilise l’appareil photo pour prendre des images de timbres à identifier.";
 "NSPhotoLibraryUsageDescription" = "StampManage ID vous permet de sélectionner des images de timbres dans votre photothèque.";
-"NSPhotoLibraryAddUsageDescription" = "StampManage ID enregistre les photos de timbres prises avec l’appareil dans votre photothèque.";
+"NSPhotoLibraryAddUsageDescription" = "StampManage ID enregistre les photos de timbres et les infographies de votre choix dans votre photothèque.";

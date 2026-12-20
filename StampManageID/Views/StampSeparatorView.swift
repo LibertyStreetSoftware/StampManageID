@@ -270,9 +270,11 @@ private struct SeparatedStamp: Identifiable {
 private struct SeparatorStampPreview: View {
     @EnvironmentObject private var appState: AppState
     @State private var showsSubscription = false
-    @State private var isIdentifying = false
+    @State private var scanPhase: StampScanPhase = .idle
     @State private var review: IdentificationReview?
     @State private var errorMessage: String?
+
+    private var isIdentifying: Bool { scanPhase.isBusy }
 
     let stamp: SeparatedStamp
     let isSaved: Bool
@@ -281,7 +283,7 @@ private struct SeparatorStampPreview: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                SelectedImageView(title: stamp.title, image: stamp.image, showsTitle: false, isScanning: isIdentifying)
+                SelectedImageView(title: stamp.title, image: stamp.image, showsTitle: false, scanPhase: scanPhase)
 
                 if isSaved {
                     Label("Saved", systemImage: "checkmark.circle")
@@ -289,12 +291,14 @@ private struct SeparatorStampPreview: View {
                 } else {
                     Button {
                         if appState.isIdentificationAccessAllowed {
-                            isIdentifying = true
+                            scanPhase = .scanning
                         } else {
                             showsSubscription = true
                         }
                     } label: {
-                        if isIdentifying {
+                        if scanPhase == .identified {
+                            Text("Identified")
+                        } else if isIdentifying {
                             ProgressView("Identifying...")
                         } else {
                             Label("Identify Stamp", systemImage: "viewfinder")
@@ -339,17 +343,18 @@ private struct SeparatorStampPreview: View {
     }
 
     private func identify() async {
-        defer { isIdentifying = false }
+        defer { if scanPhase.isBusy { scanPhase = .idle } }
 
         do {
-            let result = try await GeminiStampIdentifier().identify(obverse: stamp.image, reverse: nil)
-            guard !Task.isCancelled else { return }
+            let match = try await GeminiStampIdentifier().identify(obverse: stamp.image, reverse: nil)
+            try await $scanPhase.confirmIdentification(title: match.identification.displayTitle)
             review = IdentificationReview(result: IdentificationResult(
-                identification: result.identification,
-                rawResponse: result.rawResponse
+                identification: match.identification,
+                rawResponse: match.rawResponse
             ))
         } catch {
             guard !Task.isCancelled else { return }
+            scanPhase = .failed
             errorMessage = error.localizedDescription
         }
     }

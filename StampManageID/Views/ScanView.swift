@@ -9,13 +9,15 @@ struct ScanView: View {
     @State private var reverseImage: UIImage?
     @State private var selectedPickerTarget: PickerTarget = .obverse
     @State private var activePicker: ActiveImagePicker?
-    @State private var isIdentifying = false
+    @State private var scanPhase: StampScanPhase = .idle
     @State private var pendingFrontPhoto: UIImage?
     @State private var separationTask: Task<Void, Never>?
     @State private var result: IdentificationResult?
     @State private var errorMessage: String?
 
     private let identifier = GeminiStampIdentifier()
+
+    private var isIdentifying: Bool { scanPhase.isBusy }
 
     private var isCameraAvailable: Bool {
         UIImagePickerController.isSourceTypeAvailable(.camera)
@@ -31,15 +33,18 @@ struct ScanView: View {
                         .disabled(isIdentifying || isCheckingFrontPhoto)
 
                     Button {
-                        Task { await identify() }
+                        selectedPickerTarget = .obverse
+                        scanPhase = .scanning
                     } label: {
                         HStack {
-                            if isIdentifying {
-                                ProgressView()
+                            if scanPhase == .identified {
+                                Text("Identified")
+                            } else {
+                                if isIdentifying { ProgressView() }
+                                Text(isIdentifying ? "Identifying..." : "Identify Stamp")
                             }
-                            Text(isIdentifying ? "Identifying..." : "Identify Stamp")
-                                .font(.headline)
                         }
+                        .font(.headline)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 16)
                     }
@@ -60,6 +65,9 @@ struct ScanView: View {
             .sheet(item: photoLibraryPickerBinding, onDismiss: checkPendingFrontPhoto) { picker in
                 imagePicker(for: picker)
             }
+            .task(id: isIdentifying) {
+                if isIdentifying { await identify() }
+            }
             .sheet(item: $result) { result in
                 IdentificationResultView(
                     result: result,
@@ -75,6 +83,8 @@ struct ScanView: View {
             } message: {
                 Text(errorMessage ?? "")
             }
+            .onChange(of: obverseImage) { if scanPhase == .failed { scanPhase = .idle } }
+            .onChange(of: reverseImage) { if scanPhase == .failed { scanPhase = .idle } }
             .onChange(of: appState.savedStampNavigationRequestID) { _, requestID in
                 guard requestID != nil else { return }
                 result = nil
@@ -137,7 +147,7 @@ struct ScanView: View {
         activePicker = nil
         result = nil
         errorMessage = nil
-        isIdentifying = false
+        scanPhase = .idle
         separationTask?.cancel()
         separationTask = nil
         pendingFrontPhoto = nil
@@ -164,7 +174,7 @@ struct ScanView: View {
                 title: selectedPickerTarget.title,
                 image: selectedImage,
                 showsTitle: false,
-                isScanning: isIdentifying && selectedPickerTarget == .obverse
+                scanPhase: selectedPickerTarget == .obverse ? scanPhase : .idle
             )
             .contentShape(Rectangle())
             .onTapGesture {
@@ -234,14 +244,17 @@ struct ScanView: View {
     }
 
     private func identify() async {
-        isIdentifying = true
-        defer { isIdentifying = false }
+        defer { if scanPhase.isBusy { scanPhase = .idle } }
 
         do {
             guard let obverseImage else { throw StampIdentificationError.missingImage }
             ImageStorage.clearTemporarySegmentFiles()
-            result = try await identifySingleStamp(obverse: obverseImage, reverse: reverseImage)
+            let match = try await identifySingleStamp(obverse: obverseImage, reverse: reverseImage)
+            try await $scanPhase.confirmIdentification(title: match.identification.displayTitle)
+            result = match
         } catch {
+            guard !Task.isCancelled else { return }
+            scanPhase = .failed
             errorMessage = error.localizedDescription
         }
     }

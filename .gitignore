@@ -1,0 +1,25 @@
+# macOS metadata, including AppleDouble files on external disks
+.DS_Store
+._*
+
+# Xcode user settings and local builds
+xcuserdata/
+*.xcuserstate
+DerivedData/
+
+# Python caches
+__pycache__/
+*.pyc
+
+# Local database exports and temporary SQLite files
+*.mdb
+*.accdb
+*.db-shm
+*.db-wal
+*.db-journal
+
+# Local credentials and signing files
+.env
+.env.local
+*.p12
+*.mobileprovision

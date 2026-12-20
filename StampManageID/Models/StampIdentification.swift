@@ -1,7 +1,50 @@
 import Foundation
 
+struct ScottMatch: Hashable {
+    struct Candidate: Hashable, Identifiable {
+        let number: String
+        let description: String
+        let year: String
+        let denomination: String
+        let perforation: String
+        var id: String { number }
+    }
+
+    let originalNumber: String?
+    let recommendedNumber: String?
+    let candidates: [Candidate]
+    // The photo may support a review candidate without changing the selected number.
+    var visualNumber: String? = nil
+}
+
+/// Observations from a particular scan, separate from inferred catalog attributes.
+struct ReverseEvidence: Decodable, Hashable {
+    struct Observation: Decodable, Hashable {
+        let value: String
+        let confidence: String
+
+        var confirmed: String? {
+            guard confidence.lowercased() == "high", !value.isEmpty, value.count <= 80,
+                  !value.contains("?") else { return nil }
+            return value
+        }
+    }
+
+    let watermark: Observation?
+    let grill: Observation?
+    let paper: Observation?
+    let printing: Observation?
+}
+
 struct StampIdentification: Codable, Identifiable, Hashable {
     var id = UUID()
+    // Suggestions are transient. Only the selected number belongs in the saved record.
+    var scottMatch: ScottMatch?
+    // Keep scan evidence out of saved records. A collector can replace a back photo later.
+    var reverseEvidence: ReverseEvidence?
+    private enum ScanKeys: String, CodingKey {
+        case reverseEvidence = "reverse_evidence"
+    }
     var isPostalStationery: Bool
     var isBackOfBook: Bool?
     var category: String
@@ -180,6 +223,8 @@ struct StampIdentification: Codable, Identifiable, Hashable {
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
+        reverseEvidence = try? decoder.container(keyedBy: ScanKeys.self)
+            .decode(ReverseEvidence.self, forKey: .reverseEvidence)
         isPostalStationery = try values.decodeFallbackBool(forKey: .isPostalStationery)
         isBackOfBook = values.decodeOptionalFallbackBool(forKey: .isBackOfBook)
         category = try values.decodeFallbackString(forKey: .category)

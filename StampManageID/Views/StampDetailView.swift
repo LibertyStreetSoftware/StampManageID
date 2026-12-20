@@ -222,12 +222,10 @@ struct StampDetailView: View {
                         Label("Search Google", systemImage: "magnifyingglass")
                     }
 
-                    if obverseImage != nil {
-                        Button {
-                            isShowingShareImageSheet = true
-                        } label: {
-                            Label("Share as Image", systemImage: "photo.badge.arrow.down")
-                        }
+                    Button {
+                        isShowingShareImageSheet = true
+                    } label: {
+                        Label("Create Infographic", systemImage: "photo.on.rectangle")
                     }
 
                     Button {
@@ -270,17 +268,12 @@ struct StampDetailView: View {
             }
         }
         .sheet(isPresented: $isShowingShareImageSheet) {
-            if let front = ImageStorage.loadOriginal(path: record.obverseImagePath) ?? obverseImage {
-                StampShareImageSheet(
-                    identification: record.identification,
-                    obverseImage: front,
-                    reverseImage: ImageStorage.loadOriginal(path: record.reverseImagePath) ?? reverseImage
-                )
-            }
+            StampInfographicView(records: [record])
         }
         .sheet(isPresented: $isShowingEditSheet) {
             StampEditView(
                 identification: record.identification,
+                frontURL: ImageStorage.url(for: record.obverseImagePath),
                 reverseImage: reverseImage
             ) { updatedIdentification, reverseImageChange in
                 saveEditedStamp(
@@ -798,14 +791,14 @@ struct StampDetailView: View {
 
     @ViewBuilder
     private func detailQuickActionButtons(hasFrontImage: Bool, hasBackImage: Bool) -> some View {
-        if hasFrontImage {
-            Button {
-                isShowingShareImageSheet = true
-            } label: {
-                Label("Share Image", systemImage: "photo.badge.arrow.down")
-            }
-            .buttonStyle(.bordered)
+        Button {
+            isShowingShareImageSheet = true
+        } label: {
+            Label("Infographic", systemImage: "photo.on.rectangle")
+        }
+        .buttonStyle(.bordered)
 
+        if hasFrontImage {
             Button {
                 isShowingCenteringAnalyzer = true
             } label: {

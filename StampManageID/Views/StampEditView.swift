@@ -8,6 +8,7 @@ struct StampEditView: View {
     @AppStorage("saveCameraCapturesToPhotoLibrary") private var saveCameraCapturesToPhotoLibrary = false
 
     private let original: StampIdentification
+    private let frontURL: URL?
     private let initialDisplayValues: [String: String]
     private let allowsReversePhotoEditing: Bool
     private let onSave: (StampIdentification, StampReverseImageChange) -> Void
@@ -22,6 +23,7 @@ struct StampEditView: View {
     @State private var category: String
     @State private var designSubject: String
     @State private var scottNumber: String
+    @State private var scottMatch: ScottMatch?
     @State private var michelNumber: String
     @State private var gibbonsNumber: String
 
@@ -73,11 +75,13 @@ struct StampEditView: View {
 
     init(
         identification: StampIdentification,
+        frontURL: URL? = nil,
         reverseImage: UIImage?,
         allowsReversePhotoEditing: Bool = true,
         onSave: @escaping (StampIdentification, StampReverseImageChange) -> Void
     ) {
         self.original = identification
+        self.frontURL = frontURL
         self.allowsReversePhotoEditing = allowsReversePhotoEditing
         self.onSave = onSave
 
@@ -162,6 +166,7 @@ struct StampEditView: View {
         _designers = State(initialValue: displayDesigners)
         _stampSizeMM = State(initialValue: identification.stampSizeMM)
         _scottNumber = State(initialValue: identification.scottNumber ?? "")
+        _scottMatch = State(initialValue: identification.scottMatch)
         _michelNumber = State(initialValue: identification.michelNumber ?? "")
         _gibbonsNumber = State(initialValue: identification.gibbonsNumber ?? "")
         _textOnStamp = State(initialValue: identification.textOnStamp)
@@ -188,6 +193,21 @@ struct StampEditView: View {
                 backgroundNotesSection
             }
             .navigationTitle("Edit Stamp")
+            .task(id: [country, year, denomination, designSubject, shortDesc, perforation, textOnStamp, format, String(isPostalStationery)]) {
+                let stamp = editedIdentification()
+                if let match = original.scottMatch, stamp.country == original.country,
+                   stamp.year == original.year, stamp.denomination == original.denomination,
+                   stamp.designSubject == original.designSubject, stamp.shortDesc == original.shortDesc,
+                   stamp.perforation == original.perforation, stamp.textOnStamp == original.textOnStamp,
+                   stamp.format == original.format, stamp.isPostalStationery == original.isPostalStationery {
+                    scottMatch = match
+                    return
+                }
+                scottMatch = nil
+                do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+                let match = await StampCatalog.suggestions(for: stamp, frontURL: frontURL)
+                if !Task.isCancelled { scottMatch = match }
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -276,6 +296,9 @@ struct StampEditView: View {
 
             labeledTextField("Year", text: $year)
             labeledTextField("Scott # (Est.)", text: $scottNumber)
+            if let scottMatch {
+                ScottCatalogChoices(match: scottMatch, selection: scottNumber) { scottNumber = $0 }
+            }
             labeledTextField("Michel #", text: $michelNumber)
             labeledTextField("Gibbons #", text: $gibbonsNumber)
             labeledTextField("Denomination", text: $denomination)
@@ -506,6 +529,13 @@ struct StampEditView: View {
     }()
 
     private func saveChanges() {
+        var updated = editedIdentification()
+        updated.scottMatch = scottMatch
+        onSave(updated, reverseImageChange)
+        dismiss()
+    }
+
+    private func editedIdentification() -> StampIdentification {
         var updated = original
         var updatedLocalizations = original.localizations
 
@@ -577,8 +607,7 @@ struct StampEditView: View {
         updated.certificationNumber = certificationNumber.trimmingCharacters(in: .whitespacesAndNewlines)
         updated.localizations = updatedLocalizations
 
-        onSave(updated, reverseImageChange)
-        dismiss()
+        return updated
     }
 }
 

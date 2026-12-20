@@ -1,5 +1,7 @@
 import CoreGraphics
+import CoreVideo
 import UIKit
+import Vision
 
 enum StampImageEditor {
     static func flip(_ image: UIImage) -> UIImage {
@@ -36,6 +38,374 @@ enum StampImageEditor {
 
     static func straightenAndCrop(_ image: UIImage) -> UIImage {
         crop(straighten(image))
+    }
+
+    /// Prepares a stamp photo for eBay/HipStamp/social infographics:
+    /// optionally replaces the messy background outside the stamp perforations with pure pitch black (#000000)
+    /// and/or tightly auto-crops the image so the stamp fills ~90% of the frame.
+    static func prepareForInfographic(
+        _ image: UIImage,
+        tightCrop: Bool,
+        pitchBlackBackground: Bool
+    ) -> UIImage {
+        let normalized = image.normalizedForStampEditing()
+        guard tightCrop || pitchBlackBackground else { return normalized }
+
+        let workImage = normalized.resizedForStampEditing(maxDimension: 1600)
+        guard let cg = workImage.cgImage else { return normalized }
+        let width = cg.width
+        let height = cg.height
+        guard width >= 24, height >= 24 else { return normalized }
+
+        guard let rgba = extractSRGBBytes(from: cg, width: width, height: height) else { return normalized }
+
+        // 1. Obtain foreground alpha mask (0...255): prefer iOS 17+ Neural Engine Vision subject mask,
+        //    falling back seamlessly to fast CPU exterior flood-fill segmentation.
+        let alphaMask: [UInt8]
+        if let visionAlpha = visionForegroundAlphaMask(for: cg, width: width, height: height) {
+            alphaMask = visionAlpha
+        } else if let cpuAlpha = cpuExteriorFloodAlphaMask(rgba: rgba, width: width, height: height) {
+            alphaMask = cpuAlpha
+        } else {
+            return normalized
+        }
+
+        // 2. Find tight bounding box of the stamp foreground (alpha >= 128)
+        var minX = width, maxX = 0, minY = height, maxY = 0
+        var fgCount = 0
+        for y in 0..<height {
+            let row = y * width
+            for x in 0..<width where alphaMask[row + x] >= 128 {
+                if x < minX { minX = x }
+                if x > maxX { maxX = x }
+                if y < minY { minY = y }
+                if y > maxY { maxY = y }
+                fgCount += 1
+            }
+        }
+
+        let totalPixels = width * height
+        guard fgCount >= totalPixels / 25,
+              maxX - minX >= 16,
+              maxY - minY >= 16 else {
+            return normalized
+        }
+
+        // 3. Apply pitch-black background compositing if requested
+        var processedRGBA = rgba
+        if pitchBlackBackground {
+            for i in 0..<totalPixels {
+                let a = Int(alphaMask[i])
+                let byte = i * 4
+                if a == 0 {
+                    processedRGBA[byte] = 0
+                    processedRGBA[byte + 1] = 0
+                    processedRGBA[byte + 2] = 0
+                    processedRGBA[byte + 3] = 255
+                } else if a < 255 {
+                    processedRGBA[byte] = UInt8((Int(rgba[byte]) * a) / 255)
+                    processedRGBA[byte + 1] = UInt8((Int(rgba[byte + 1]) * a) / 255)
+                    processedRGBA[byte + 2] = UInt8((Int(rgba[byte + 2]) * a) / 255)
+                    processedRGBA[byte + 3] = 255
+                } else {
+                    processedRGBA[byte + 3] = 255
+                }
+            }
+        }
+
+        // 4. Compute output dimensions (tight symmetrical crop or original size)
+        let stampW = maxX - minX + 1
+        let stampH = maxY - minY + 1
+        let outW: Int
+        let outH: Int
+        let offsetX: Int
+        let offsetY: Int
+
+        if tightCrop {
+            let pad = max(10, Int((Double(min(stampW, stampH)) * 0.045).rounded()))
+            if pitchBlackBackground {
+                // Symmetrical pitch-black collar so the stamp sits dead center with zero clipped perf tips
+                outW = stampW + pad * 2
+                outH = stampH + pad * 2
+                offsetX = minX - pad
+                offsetY = minY - pad
+            } else {
+                let cMinX = max(0, minX - pad)
+                let cMaxX = min(width - 1, maxX + pad)
+                let cMinY = max(0, minY - pad)
+                let cMaxY = min(height - 1, maxY + pad)
+                outW = cMaxX - cMinX + 1
+                outH = cMaxY - cMinY + 1
+                offsetX = cMinX
+                offsetY = cMinY
+            }
+        } else {
+            outW = width
+            outH = height
+            offsetX = 0
+            offsetY = 0
+        }
+
+        var outBytes = [UInt8](repeating: 0, count: outW * outH * 4)
+        for y in 0..<outH {
+            let sy = offsetY + y
+            let dstRow = y * outW * 4
+            for x in 0..<outW {
+                let sx = offsetX + x
+                let dst = dstRow + x * 4
+                if sx >= 0, sx < width, sy >= 0, sy < height {
+                    let src = (sy * width + sx) * 4
+                    outBytes[dst] = processedRGBA[src]
+                    outBytes[dst + 1] = processedRGBA[src + 1]
+                    outBytes[dst + 2] = processedRGBA[src + 2]
+                    outBytes[dst + 3] = 255
+                } else {
+                    outBytes[dst] = 0
+                    outBytes[dst + 1] = 0
+                    outBytes[dst + 2] = 0
+                    outBytes[dst + 3] = 255
+                }
+            }
+        }
+
+        let info = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let provider = CGDataProvider(data: Data(outBytes) as CFData),
+              let outCG = CGImage(
+                width: outW,
+                height: outH,
+                bitsPerComponent: 8,
+                bitsPerPixel: 32,
+                bytesPerRow: outW * 4,
+                space: space,
+                bitmapInfo: CGBitmapInfo(rawValue: info),
+                provider: provider,
+                decode: nil,
+                shouldInterpolate: true,
+                intent: .defaultIntent
+              ) else {
+            return normalized
+        }
+        return UIImage(cgImage: outCG, scale: 1, orientation: .up)
+    }
+
+    private static func extractSRGBBytes(from cgImage: CGImage, width: Int, height: Int) -> [UInt8]? {
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let ok = bytes.withUnsafeMutableBytes { buf -> Bool in
+            let info = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+            guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+                  let ctx = CGContext(
+                    data: buf.baseAddress,
+                    width: width,
+                    height: height,
+                    bitsPerComponent: 8,
+                    bytesPerRow: width * 4,
+                    space: space,
+                    bitmapInfo: info
+                  ) else { return false }
+            ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        return ok ? bytes : nil
+    }
+
+    private static func visionForegroundAlphaMask(for cgImage: CGImage, width: Int, height: Int) -> [UInt8]? {
+        guard #available(iOS 17.0, *) else { return nil }
+        do {
+            let request = VNGenerateForegroundInstanceMaskRequest()
+            let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+            try handler.perform([request])
+            guard let observation = request.results?.first,
+                  !observation.allInstances.isEmpty else {
+                return nil
+            }
+            let maskBuffer = try observation.generateScaledMaskForImage(
+                forInstances: observation.allInstances,
+                from: handler
+            )
+            CVPixelBufferLockBaseAddress(maskBuffer, .readOnly)
+            defer { CVPixelBufferUnlockBaseAddress(maskBuffer, .readOnly) }
+
+            let mW = CVPixelBufferGetWidth(maskBuffer)
+            let mH = CVPixelBufferGetHeight(maskBuffer)
+            let bytesPerRow = CVPixelBufferGetBytesPerRow(maskBuffer)
+            guard let base = CVPixelBufferGetBaseAddress(maskBuffer), mW > 0, mH > 0 else { return nil }
+
+            let pixelFormat = CVPixelBufferGetPixelFormatType(maskBuffer)
+            var alpha = [UInt8](repeating: 0, count: width * height)
+            var fgCount = 0
+
+            for y in 0..<height {
+                let sy = min(mH - 1, (y * mH) / height)
+                let rowPtr = base.advanced(by: sy * bytesPerRow)
+                let dstRow = y * width
+                for x in 0..<width {
+                    let sx = min(mW - 1, (x * mW) / width)
+                    let rawVal: Float
+                    if pixelFormat == kCVPixelFormatType_OneComponent32Float {
+                        rawVal = rowPtr.assumingMemoryBound(to: Float.self)[sx]
+                    } else {
+                        rawVal = Float(rowPtr.assumingMemoryBound(to: UInt8.self)[sx]) / 255.0
+                    }
+                    // Crisp ramp keeps perf tips sharp while eliminating background haze
+                    let clamped: Float
+                    if rawVal <= 0.22 {
+                        clamped = 0
+                    } else if rawVal >= 0.72 {
+                        clamped = 1
+                    } else {
+                        clamped = (rawVal - 0.22) / 0.50
+                    }
+                    let u8 = UInt8(clamping: Int((clamped * 255).rounded()))
+                    alpha[dstRow + x] = u8
+                    if u8 >= 128 { fgCount += 1 }
+                }
+            }
+
+            let coverage = Double(fgCount) / Double(width * height)
+            guard coverage >= 0.08 && coverage <= 0.96 else { return nil }
+            return alpha
+        } catch {
+            return nil
+        }
+    }
+
+    /// Fast CPU exterior flood-fill segmentation fallback for textured/solid backgrounds
+    /// (preserves all interior dark stamp ink & cancels by flooding strictly from the outer border).
+    private static func cpuExteriorFloodAlphaMask(rgba: [UInt8], width: Int, height: Int) -> [UInt8]? {
+        let count = width * height
+        func rgb(_ idx: Int) -> (Int, Int, Int) {
+            let b = idx * 4
+            return (Int(rgba[b]), Int(rgba[b + 1]), Int(rgba[b + 2]))
+        }
+        func dist(_ a: (Int, Int, Int), _ b: (Int, Int, Int)) -> Int {
+            max(abs(a.0 - b.0), abs(a.1 - b.1), abs(a.2 - b.2))
+        }
+        func lum(_ c: (Int, Int, Int)) -> Double {
+            0.2126 * Double(c.0) + 0.7152 * Double(c.1) + 0.0722 * Double(c.2)
+        }
+
+        // Sample border pixels and isolate the dominant background cluster
+        var perim: [(Int, Int, Int)] = []
+        let step = max(1, max(width, height) / 140)
+        for x in stride(from: 0, to: width, by: step) {
+            perim.append(rgb(x))
+            perim.append(rgb((height - 1) * width + x))
+        }
+        for y in stride(from: 0, to: height, by: step) {
+            perim.append(rgb(y * width))
+            perim.append(rgb(y * width + width - 1))
+        }
+        guard !perim.isEmpty else { return nil }
+
+        let sortedByLum = perim.sorted { lum($0) < lum($1) }
+        let medianLum = lum(sortedByLum[sortedByLum.count / 2])
+        let dominantBand: [(Int, Int, Int)]
+        if medianLum <= 145 {
+            dominantBand = Array(sortedByLum.prefix(max(4, sortedByLum.count * 55 / 100)))
+        } else {
+            dominantBand = Array(sortedByLum.suffix(max(4, sortedByLum.count * 55 / 100)))
+        }
+        let bgR = dominantBand.map(\.0).sorted()[dominantBand.count / 2]
+        let bgG = dominantBand.map(\.1).sorted()[dominantBand.count / 2]
+        let bgB = dominantBand.map(\.2).sorted()[dominantBand.count / 2]
+        let bg = (bgR, bgG, bgB)
+
+        let dists = dominantBand.map { dist($0, bg) }.sorted()
+        let noise = dists[Int(Double(dists.count - 1) * 0.85)]
+        let bgTol = min(56, max(20, Int(Double(noise) * 2.2 + 12)))
+        let edgeBarrier = max(22, Int(Double(noise) * 1.8 + 14))
+
+        var isExterior = [Bool](repeating: false, count: count)
+        var queue = [Int](repeating: 0, count: count)
+        var head = 0
+        var tail = 0
+
+        func seed(_ idx: Int) {
+            guard !isExterior[idx], dist(rgb(idx), bg) <= bgTol + 10 else { return }
+            isExterior[idx] = true
+            queue[tail] = idx
+            tail += 1
+        }
+        for x in 0..<width { seed(x); seed((height - 1) * width + x) }
+        for y in 0..<height { seed(y * width); seed(y * width + width - 1) }
+
+        while head < tail {
+            let p = queue[head]
+            head += 1
+            let pColor = rgb(p)
+            let x = p % width
+
+            func stepTo(_ n: Int) {
+                guard !isExterior[n] else { return }
+                let nColor = rgb(n)
+                guard dist(nColor, bg) <= bgTol, dist(nColor, pColor) <= edgeBarrier else { return }
+                isExterior[n] = true
+                queue[tail] = n
+                tail += 1
+            }
+            if x > 0 { stepTo(p - 1) }
+            if x < width - 1 { stepTo(p + 1) }
+            if p >= width { stepTo(p - width) }
+            if p < count - width { stepTo(p + width) }
+        }
+
+        // Keep only the largest foreground connected component (drops stray dust specks on the desk/stockbook!)
+        var labels = [Int32](repeating: 0, count: count)
+        var currentLabel: Int32 = 0
+        var bestLabel: Int32 = 0
+        var bestArea = 0
+
+        for start in 0..<count where !isExterior[start] && labels[start] == 0 {
+            currentLabel += 1
+            labels[start] = currentLabel
+            queue[0] = start
+            var h = 0, t = 1
+            while h < t {
+                let p = queue[h]; h += 1
+                let x = p % width
+                func visit(_ n: Int) {
+                    guard !isExterior[n], labels[n] == 0 else { return }
+                    labels[n] = currentLabel
+                    queue[t] = n
+                    t += 1
+                }
+                if x > 0 { visit(p - 1) }
+                if x < width - 1 { visit(p + 1) }
+                if p >= width { visit(p - width) }
+                if p < count - width { visit(p + width) }
+            }
+            if t > bestArea {
+                bestArea = t
+                bestLabel = currentLabel
+            }
+        }
+
+        let coverage = Double(bestArea) / Double(count)
+        guard bestLabel > 0, coverage >= 0.08, coverage <= 0.98 else { return nil }
+
+        // Smooth 3x3 edge anti-aliasing so perf teeth blend naturally onto pitch black
+        var hardMask = [UInt8](repeating: 0, count: count)
+        for i in 0..<count where labels[i] == bestLabel { hardMask[i] = 255 }
+
+        var smoothAlpha = hardMask
+        for y in 1..<(height - 1) {
+            let row = y * width
+            for x in 1..<(width - 1) {
+                let idx = row + x
+                // Only soften boundary pixels (keep solid interior 255 and solid exterior 0 untouched)
+                let center = hardMask[idx]
+                let n = hardMask[idx - width]
+                let s = hardMask[idx + width]
+                let w = hardMask[idx - 1]
+                let e = hardMask[idx + 1]
+                if center != n || center != s || center != w || center != e {
+                    let sum = Int(center) * 2 + Int(n) + Int(s) + Int(w) + Int(e)
+                    smoothAlpha[idx] = UInt8(sum / 6)
+                }
+            }
+        }
+        return smoothAlpha
     }
 
     private static func straighteningAngle(for image: UIImage) -> CGFloat? {
@@ -343,16 +713,7 @@ private extension CGRect {
     }
 }
 
-private extension UIImage {
-    func normalizedForStampEditing() -> UIImage {
-        guard imageOrientation != .up else { return self }
-        let format = UIGraphicsImageRendererFormat.default()
-        format.scale = scale
-        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
-            draw(in: CGRect(origin: .zero, size: size))
-        }
-    }
-
+extension UIImage {
     func resizedForStampEditing(maxDimension: CGFloat) -> UIImage {
         let longestSide = max(size.width, size.height)
         guard longestSide > maxDimension else { return self }
@@ -364,6 +725,17 @@ private extension UIImage {
 
         return UIGraphicsImageRenderer(size: targetSize, format: format).image { _ in
             draw(in: CGRect(origin: .zero, size: targetSize))
+        }
+    }
+}
+
+private extension UIImage {
+    func normalizedForStampEditing() -> UIImage {
+        guard imageOrientation != .up else { return self }
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = scale
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            draw(in: CGRect(origin: .zero, size: size))
         }
     }
 

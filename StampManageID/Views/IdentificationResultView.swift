@@ -119,6 +119,19 @@ struct IdentificationResultView: View {
                         }
                     }
 
+                    if let match = selectedIdentification.scottMatch {
+                        ScottCatalogChoices(match: match, selection: selectedIdentification.scottNumber) { number in
+                            guard editableIdentifications.indices.contains(selectedIdentificationIndex) else { return }
+                            editableIdentifications[selectedIdentificationIndex].scottNumber = number
+                            shareItem = nil
+                        }
+                        .id(selectedIdentification.id)
+                        .padding()
+                        .background(Color(.secondarySystemGroupedBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .disabled(isSaving)
+                    }
+
                     VStack(spacing: 0) {
                         ForEach(Array(selectedRows.enumerated()), id: \.element.id) { index, row in
                             FieldValueView(row: row)
@@ -262,6 +275,7 @@ struct IdentificationResultView: View {
             .sheet(isPresented: $isShowingEditSheet) {
                 StampEditView(
                     identification: selectedIdentification,
+                    frontURL: result.obverseImageURL(at: selectedIdentificationIndex),
                     reverseImage: result.hasMultipleIdentifications ? nil : editableReverseImage,
                     allowsReversePhotoEditing: !result.hasMultipleIdentifications
                 ) { updatedIdentification, reverseImageChange in
@@ -332,6 +346,14 @@ struct IdentificationResultView: View {
     private func applyPreSavePerforation(_ perforation: String) {
         guard editableIdentifications.indices.contains(selectedIdentificationIndex) else { return }
         editableIdentifications[selectedIdentificationIndex].perforation = perforation
+        let stamp = selectedIdentification
+        Task {
+            let match = await StampCatalog.suggestions(
+                for: stamp, frontURL: result.obverseImageURL(at: selectedIdentificationIndex),
+                frontImage: result.hasMultipleIdentifications ? nil : obverseImage)
+            guard selectedIdentification == stamp else { return }
+            editableIdentifications[selectedIdentificationIndex].scottMatch = match
+        }
         shareItem = nil
     }
 
@@ -425,6 +447,90 @@ struct IdentificationResultView: View {
         selectedPreviewImage = nil
         Set(result.obverseImageURLs.compactMap { $0 }).forEach { url in
             ImageStorage.deleteTemporaryFile(at: url)
+        }
+    }
+}
+
+struct ScottCatalogChoices: View {
+    let match: ScottMatch
+    let selection: String?
+    let select: (String) -> Void
+
+    var body: some View {
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(match.candidates) { item in
+                    Divider()
+                    Button {
+                        select(item.number)
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(verbatim: "#\(item.number)  \(item.description)")
+                                    .font(.subheadline.weight(.semibold))
+                                if match.visualNumber == item.number {
+                                    Label("Visual match", systemImage: "photo")
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(Color.stampTeal)
+                                }
+                                Text(verbatim: [item.year, item.denomination, item.perforation]
+                                    .filter { !$0.isEmpty }.joined(separator: " · "))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if selection == item.number {
+                                Image(systemName: "checkmark").foregroundStyle(Color.stampTeal)
+                            }
+                        }
+                        .frame(minHeight: 44)
+                        .padding(.vertical, 6)
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityAddTraits(selection == item.number ? .isSelected : [])
+                }
+                if let original = match.originalNumber, !original.isEmpty,
+                   !match.candidates.contains(where: { $0.number == original }) {
+                    Divider()
+                    Button {
+                        select(original)
+                    } label: {
+                        HStack {
+                            Text("Original estimate")
+                            Text(verbatim: "#\(original)")
+                            Spacer()
+                            if selection == original {
+                                Image(systemName: "checkmark").foregroundStyle(Color.stampTeal)
+                            }
+                        }
+                        .font(.subheadline)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .multilineTextAlignment(.leading)
+        } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("StampManage catalog").font(.headline)
+                if let recommended = match.recommendedNumber {
+                    HStack(spacing: 4) {
+                        Text("Suggested Scott #\(recommended)")
+                        if let year = match.candidates.first?.year, !year.isEmpty {
+                            Text(verbatim: "· \(year)")
+                        }
+                    }
+                    .font(.subheadline)
+                    if match.visualNumber == recommended {
+                        Label("Visual match", systemImage: "photo")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(Color.stampTeal)
+                    }
+                } else {
+                    Text("Review possible Scott numbers").font(.subheadline)
+                }
+            }
         }
     }
 }
