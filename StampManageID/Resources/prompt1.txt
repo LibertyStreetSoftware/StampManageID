@@ -55,6 +55,7 @@ If the stamp has straight edges on all sides and appears to have been issued imp
 7. Format Identification:
 Identify the format as one of the most appropriate values, such as Single, Pair, Coil Pair, Block of 4, Plate Block, Sheet, Pane, Souvenir Sheet, Booklet Pane, Cover, Postal Card, or Postal Stationery.
 
+For four joined stamps in a 2 by 2 layout, report the face value of one stamp when all are equal. Use Block of 4 unless the image shows a plate number in the margin or a complete souvenir sheet with its surrounding border. Record legible margin inscriptions in text_on_stamp.
 If a plate number is visible in selvage, return it in plate_number.
 
 8. Condition and Fault Analysis:

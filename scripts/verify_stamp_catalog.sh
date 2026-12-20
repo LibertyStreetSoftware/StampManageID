@@ -13,3 +13,11 @@ xcrun swiftc -O -module-cache-path "${TMPDIR:-/tmp}/stamp-catalog-module-cache" 
     scripts/verify_stamp_catalog.swift -o "$run_dir/verify"
 ln -s "$PWD/StampManageID/Resources/cerveau.db" "$run_dir/cerveau.db"
 "$run_dir/verify" "StampManageID/Resources/Assets.xcassets"
+
+# Optional second pass. Point STAMP_CATALOG_IMAGES at the numbered country folders.
+if [[ -n "${STAMP_CATALOG_IMAGES:-}" ]]; then
+    for name in StampVisual StampAppearance StampSurcharge; do
+        ln -s "$PWD/StampManageID/Resources/$name.idx" "$run_dir/$name.idx"
+    done
+    "$run_dir/verify" "StampManageID/Resources/Assets.xcassets" "$STAMP_CATALOG_IMAGES"
+fi

@@ -113,11 +113,13 @@ enum StampFingerprint {
         return signature(try integral(image), axis, axis, &cells)
     }
 
-    static func windows(_ image: Data) throws -> [Bits] {
+    static func windows(_ image: Data, cropped: Bool = false) throws -> [Bits] {
         let sums = try integral(image)
         var axes = [Axis]()
-        for size in stride(from: 76, through: 148, by: 8) {
-            let radius = min(28, (side - size) / 2)
+        // Block tiles are already framed. Avoid searching all the background
+        // offsets used for a camera shot four times in a row.
+        for size in stride(from: cropped ? 92 : 76, through: 148, by: 8) {
+            let radius = min(cropped ? 8 : 28, (side - size) / 2)
             for center in stride(from: 80 - (radius / 4) * 4, through: 80 + radius, by: 4) {
                 axes.append(Axis(center, size))
             }
@@ -173,26 +175,155 @@ enum StampInk: Int {
         return expected
     }
 
-    static func measure(_ data: Data) -> StampInk? {
+    fileprivate static func thumbnail(_ data: Data, side: Int = 72) -> [UInt8]? {
         let settings = [kCGImageSourceCreateThumbnailFromImageAlways: true,
                         kCGImageSourceCreateThumbnailWithTransform: true,
-                        kCGImageSourceThumbnailMaxPixelSize: 144] as CFDictionary
+                        kCGImageSourceThumbnailMaxPixelSize: 2 * side] as CFDictionary
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, settings),
-              min(image.width, image.height) >= 48,
+              min(image.width, image.height) >= side * 2 / 3,
               let cs = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
-        let side = 72
         var rgba = [UInt8](repeating: 0, count: side * side * 4)
         let ok = rgba.withUnsafeMutableBytes { bytes -> Bool in
             guard let ctx = CGContext(data: bytes.baseAddress, width: side, height: side,
                                       bitsPerComponent: 8, bytesPerRow: side * 4, space: cs,
                                       bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.noneSkipLast.rawValue)
             else { return false }
-            ctx.interpolationQuality = .medium
+            ctx.interpolationQuality = side > 72 ? .high : .medium
             ctx.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
             return true
         }
         guard ok else { return nil }
+        return rgba
+    }
+
+    // Look for a minority red ink in a continuous band over a blue design.
+    // Ignore margins, isolated flecks and broad red areas of the base artwork.
+    enum RedBand { case vertical, diagonal }
+    static func redBand(_ data: Data) -> RedBand? {
+        guard let rgba = thumbnail(data) else { return nil }
+        var red = 0, blue = 0, vertical = 0, diagonal = 0
+        var rows = Set<Int>()
+        for y in 7..<65 {
+            for x in 7..<65 {
+                let i = (y * 72 + x) * 4
+                let r = Int(rgba[i]), g = Int(rgba[i + 1]), b = Int(rgba[i + 2])
+                if b - r > 30 { blue += 1 }
+                guard r - max(g, b) > 35 else { continue }
+                red += 1
+                rows.insert(y / 6)
+                if abs(x - 36) <= 6 { vertical += 1 }
+                if abs(x + y - 71) <= 11 { diagonal += 1 }
+            }
+        }
+        guard red >= 25, blue >= red * 2, rows.count >= 5 else { return nil }
+        if vertical * 5 >= red * 4 { return .vertical }
+        if diagonal * 5 >= red * 4 { return .diagonal }
+        return nil
+    }
+
+    // Confirm a reported red inscription on a neutral or cool design. This
+    // measures ink placement only, and cannot establish what the text says.
+    static func hasRedLettering(_ data: Data) -> Bool {
+        let side = 192
+        guard let rgba = thumbnail(data, side: side) else { return false }
+        // Ignore the edges. In each three-pixel strip, track how widely
+        // the ink is distributed and how often distinct strokes start.
+        var rows = [Int](repeating: 0, count: side / 3), columns = rows, starts = rows
+        var warm = 0, base = 0, redHue = 0
+        for y in 18..<(side - 18) {
+            var stroke = false
+            for x in 18..<(side - 18) {
+                let i = 4 * (y * side + x)
+                let r = Int(rgba[i]), g = Int(rgba[i + 1]), b = Int(rgba[i + 2])
+                if r >= 80, r - max(g, b) >= 45, abs(g - b) < 64 {
+                    // Allow some scan tint, but reject predominantly orange or magenta ink.
+                    if abs(g - b) * 4 <= r - min(g, b) { redHue += 1 }
+                    rows[y / 3] += 1
+                    columns[y / 3] |= 1 << (x / 6)
+                    if !stroke { starts[y / 3] += 1 }
+                    stroke = true
+                } else {
+                    stroke = false
+                    if r - g >= 28 && r > b - 4 { warm += 1 }
+                    else if max(g, b) - r >= 22 || max(r, g, b) <= 135 { base += 1 }
+                }
+            }
+        }
+        let red = rows.reduce(0, +)
+        guard (140...1900).contains(red), redHue * 2 > red, warm <= red,
+              base >= max(red * 3, 2000) else { return false }
+        // Look for one or two lines of separated strokes. Solid bars,
+        // isolated spots and scattered cancellation ink are insufficient.
+        var lineCount = 0, lettering = 0, y = 0
+        while y < rows.count {
+            guard rows[y] >= 10 else { y += 1; continue }
+            let first = y
+            var count = 0, occupied = 0, separated = 0
+            while y < rows.count && rows[y] >= 10 {
+                count += rows[y]
+                occupied |= columns[y]
+                if starts[y] >= 10, columns[y].nonzeroBitCount >= 6 { separated += 1 }
+                y += 1
+            }
+            let height = 3 * (y - first), width = 6 * occupied.nonzeroBitCount
+            guard (6...42).contains(height), width >= 42, width * 3 >= height * 4,
+                  separated >= 2, count >= 100, count * 4 <= width * height * 3 else { continue }
+            lineCount += 1
+            lettering += count
+        }
+        return lineCount <= 2 && lettering * 3 >= red * 2
+    }
+
+    // Shared designs can have the same red surcharge, date and event but a
+    // different authority on the last line. Check the projected length and
+    // word breaks of that line. This is a veto, not a reading of the letters.
+    static func fitsRedInscription(_ data: Data, words: [Substring]) -> Bool {
+        let side = 256
+        guard (1...2).contains(words.count), words.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isLetter) }),
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = info[kCGImagePropertyPixelWidth] as? Int,
+              let height = info[kCGImagePropertyPixelHeight] as? Int, width > height, height > 0,
+              let pixels = thumbnail(data, side: side) else { return false }
+        // A red overprint on green or slate ink can be quite dark. Use
+        // channel differences so the underlying engraving remains visible.
+        var columns = [Int](repeating: 0, count: side)
+        var rows = 0
+        for y in stride(from: side * 9 / 10, through: side / 3, by: -1) {
+            let red = (side / 10 ... side * 9 / 10).filter { x in
+                let i = 4 * (y * side + x)
+                let r = Int(pixels[i])
+                return r - Int(pixels[i + 1]) >= 17 && r - Int(pixels[i + 2]) >= 7
+            }
+            if red.count < 4 {
+                if rows > 0 { break }
+                continue
+            }
+            if rows == 0 && red.count < 5 { continue }
+            rows += 1
+            for x in red { columns[x] += 1 }
+        }
+        guard (8...36).contains(rows) else { return false }
+        let occupied = columns.indices.filter { columns[$0] >= rows / 8 }
+        guard let first = occupied.first, let last = occupied.last else { return false }
+        let aspect = Double(width) / Double(height)
+        let gaps = zip(occupied, occupied.dropFirst()).filter {
+            Double($1 - $0 - 1) * aspect > Double(rows) * 0.4
+        }
+        guard gaps.count == words.count - 1 else { return false }
+        let starts = [first] + gaps.map { $0.1 }
+        let ends = gaps.map { $0.0 } + [last]
+        return words.indices.allSatisfy { i in
+            let span = Double(ends[i] - starts[i] + 1) * aspect
+            let advance = span / Double(rows * words[i].count)
+            return (0.50...0.95).contains(advance)
+        }
+    }
+
+    static func measure(_ data: Data) -> StampInk? {
+        guard let rgba = thumbnail(data) else { return nil }
+        let side = 72
         // Ignore the border. Estimate paper tint from the brightest tenth of the interior.
         var light = [SIMD4<Int32>](repeating: .zero, count: 256)
         for y in 9..<63 {
@@ -398,7 +529,7 @@ enum EdgeCycles {
 /// A small, scale-independent signature of an added line of type or of dark
 /// bars across a printed value. Shared by the catalog builder and front scans.
 struct SurchargePrint {
-    enum Kind: UInt8 { case redType = 1, darkBars }
+    enum Kind: UInt8 { case redType = 1, darkBars, overprint }
     let kind: Kind
     let top: Int
     let bottom: Int
@@ -426,8 +557,117 @@ struct SurchargePrint {
         zip(mask, other.mask).reduce(0) { $0 + ($1.0 ^ $1.1).nonzeroBitCount }
     }
 
+    // The existing 48-byte payload holds two 24 × 8 masks. Only one can
+    // contain a line of type. The vertical position is relative to the design.
+    enum Ink { case red, dark }
+    var overprintInk: Ink? {
+        guard kind == .overprint else { return nil }
+        let red = mask.prefix(24).contains { $0 != 0 }
+        let dark = mask.suffix(24).contains { $0 != 0 }
+        guard red != dark else { return nil }
+        return red ? .red : .dark
+    }
+
+    func matchesOverprint(_ other: Self) -> Bool {
+        guard let ink = overprintInk, ink == other.overprintInk,
+              abs(top - other.top) <= 2, abs(bottom - other.bottom) <= 2 else { return false }
+        // A second impression may move sideways by a few millimeters.
+        // Compare occupied cells only. Blank paper cannot increase agreement.
+        let total = mask.reduce(0) { $0 + $1.nonzeroBitCount } + other.mask.reduce(0) { $0 + $1.nonzeroBitCount }
+        func row(_ bytes: [UInt8], _ i: Int) -> Int {
+            Int(bytes[i]) | Int(bytes[i + 1]) << 8 | Int(bytes[i + 2]) << 16
+        }
+        for dx in -2...2 {
+            var intersection = 0
+            for i in stride(from: 0, to: mask.count, by: 3) {
+                intersection += ((row(mask, i) << dx) & row(other.mask, i)).nonzeroBitCount
+            }
+            if intersection * 8 >= total * 3 { return true }
+        }
+        return false
+    }
+
+    // Measure contrasting lettering separately from the underlying design.
+    // A cool-colored frame lets us isolate red even when the price and the
+    // strikeouts are in black. Abstain on warm or poorly separated artwork.
+    static func measureOverprint(_ data: Data) -> Self? {
+        let side = 192
+        guard let rgba = StampInk.thumbnail(data, side: side) else { return nil }
+        var xs = [Int](repeating: 0, count: side), ys = xs, cool = 0
+        for k in 0..<(side * side) {
+            let r = Int(rgba[4 * k]), g = Int(rgba[4 * k + 1]), b = Int(rgba[4 * k + 2])
+            if max(g, b) - r >= 26, min(g, b) >= r - 8 {
+                xs[k % side] += 1
+                ys[k / side] += 1
+                cool += 1
+            }
+        }
+        guard cool >= side * side / 9 else { return nil }
+        func edge(_ counts: [Int]) -> Int {
+            var sum = 0
+            for i in counts.indices {
+                sum += counts[i]
+                if sum > cool / 100 { return i }
+            }
+            return side
+        }
+        let x0 = edge(xs), x1 = side - edge(xs.reversed())
+        let y0 = edge(ys), y1 = side - edge(ys.reversed())
+        let width = x1 - x0, height = y1 - y0, area = width * height
+        guard min(width, height) >= side * 2 / 3 else { return nil }
+        var reds = [Int](repeating: 0, count: 32 * 24), darks = reds
+        for y in y0..<y1 {
+            for x in x0..<x1 {
+                let i = (y * side + x) * 4
+                let r = Int(rgba[i]), g = Int(rgba[i + 1]), b = Int(rgba[i + 2])
+                let cell = (y - y0) * 32 / height * 24 + (x - x0) * 24 / width
+                if r - max(g, b) >= 40 {
+                    reds[cell] += 1
+                } else if max(r, g, b) <= 115, max(r, g, b) - min(r, g, b) <= 36, max(g, b) - r < 26 {
+                    darks[cell] += 1
+                }
+            }
+        }
+        // Never default to black when a red marking is present but ambiguous.
+        let red = reds.reduce(0, +) > area / 200
+        let cells = red ? reds : darks
+        let total = cells.reduce(0, +)
+        guard total >= area / 100, total <= area / 7, total * 3 <= cool else { return nil }
+        // Require one narrow, wide band of type across the frame. Reject
+        // scattered flecks, crossing cancels and near-solid rules.
+        var rows = [Int](repeating: 0, count: 32)
+        for i in cells.indices where cells[i] * 32 * 24 * 5 >= area {
+            rows[i / 24] |= 1 << (i % 24)
+        }
+        var found: Self?
+        var y = 1
+        while y < 31 {
+            guard rows[y].nonzeroBitCount >= 11 else { y += 1; continue }
+            let start = y
+            while y < 31 && rows[y].nonzeroBitCount >= 11 { y += 1 }
+            guard (2...6).contains(y - start) else { continue }
+            let band = rows[start..<y]
+            let count = cells[(start * 24)..<(y * 24)].reduce(0, +)
+            guard band.reduce(0, |).nonzeroBitCount >= 14,
+                  band.allSatisfy({ $0.nonzeroBitCount <= 21 }),
+                  count * 3 >= total, !red || count * 10 >= total * 7 else { continue }
+            guard found == nil else { return nil }
+            var mask = [UInt8](repeating: 0, count: 48)
+            for (row, bits) in band.enumerated() {
+                let offset = (red ? 0 : 24) + row * 3
+                for j in 0..<3 { mask[offset + j] = UInt8(truncatingIfNeeded: bits >> (8 * j)) }
+            }
+            found = Self(.overprint, start, y - 1, mask)
+        }
+        return found
+    }
+
     private static let size = 256
     static func measure(_ data: Data) -> Self? {
+        measureSurcharge(data) ?? measureOverprint(data)
+    }
+
+    private static func measureSurcharge(_ data: Data) -> Self? {
         let options = [kCGImageSourceCreateThumbnailFromImageAlways: true,
                        kCGImageSourceCreateThumbnailWithTransform: true,
                        kCGImageSourceThumbnailMaxPixelSize: 512] as CFDictionary
