@@ -1,5 +1,4 @@
 import PDFKit
-import Charts
 import SwiftUI
 import UIKit
 
@@ -8,7 +7,7 @@ struct ReportsView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var reportPDF: ReportPDF?
     @State private var isShowingWorldMap = false
-    @State private var columnVisibility: NavigationSplitViewVisibility = .all
+    @State private var navigation = StampSplitNavigation()
     @State private var errorMessage: String?
     @State private var generatingReportTitle: String?
     @State private var selectedReportCollectionIDs: Set<Int> = []
@@ -19,51 +18,29 @@ struct ReportsView: View {
     }
 
     var body: some View {
-        Group {
-            if horizontalSizeClass == .regular {
-                NavigationSplitView(columnVisibility: $columnVisibility) {
-                    reportList
-                        .navigationTitle("Reports & Charts")
-                        .navigationBarTitleDisplayMode(.inline)
-                        .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 360)
-                } detail: {
-                    if isShowingWorldMap {
-                        WorldMapView(records: rarityChartRecords) { country in
-                            appState.showBrowseCountry(country)
-                        }
-                    } else if let reportPDF {
-                        PDFReportPreview(url: reportPDF.url, title: reportPDF.title)
-                            .id(reportPDF.id)
-                    } else {
-                        ContentUnavailableView("Select a Report", systemImage: "doc.text.magnifyingglass")
-                            .navigationTitle("Report Preview")
-                            .navigationBarTitleDisplayMode(.inline)
-                    }
+        NavigationSplitView(columnVisibility: $navigation.visibility, preferredCompactColumn: $navigation.compactColumn) {
+            reportList
+                .navigationTitle("Reports & Charts")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar(horizontalSizeClass == .regular ? .visible : .hidden, for: .navigationBar)
+                .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: .infinity)
+        } detail: {
+            if isShowingWorldMap {
+                WorldMapView(records: rarityChartRecords) { country in
+                    appState.showBrowseCountry(country)
                 }
-                .navigationSplitViewStyle(.balanced)
+                .stampDetailNavigation($navigation, compact: horizontalSizeClass == .compact, title: "Reports")
+            } else if let reportPDF {
+                PDFReportPreview(url: reportPDF.url, title: reportPDF.title)
+                    .id(reportPDF.id)
+                    .stampDetailNavigation($navigation, compact: horizontalSizeClass == .compact, title: "Reports")
             } else {
-                NavigationStack {
-                    reportList
-                        .toolbar(.hidden, for: .navigationBar)
-                }
-                .fullScreenCover(item: $reportPDF) { report in
-                    NavigationStack {
-                        PDFReportPreview(url: report.url, title: report.title, showsDoneButton: true)
-                    }
-                }
-                .fullScreenCover(isPresented: $isShowingWorldMap) {
-                    NavigationStack {
-                        WorldMapView(
-                            records: rarityChartRecords,
-                            showsDoneButton: true
-                        ) { country in
-                            isShowingWorldMap = false
-                            appState.showBrowseCountry(country)
-                        }
-                    }
-                }
+                ContentUnavailableView("Select a Report", systemImage: "doc.text.magnifyingglass")
+                    .navigationTitle("Report Preview")
+                    .navigationBarTitleDisplayMode(.inline)
             }
         }
+        .stampSplitNavigation($navigation)
         .overlay {
             if let generatingReportTitle {
                 ReportGenerationOverlay(title: generatingReportTitle)
@@ -140,45 +117,6 @@ struct ReportsView: View {
 
             Section {
                 Button {
-                    reportPDF = nil
-                    isShowingWorldMap = true
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "globe.americas.fill")
-                            .font(.title2)
-                            .foregroundStyle(Color.stampTeal)
-                            .frame(width: 32)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Stamps Around the World")
-                                .font(.body.weight(.semibold))
-                                .foregroundStyle(.primary)
-                            Text(worldMapRowSubtitle)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-
-                        Spacer()
-
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.tertiary)
-                    }
-                    .padding(.vertical, 4)
-                }
-                .buttonStyle(.plain)
-                .disabled(!hasReportCollections)
-            }
-
-            Section {
-                RarityChartView(data: rarityChartData)
-                    .frame(height: 240)
-                    .padding(.vertical, 2)
-            }
-            .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
-
-            Section {
-                Button {
                     createReport(.mostValuable)
                 } label: {
                     Label("Most Valuable 25 Stamps", systemImage: "chart.line.uptrend.xyaxis")
@@ -228,13 +166,48 @@ struct ReportsView: View {
                 .disabled(!hasReportCollections || isGeneratingReport)
             }
 
-            if horizontalSizeClass != .regular {
-                Color.clear
-                    .frame(height: 150)
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+            Section {
+                Button {
+                    reportPDF = nil
+                    isShowingWorldMap = true
+                    navigation.showDetail()
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "globe.americas.fill")
+                            .font(.title3)
+                            .foregroundStyle(Color.stampTeal)
+                            .frame(width: 28)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            ViewThatFits(in: .horizontal) {
+                                Text("Stamps Around the World")
+                                    .font(.subheadline.weight(.semibold))
+                                    .fixedSize(horizontal: true, vertical: false)
+                                Text("Stamps Around the World")
+                                    .font(.footnote.weight(.semibold))
+                            }
+                            .foregroundStyle(.primary)
+                            Text(worldMapRowSubtitle)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!hasReportCollections)
             }
+
+            Section {
+                RarityChartView(data: rarityChartData)
+                    .padding(.vertical, 10)
+            }
+            .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
         }
         .contentMargins(.top, 0, for: .scrollContent)
         .listSectionSpacing(.compact)
@@ -378,6 +351,7 @@ struct ReportsView: View {
                 }
                 let url = try kind.export(records: records, albums: appState.stampAlbums)
                 reportPDF = ReportPDF(url: url, title: kind.title)
+                navigation.showDetail()
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -424,85 +398,95 @@ struct ReportsView: View {
 
 private struct RarityChartView: View {
     let data: [RarityChartDataPoint]
-    @State private var selectedRarity: Int?
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Rarity Chart")
+                .font(.headline)
+
             if data.isEmpty {
                 Text("No rarity data available.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                Chart(data) { item in
-                    BarMark(
-                        x: .value("Rarity", item.rarity),
-                        y: .value("Percentage", item.percentage),
-                        width: .fixed(24)
-                    )
-                    .foregroundStyle(item.rarity == selectedRarity ? Color.stampBlue : .green)
-                    .annotation(position: .top) {
-                        Text(item.formattedTotalValue)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    }
+                ViewThatFits(in: .horizontal) {
+                    columns
+                    stackedRows
                 }
-                .chartXScale(domain: 0.5...10.5)
-                .chartYScale(domain: 0...100)
-                .chartXAxis {
-                    AxisMarks(values: Array(1...10)) { value in
-                        AxisGridLine()
-                        AxisTick()
-                        if let rarity = value.as(Int.self) {
-                            AxisValueLabel {
-                                Text("\(rarity)")
-                                    .offset(x: -6)
-                            }
-                        }
-                    }
-                }
-                .chartYAxis {
-                    AxisMarks(values: [0, 25, 50, 75, 100]) { value in
-                        AxisGridLine()
-                        AxisTick()
-                        if let percentage = value.as(Int.self) {
-                            AxisValueLabel {
-                                Text("\(percentage)%")
-                            }
-                        }
-                    }
-                }
-                .chartXAxisLabel("Rarity")
-                .chartYAxisLabel("Percentage")
-                .chartXSelection(value: $selectedRarity)
-            }
-
-            Text("Rarity Chart")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .padding(.leading, 2)
-
-            Text("press chart bar for details")
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                .padding(.trailing, 4)
-                .padding(.bottom, 2)
-
-            if let selectedRarity,
-               let selectedData = data.first(where: { $0.rarity == selectedRarity }) {
-                RarityChartDetailPopup(data: selectedData) {
-                    self.selectedRarity = nil
-                }
-                .padding(.top, 22)
-                .padding(.leading, 2)
-                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topLeading)))
-                .zIndex(1)
+                .monospacedDigit()
             }
         }
-        .animation(.snappy(duration: 0.18), value: selectedRarity)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // Keep each amount in its own column. With long currency amounts or
+    // large type, switch the entire chart to labelled rows before truncating.
+    private var columns: some View {
+        Grid(horizontalSpacing: 10, verticalSpacing: 14) {
+            GridRow {
+                Text("Rarity")
+                Text("Stamps")
+                Text("Percentage")
+                    .gridColumnAlignment(.leading)
+                Text("Total Value")
+                    .gridColumnAlignment(.trailing)
+            }
+            .font(.caption.weight(.medium))
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
+
+            ForEach(data) { item in
+                GridRow {
+                    Text("\(item.rarity)")
+                        .fontWeight(.semibold)
+                    Text("\(item.stampCount)")
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.formattedPercentage)
+                            .font(.caption)
+                        bar(item)
+                    }
+                    Text(item.formattedTotalValue)
+                }
+                .font(.subheadline)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text("Rarity \(item.rarity)"))
+                .accessibilityValue("\(Text("Stamps")) \(item.stampCount), \(item.formattedPercentage), \(Text("Total Value")) \(item.formattedTotalValue)")
+            }
+        }
+        .lineLimit(1)
+    }
+
+    private var stackedRows: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(data) { item in
+                if item.id != data.first?.id { Divider() }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Rarity \(item.rarity)")
+                        .font(.subheadline.weight(.semibold))
+                    LabeledContent("Stamps", value: item.stampCount.formatted())
+                    LabeledContent("Percentage", value: item.formattedPercentage)
+                    bar(item)
+                    LabeledContent("Total Value", value: item.formattedTotalValue)
+                }
+                .font(.footnote)
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    private func bar(_ item: RarityChartDataPoint) -> some View {
+        let fraction = CGFloat(min(max(item.percentage / 100, 0), 1))
+        return Capsule()
+            .fill(.secondary.opacity(0.18))
+            .overlay(alignment: .leading) {
+                GeometryReader { bounds in
+                    Capsule()
+                        .fill(Color.stampTeal)
+                        .frame(width: bounds.size.width * fraction)
+                }
+            }
+            .frame(height: 8)
+            .accessibilityHidden(true)
     }
 }
 
@@ -515,57 +499,11 @@ private struct RarityChartDataPoint: Identifiable {
     var id: Int { rarity }
 
     var formattedPercentage: String {
-        percentage.formatted(.number.precision(.fractionLength(2))) + "%"
+        (percentage / 100).formatted(.percent.precision(.fractionLength(2)))
     }
 
     var formattedTotalValue: String {
         CurrencyValueService.formattedCurrency(totalValue)
-    }
-}
-
-private struct RarityChartDetailPopup: View {
-    let data: RarityChartDataPoint
-    let dismiss: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text("Rarity \(data.rarity)")
-                    .font(.caption.weight(.semibold))
-                Spacer(minLength: 8)
-                Button(action: dismiss) {
-                    Image(systemName: "xmark")
-                        .font(.caption2.weight(.bold))
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-            }
-
-            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
-                GridRow {
-                    Text("Stamps")
-                    Text("\(data.stampCount)")
-                }
-                GridRow {
-                    Text("Percentage")
-                    Text(data.formattedPercentage)
-                }
-                GridRow {
-                    Text("Total Value")
-                    Text(data.formattedTotalValue)
-                }
-            }
-            .font(.caption2)
-        }
-        .padding(10)
-        .frame(width: 160)
-        .background(.regularMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .stroke(Color.primary.opacity(0.12), lineWidth: 1)
-        }
-        .shadow(color: .black.opacity(0.18), radius: 10, x: 0, y: 4)
     }
 }
 
@@ -653,24 +591,14 @@ private struct ReportPDF: Identifiable {
 }
 
 private struct PDFReportPreview: View {
-    @Environment(\.dismiss) private var dismiss
     let url: URL
     let title: String
 
-    var showsDoneButton = false
-
     var body: some View {
         PDFKitView(url: url)
-            .ignoresSafeArea(edges: showsDoneButton ? .bottom : [])
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if showsDoneButton {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button("Done") { dismiss() }
-                    }
-                }
-
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
                         printPDF()

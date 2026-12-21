@@ -5,9 +5,11 @@ import SwiftUI
 import UIKit
 
 struct ImagePicker: UIViewControllerRepresentable {
-    enum Source {
+    enum Source: Identifiable {
         case camera
         case photoLibrary
+
+        var id: Self { self }
 
         var uiSourceType: UIImagePickerController.SourceType {
             switch self {
@@ -29,9 +31,8 @@ struct ImagePicker: UIViewControllerRepresentable {
     let source: Source
     @Binding var image: UIImage?
     let saveCameraCapturesToPhotoLibrary: Bool
-    // The full photo is used to find stamps; the framed photo remains the single-stamp preview.
-    var onFrontPhoto: ((_ fullPhoto: UIImage, _ framedPhoto: UIImage) -> Void)?
     var captureMode: CaptureMode = .identification
+    var cameraSide: StampPhotoSide?
     @Environment(\.dismiss) private var dismiss
 
     func makeUIViewController(context: Context) -> UIViewController {
@@ -39,8 +40,9 @@ struct ImagePicker: UIViewControllerRepresentable {
             return StampCameraViewController(
                 saveCapturesToPhotoLibrary: saveCameraCapturesToPhotoLibrary,
                 captureMode: captureMode,
-                onImage: { fullPhoto, framedPhoto in
-                    receive(fullPhoto: fullPhoto, framedPhoto: framedPhoto)
+                side: cameraSide,
+                onImage: { framedPhoto, _ in
+                    image = framedPhoto
                     dismiss()
                 },
                 onCancel: {
@@ -58,14 +60,6 @@ struct ImagePicker: UIViewControllerRepresentable {
 
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
 
-    private func receive(fullPhoto: UIImage, framedPhoto: UIImage) {
-        if let onFrontPhoto {
-            onFrontPhoto(fullPhoto, framedPhoto)
-        } else {
-            image = framedPhoto
-        }
-    }
-
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
     }
@@ -79,8 +73,7 @@ struct ImagePicker: UIViewControllerRepresentable {
 
         func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
             if let picked = (info[.originalImage] ?? info[.editedImage]) as? UIImage {
-                let photo = picked.normalizedForStampCapture()
-                parent.receive(fullPhoto: photo, framedPhoto: photo)
+                parent.image = picked.normalizedForStampCapture()
             }
             parent.dismiss()
         }
@@ -91,15 +84,54 @@ struct ImagePicker: UIViewControllerRepresentable {
     }
 }
 
+// Identify owns its camera inside the tab. Other tools still present ImagePicker modally.
+struct IdentifyCamera: UIViewControllerRepresentable {
+    let side: StampPhotoSide
+    let saveCapturesToPhotoLibrary: Bool
+    let onImage: (_ photo: UIImage, _ allowsMultiple: Bool) -> Void
+    let onPhotos: () -> Void
+    let onUnavailable: () -> Void
+    let onCancel: () -> Void
+
+    func makeUIViewController(context: Context) -> UIViewController {
+        StampCameraViewController(
+            saveCapturesToPhotoLibrary: saveCapturesToPhotoLibrary,
+            captureMode: .identification,
+            side: side,
+            onPhotos: onPhotos,
+            onUnavailable: onUnavailable,
+            onImage: onImage,
+            onCancel: onCancel
+        )
+    }
+
+    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
+}
+
+private final class CameraControlsView: UIView {
+    // With controls over the preview, let touches between buttons pass
+    // through to the draggable guide and tap-to-focus gesture.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let target = super.hitTest(point, with: event)
+        return target === self ? nil : target
+    }
+}
+
 private final class StampCameraViewController: UIViewController, AVCapturePhotoCaptureDelegate {
     private let session = AVCaptureSession()
     private let photoOutput = AVCapturePhotoOutput()
     private let sessionQueue = DispatchQueue(label: "StampCameraSessionQueue")
     private let saveCapturesToPhotoLibrary: Bool
     private let captureMode: ImagePicker.CaptureMode
-    private let onImage: (UIImage, UIImage) -> Void
+    private let side: StampPhotoSide?
+    private let onPhotos: (() -> Void)?
+    private let onUnavailable: () -> Void
+    private let onImage: (UIImage, Bool) -> Void
     private let onCancel: () -> Void
+    private let previewView = UIView()
+    private let controlsView = CameraControlsView()
     private var previewLayer: AVCaptureVideoPreviewLayer?
+    private var captureFrames: [Int64: StampCaptureFrame] = [:]
     private var videoDevice: AVCaptureDevice?
     private let framingOverlayView = StampCameraFramingOverlayView()
     private let instructionLabel = UILabel()
@@ -118,6 +150,8 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
     private let flatnessLevelView = StampCameraFlatnessLevelView()
     private let levelFeedbackGenerator = UIImpactFeedbackGenerator(style: .light)
     private var wasCameraLevel = false
+    private var isCapturing = false
+    private var hasLeftCamera = false
 
     private var showsFlatnessLevel: Bool {
         true
@@ -126,11 +160,17 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
     init(
         saveCapturesToPhotoLibrary: Bool,
         captureMode: ImagePicker.CaptureMode,
-        onImage: @escaping (UIImage, UIImage) -> Void,
+        side: StampPhotoSide? = nil,
+        onPhotos: (() -> Void)? = nil,
+        onUnavailable: (() -> Void)? = nil,
+        onImage: @escaping (UIImage, Bool) -> Void,
         onCancel: @escaping () -> Void
     ) {
         self.saveCapturesToPhotoLibrary = saveCapturesToPhotoLibrary
         self.captureMode = captureMode
+        self.side = side
+        self.onPhotos = onPhotos
+        self.onUnavailable = onUnavailable ?? onCancel
         self.onImage = onImage
         self.onCancel = onCancel
         super.init(nibName: nil, bundle: nil)
@@ -158,6 +198,8 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
+        view.addSubview(previewView)
+        view.addSubview(controlsView)
         configureControls()
         configureTapToFocus()
         NotificationCenter.default.addObserver(
@@ -172,13 +214,32 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        previewLayer?.frame = view.bounds
-        framingOverlayView.frame = view.bounds
+        var panels: StampPhotoPanels?
+        #if compiler(>=6.4)
+        if #available(iOS 27.1, *), let fold = view.reservedRegions(kind: .division).first {
+            panels = StampPhotoPanels(bounds: view.bounds, division: fold.frame)
+        }
+        #endif
+        previewView.frame = panels?.photo ?? view.bounds
+        controlsView.frame = panels?.controls ?? view.bounds
+        framingOverlayView.controlsAreSeparate = panels != nil
+        if side != nil, panels == nil {
+            // The tab bar and the instruction's translated height both affect the
+            // usable frame. Keep the corners out from under the hint and zoom bar.
+            controlsView.layoutIfNeeded()
+            let top = instructionLabel.frame.maxY + 10
+            let bottom = zoomControlBackground.frame.minY - 10
+            framingOverlayView.captureArea = bottom - top >= 100 ? top...bottom : nil
+        } else {
+            framingOverlayView.captureArea = nil
+        }
+        previewLayer?.frame = previewView.bounds
         updatePreviewOrientation()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        hasLeftCamera = true
         motionManager.stopDeviceMotionUpdates()
         lightStatusHideWorkItem?.cancel()
         if lightMode == .torch {
@@ -201,11 +262,14 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
             configureSessionAndStart()
         case .notDetermined:
             AVCaptureDevice.requestAccess(for: .video) { [weak self] isGranted in
-                guard isGranted else {
-                    DispatchQueue.main.async { self?.onCancel() }
-                    return
+                DispatchQueue.main.async {
+                    guard let self, !self.hasLeftCamera else { return }
+                    if isGranted {
+                        self.configureSessionAndStart()
+                    } else {
+                        self.onCancel()
+                    }
                 }
-                self?.configureSessionAndStart()
             }
         default:
             onCancel()
@@ -223,7 +287,9 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
                   session.canAddInput(input),
                   session.canAddOutput(photoOutput) else {
                 session.commitConfiguration()
-                DispatchQueue.main.async { self.onCancel() }
+                DispatchQueue.main.async {
+                    if !self.hasLeftCamera { self.onUnavailable() }
+                }
                 return
             }
 
@@ -244,8 +310,8 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
             DispatchQueue.main.async {
                 let layer = AVCaptureVideoPreviewLayer(session: self.session)
                 layer.videoGravity = .resizeAspectFill
-                layer.frame = self.view.bounds
-                self.view.layer.insertSublayer(layer, at: 0)
+                layer.frame = self.previewView.bounds
+                self.previewView.layer.insertSublayer(layer, at: 0)
                 self.previewLayer = layer
                 self.updatePreviewOrientation()
             }
@@ -298,7 +364,7 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
 
     private func configureTapToFocus() {
         let tapGesture = UITapGestureRecognizer(target: self, action: #selector(focusOnTap(_:)))
-        view.addGestureRecognizer(tapGesture)
+        previewView.addGestureRecognizer(tapGesture)
     }
 
     private func configureZoom(for camera: AVCaptureDevice) {
@@ -420,7 +486,12 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
 
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         switch captureMode {
-        case .identification: titleLabel.text = String(localized: "Identify a stamp")
+        case .identification:
+            switch side {
+            case .front: titleLabel.text = String(localized: "Identify Stamps")
+            case .back: titleLabel.text = String(localized: "Photograph the Back")
+            case nil: titleLabel.text = String(localized: "Identify a stamp")
+            }
         case .centering: titleLabel.text = String(localized: "Measure Centering")
         case .separator: titleLabel.text = String(localized: "Stamp Separator")
         case .perforation: titleLabel.text = String(localized: "Perforation Gauge")
@@ -453,7 +524,7 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
         lightStatusBackground.contentView.addSubview(lightStatusLabel)
 
         instructionLabel.translatesAutoresizingMaskIntoConstraints = false
-        instructionLabel.numberOfLines = usesFullPhoto ? 2 : 1
+        instructionLabel.numberOfLines = usesFullPhoto || side != nil ? 2 : 1
         instructionLabel.textColor = .white
         instructionLabel.font = .systemFont(ofSize: 13, weight: .semibold)
         instructionLabel.textAlignment = .center
@@ -500,62 +571,89 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
         flatnessLevelView.translatesAutoresizingMaskIntoConstraints = false
         flatnessLevelView.isHidden = !showsFlatnessLevel
 
-        view.addSubview(framingOverlayView)
-        view.addSubview(flatnessLevelView)
-        view.addSubview(titleLabel)
-        view.addSubview(cancelButton)
-        view.addSubview(lightButton)
-        view.addSubview(frameShapeControl)
-        view.addSubview(lightStatusBackground)
-        view.addSubview(zoomControlBackground)
-        view.addSubview(zoomSlider)
-        view.addSubview(zoomValueLabel)
-        view.addSubview(instructionLabel)
-        view.addSubview(controlsBackgroundView)
-        view.addSubview(shutterButton)
+        previewView.addSubview(framingOverlayView)
+        previewView.addSubview(flatnessLevelView)
+        controlsView.addSubview(titleLabel)
+        controlsView.addSubview(cancelButton)
+        controlsView.addSubview(lightButton)
+        controlsView.addSubview(frameShapeControl)
+        controlsView.addSubview(lightStatusBackground)
+        controlsView.addSubview(zoomControlBackground)
+        controlsView.addSubview(zoomSlider)
+        controlsView.addSubview(zoomValueLabel)
+        controlsView.addSubview(instructionLabel)
+        controlsView.addSubview(controlsBackgroundView)
+        controlsView.addSubview(shutterButton)
+
+        if let onPhotos {
+            var config = UIButton.Configuration.plain()
+            config.image = UIImage(systemName: "photo.on.rectangle")
+            config.title = String(localized: "Photos")
+            config.imagePlacement = .top
+            config.imagePadding = 5
+            config.baseForegroundColor = .white
+            config.contentInsets = .zero
+            config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+                var updated = attributes
+                updated.font = .systemFont(ofSize: 14, weight: .medium)
+                return updated
+            }
+            let photos = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
+                guard let self, !self.isCapturing else { return }
+                onPhotos()
+            })
+            photos.translatesAutoresizingMaskIntoConstraints = false
+            controlsView.addSubview(photos)
+            NSLayoutConstraint.activate([
+                photos.leadingAnchor.constraint(equalTo: controlsBackgroundView.leadingAnchor, constant: 4),
+                photos.trailingAnchor.constraint(equalTo: shutterButton.leadingAnchor, constant: -4),
+                photos.centerYAnchor.constraint(equalTo: shutterButton.centerYAnchor),
+                photos.heightAnchor.constraint(equalToConstant: 68)
+            ])
+        }
 
         NSLayoutConstraint.activate([
-            framingOverlayView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            framingOverlayView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            framingOverlayView.topAnchor.constraint(equalTo: view.topAnchor),
-            framingOverlayView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            framingOverlayView.leadingAnchor.constraint(equalTo: previewView.leadingAnchor),
+            framingOverlayView.trailingAnchor.constraint(equalTo: previewView.trailingAnchor),
+            framingOverlayView.topAnchor.constraint(equalTo: previewView.topAnchor),
+            framingOverlayView.bottomAnchor.constraint(equalTo: previewView.bottomAnchor),
 
-            flatnessLevelView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            flatnessLevelView.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: -20),
+            flatnessLevelView.centerXAnchor.constraint(equalTo: previewView.centerXAnchor),
+            flatnessLevelView.centerYAnchor.constraint(equalTo: previewView.centerYAnchor, constant: -20),
             flatnessLevelView.widthAnchor.constraint(equalToConstant: 120),
             flatnessLevelView.heightAnchor.constraint(equalToConstant: 112),
 
             shutterButton.widthAnchor.constraint(equalToConstant: 88),
             shutterButton.heightAnchor.constraint(equalToConstant: 88),
-            shutterButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            shutterButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -28),
+            shutterButton.centerXAnchor.constraint(equalTo: controlsView.centerXAnchor),
+            shutterButton.bottomAnchor.constraint(equalTo: controlsView.safeAreaLayoutGuide.bottomAnchor, constant: -28),
 
-            controlsBackgroundView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 40),
-            controlsBackgroundView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -40),
-            controlsBackgroundView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -28),
+            controlsBackgroundView.leadingAnchor.constraint(equalTo: controlsView.safeAreaLayoutGuide.leadingAnchor, constant: 40),
+            controlsBackgroundView.trailingAnchor.constraint(equalTo: controlsView.safeAreaLayoutGuide.trailingAnchor, constant: -40),
+            controlsBackgroundView.bottomAnchor.constraint(equalTo: controlsView.safeAreaLayoutGuide.bottomAnchor, constant: -28),
             controlsBackgroundView.heightAnchor.constraint(equalToConstant: 92),
 
             cancelButton.widthAnchor.constraint(equalToConstant: 48),
             cancelButton.heightAnchor.constraint(equalToConstant: 48),
-            cancelButton.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 20),
-            cancelButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 16),
+            cancelButton.leadingAnchor.constraint(equalTo: controlsView.safeAreaLayoutGuide.leadingAnchor, constant: 20),
+            cancelButton.topAnchor.constraint(equalTo: controlsView.safeAreaLayoutGuide.topAnchor, constant: 16),
 
             lightButton.widthAnchor.constraint(equalToConstant: 44),
             lightButton.heightAnchor.constraint(equalToConstant: 44),
-            lightButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -20),
+            lightButton.trailingAnchor.constraint(equalTo: controlsView.safeAreaLayoutGuide.trailingAnchor, constant: -20),
             lightButton.centerYAnchor.constraint(equalTo: cancelButton.centerYAnchor),
 
-            titleLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            titleLabel.centerXAnchor.constraint(equalTo: controlsView.centerXAnchor),
             titleLabel.centerYAnchor.constraint(equalTo: cancelButton.centerYAnchor),
             titleLabel.leadingAnchor.constraint(greaterThanOrEqualTo: cancelButton.trailingAnchor, constant: 8),
             titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: lightButton.leadingAnchor, constant: -8),
 
-            frameShapeControl.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            frameShapeControl.centerXAnchor.constraint(equalTo: controlsView.centerXAnchor),
             frameShapeControl.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 26),
             frameShapeControl.widthAnchor.constraint(equalToConstant: 232),
             frameShapeControl.heightAnchor.constraint(equalToConstant: 32),
 
-            lightStatusBackground.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            lightStatusBackground.centerXAnchor.constraint(equalTo: controlsView.centerXAnchor),
             lightStatusBackground.bottomAnchor.constraint(equalTo: zoomControlBackground.topAnchor, constant: -10),
             lightStatusBackground.heightAnchor.constraint(equalToConstant: 30),
 
@@ -565,7 +663,7 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
 
             zoomControlBackground.widthAnchor.constraint(equalToConstant: 260),
             zoomControlBackground.heightAnchor.constraint(equalToConstant: 44),
-            zoomControlBackground.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            zoomControlBackground.centerXAnchor.constraint(equalTo: controlsView.centerXAnchor),
             zoomControlBackground.bottomAnchor.constraint(equalTo: controlsBackgroundView.topAnchor, constant: -12),
 
             zoomSlider.leadingAnchor.constraint(equalTo: zoomControlBackground.leadingAnchor, constant: 16),
@@ -577,10 +675,10 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
             zoomValueLabel.centerYAnchor.constraint(equalTo: zoomControlBackground.centerYAnchor),
             zoomValueLabel.widthAnchor.constraint(equalToConstant: 44),
 
-            instructionLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            instructionLabel.centerXAnchor.constraint(equalTo: controlsView.centerXAnchor),
             instructionLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 188),
-            instructionLabel.leadingAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 20),
-            instructionLabel.trailingAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -20),
+            instructionLabel.leadingAnchor.constraint(greaterThanOrEqualTo: controlsView.safeAreaLayoutGuide.leadingAnchor, constant: 20),
+            instructionLabel.trailingAnchor.constraint(lessThanOrEqualTo: controlsView.safeAreaLayoutGuide.trailingAnchor, constant: -20),
             instructionLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 32)
         ])
 
@@ -621,7 +719,15 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
     }
 
     private func updateInstructionText(for shape: StampCameraFrameShape) {
-        instructionLabel.text = shape.instructionText
+        if side == .back, !shape.usesFramingGuide {
+            instructionLabel.text = String(localized: "Keep all four edges of the back in view")
+        } else if let side, shape.usesFramingGuide {
+            instructionLabel.text = side == .front
+                ? String(localized: "Fit the entire front in the frame")
+                : String(localized: "Fit the entire back in the frame")
+        } else {
+            instructionLabel.text = shape.instructionText
+        }
     }
 
     @objc private func zoomChanged(_ sender: UISlider) {
@@ -648,7 +754,7 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
     }
 
     @objc private func focusOnTap(_ gesture: UITapGestureRecognizer) {
-        let location = gesture.location(in: view)
+        let location = gesture.location(in: previewView)
         guard let previewLayer else { return }
         focus(at: previewLayer.captureDevicePointConverted(fromLayerPoint: location))
     }
@@ -670,7 +776,7 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
 
         if announceStatus {
             UISelectionFeedbackGenerator().selectionChanged()
-            showLightStatus(mode.statusText)
+            showCameraStatus(mode.statusText)
         }
 
         let shouldEnableTorch = mode == .torch
@@ -684,7 +790,7 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
                     self.lightMode = fallbackMode
                     self.updateLightButtonAppearance()
                     if announceStatus {
-                        self.showLightStatus(fallbackMode.statusText)
+                        self.showCameraStatus(fallbackMode.statusText)
                     }
                 }
             }
@@ -709,7 +815,7 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
         }
     }
 
-    private func showLightStatus(_ text: String) {
+    private func showCameraStatus(_ text: String) {
         lightStatusHideWorkItem?.cancel()
         lightStatusLabel.text = text
         UIView.animate(withDuration: 0.18) {
@@ -736,6 +842,24 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
     }
 
     @objc private func capturePhoto() {
+        guard !isCapturing, photoOutput.connection(with: .video)?.isActive == true else { return }
+        view.layoutIfNeeded()
+        let frame: StampCaptureFrame
+        if captureMode == .identification {
+            guard let previewLayer, !previewLayer.bounds.isEmpty else {
+                showCameraStatus(String(localized: "Retake Photo"))
+                return
+            }
+            if framingOverlayView.frameShape.usesFramingGuide {
+                let guide = previewLayer.convert(framingOverlayView.framingRect, from: framingOverlayView.layer)
+                frame = .guide(guide, preview: previewLayer.bounds)
+            } else {
+                frame = .fullCanvas(preview: previewLayer.bounds)
+            }
+        } else {
+            frame = .unframedTool
+        }
+        isCapturing = true
         let settings = AVCapturePhotoSettings()
         if lightMode == .flash, photoOutput.supportedFlashModes.contains(.on) {
             settings.flashMode = .on
@@ -745,10 +869,13 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
         if let connection = photoOutput.connection(with: .video), connection.isVideoOrientationSupported {
             connection.videoOrientation = currentVideoOrientation
         }
+        // A subsequent rotation or frame change must not affect this exposure.
+        captureFrames[settings.uniqueID] = frame
         photoOutput.capturePhoto(with: settings, delegate: self)
     }
 
     @objc private func cancel() {
+        guard !isCapturing else { return }
         onCancel()
     }
 
@@ -771,54 +898,37 @@ private final class StampCameraViewController: UIViewController, AVCapturePhotoC
     }
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
+        let id = photo.resolvedSettings.uniqueID
         guard error == nil,
               let data = photo.fileDataRepresentation(),
               let image = UIImage(data: data) else {
+            DispatchQueue.main.async {
+                self.isCapturing = false
+                self.captureFrames[id] = nil
+            }
             return
         }
 
-        if saveCapturesToPhotoLibrary {
-            savePhotoToLibrary(data)
-        }
-
-        let normalizedImage = image.normalizedForStampCapture()
+        let normalized = image.normalizedForStampCapture()
         DispatchQueue.main.async {
-            let framed = self.captureMode == .identification
-                ? self.cropImageToFramingGuide(normalizedImage) : normalizedImage
-            self.onImage(normalizedImage, framed)
-        }
-    }
-
-    private func cropImageToFramingGuide(_ image: UIImage) -> UIImage {
-        guard framingOverlayView.frameShape.usesFramingGuide else { return image }
-        guard let previewLayer else { return image }
-        let guideRect = framingOverlayView.framingRect
-        let previewBounds = previewLayer.bounds
-        let scale = max(
-            previewBounds.width / image.size.width,
-            previewBounds.height / image.size.height
-        )
-        let scaledImageSize = CGSize(
-            width: image.size.width * scale,
-            height: image.size.height * scale
-        )
-        let imageOriginInPreview = CGPoint(
-            x: (previewBounds.width - scaledImageSize.width) / 2,
-            y: (previewBounds.height - scaledImageSize.height) / 2
-        )
-        let imageCropRect = CGRect(
-            x: (guideRect.minX - imageOriginInPreview.x) / scale,
-            y: (guideRect.minY - imageOriginInPreview.y) / scale,
-            width: guideRect.width / scale,
-            height: guideRect.height / scale
-        )
-        return image.croppedToImageRect(imageCropRect) ?? image
-    }
-
-    private func savePhotoToLibrary(_ data: Data) {
-        PHPhotoLibrary.shared().performChanges {
-            let request = PHAssetCreationRequest.forAsset()
-            request.addResource(with: .photo, data: data, options: nil)
+            guard !self.hasLeftCamera else { return }
+            guard let frame = self.captureFrames.removeValue(forKey: id),
+                  let photo = frame.image(from: normalized) else {
+                // Never substitute an uncropped photo when the guide is unavailable.
+                self.isCapturing = false
+                self.showCameraStatus(String(localized: "Retake Photo"))
+                return
+            }
+            if self.saveCapturesToPhotoLibrary {
+                PHPhotoLibrary.shared().performChanges {
+                    if case .unframedTool = frame {
+                        PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: nil)
+                    } else {
+                        PHAssetChangeRequest.creationRequestForAsset(from: photo)
+                    }
+                }
+            }
+            self.onImage(photo, frame.allowsMultiple)
         }
     }
 }
@@ -1021,31 +1131,47 @@ private final class StampCameraFrameShapeControl: UIControl {
 private final class StampCameraFramingOverlayView: UIView {
     private let dimmingLayer = CAShapeLayer()
     private let cornerLayer = CAShapeLayer()
-    private var customFramingRect: CGRect?
-    private var previousBoundsSize: CGSize = .zero
+    private var customGuide: (rect: CGRect, area: CGRect)?
+    var controlsAreSeparate = false {
+        didSet { if oldValue != controlsAreSeparate { setNeedsLayout() } }
+    }
+    var captureArea: ClosedRange<CGFloat>? {
+        didSet { if oldValue != captureArea { setNeedsLayout() } }
+    }
     private var dragMode: DragMode?
     private var dragStartRect: CGRect = .zero
     var frameShape: StampCameraFrameShape = .saved {
         didSet {
             frameShape.save()
-            customFramingRect = nil
+            customGuide = nil
             setNeedsLayout()
         }
     }
 
     var framingRect: CGRect {
         guard frameShape.usesFramingGuide else { return bounds }
-        if let customFramingRect {
-            return customFramingRect
-        }
+        guard let customGuide else { return defaultFramingRect }
+        return Self.projectGuide(customGuide.rect, from: customGuide.area, to: guideAreaRect)
+    }
 
-        return defaultFramingRect
+    // Reproject from the last user adjustment, never from an intermediate
+    // layout pass. Center and size are relative to the usable viewfinder.
+    static func projectGuide(_ rect: CGRect, from old: CGRect, to new: CGRect) -> CGRect {
+        guard !old.isEmpty, !new.isEmpty else { return rect }
+        let scale = min(new.width / old.width, new.height / old.height)
+        let width = rect.width * scale
+        let height = rect.height * scale
+        return CGRect(
+            x: new.minX + (rect.midX - old.minX) / old.width * new.width - width / 2,
+            y: new.minY + (rect.midY - old.minY) / old.height * new.height - height / 2,
+            width: width, height: height
+        ).clamped(to: new)
     }
 
     private var defaultFramingRect: CGRect {
         let guideArea = guideAreaRect
         let maxSize = CGSize(
-            width: max(guideArea.width * 0.9, 180),
+            width: guideArea.width * 0.9,
             height: guideArea.height
         )
         let guideSize = fittedSize(for: frameShape.aspectRatio, in: maxSize)
@@ -1057,15 +1183,11 @@ private final class StampCameraFramingOverlayView: UIView {
     }
 
     private var guideAreaRect: CGRect {
-        let topLimit = safeAreaInsets.top + 116
-        let bottomLimit = bounds.height - safeAreaInsets.bottom - 142
-        let availableHeight = max(bottomLimit - topLimit, 180)
-        return CGRect(
-            x: bounds.width * 0.05,
-            y: topLimit,
-            width: bounds.width * 0.9,
-            height: availableHeight
-        )
+        let safe = bounds.inset(by: safeAreaInsets)
+        let top = captureArea.map { $0.lowerBound - safe.minY } ?? (controlsAreSeparate ? 20 : min(116, safe.height * 0.3))
+        let bottom = captureArea.map { safe.maxY - $0.upperBound } ?? (controlsAreSeparate ? 20 : min(142, safe.height * 0.36))
+        return CGRect(x: safe.minX + safe.width * 0.05, y: safe.minY + top,
+                      width: max(1, safe.width * 0.9), height: max(1, safe.height - top - bottom))
     }
 
     override init(frame: CGRect) {
@@ -1080,10 +1202,6 @@ private final class StampCameraFramingOverlayView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        if previousBoundsSize != .zero, previousBoundsSize != bounds.size {
-            customFramingRect = nil
-        }
-        previousBoundsSize = bounds.size
         updatePaths()
     }
 
@@ -1160,13 +1278,15 @@ private final class StampCameraFramingOverlayView: UIView {
             dragMode = dragMode(at: location, in: dragStartRect)
         case .changed:
             guard let dragMode else { return }
+            let rect: CGRect
             switch dragMode {
             case .move:
                 let translation = gesture.translation(in: self)
-                customFramingRect = dragStartRect.offsetBy(dx: translation.x, dy: translation.y).clamped(to: guideAreaRect)
+                rect = dragStartRect.offsetBy(dx: translation.x, dy: translation.y).clamped(to: guideAreaRect)
             case .resize(let handle):
-                customFramingRect = resizedRect(from: dragStartRect, handle: handle, location: location)
+                rect = resizedRect(from: dragStartRect, handle: handle, location: location)
             }
+            customGuide = (rect, guideAreaRect)
             setNeedsLayout()
         case .ended, .cancelled, .failed:
             dragMode = nil
@@ -1314,43 +1434,6 @@ private extension CGRect {
             width: resolvedWidth,
             height: resolvedHeight
         )
-    }
-}
-
-private extension UIImage {
-    func normalizedForStampCapture() -> UIImage {
-        guard imageOrientation != .up else { return self }
-
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = scale
-        let renderer = UIGraphicsImageRenderer(size: size, format: format)
-
-        return renderer.image { _ in
-            draw(in: CGRect(origin: .zero, size: size))
-        }
-    }
-
-    func croppedToImageRect(_ imageRect: CGRect) -> UIImage? {
-        guard let cgImage else { return nil }
-        let pixelWidth = CGFloat(cgImage.width)
-        let pixelHeight = CGFloat(cgImage.height)
-        let cropRect = CGRect(
-            x: imageRect.minX * scale,
-            y: imageRect.minY * scale,
-            width: imageRect.width * scale,
-            height: imageRect.height * scale
-        )
-        .integral
-        .intersection(CGRect(x: 0, y: 0, width: pixelWidth, height: pixelHeight))
-
-        guard !cropRect.isNull,
-              cropRect.width > 1,
-              cropRect.height > 1,
-              let croppedCGImage = cgImage.cropping(to: cropRect) else {
-            return nil
-        }
-
-        return UIImage(cgImage: croppedCGImage, scale: scale, orientation: .up)
     }
 }
 

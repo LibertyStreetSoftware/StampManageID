@@ -4,13 +4,17 @@ import UIKit
 import Vision
 
 enum StampImageSegmenter {
-    /// A nonempty result is a complete set of separate crops, suitable for routing to Bulk ID.
-    /// Do not use interior artwork rectangles or return a partial set when the outlines are ambiguous.
+    /// Return separate whole stamps for Bulk ID. Ignore cut-off stamps on album pages
+    /// and keep a single piece of paper intact even when it contains multiple designs.
     static func automaticallySeparatedImages(from image: UIImage) throws -> [UIImage] {
         try autoreleasepool {
             try Task.checkCancellation()
-            let source = image.normalizedForSegmentation().resizedForSegmentation(maxDimension: segmentationMaxDimension)
+            let original = image.normalizedForSegmentation()
+            let source = original.resizedForSegmentation(maxDimension: segmentationMaxDimension)
             guard let cgImage = source.cgImage, let page = SeparatorPage(image: cgImage, cameraBackdrop: true) else { return [] }
+            let album = try page.albumCrops(from: source, original: original)
+            if album.count >= 2 { return album }
+
             let components = connectedComponents(in: page.closedMask, width: page.width, height: page.height)
             let minimumSide = max(18, CGFloat(min(page.width, page.height)) * 0.07)
             let photoArea = CGFloat(page.width * page.height)
@@ -647,7 +651,88 @@ enum StampImageSegmenter {
 }
 
 private extension StampImageSegmenter {
+    // Album mounts often span several stamps. Look for the change from dark
+    // backing to light paper, weighted by the alternating teeth and holes along
+    // the edge. Straight mount edges and interior illustrations get less weight.
+    // Prefix sums let us verify a whole side without rescanning its pixels.
+    struct AlbumEdges {
+        // Measurements are in pixels of the 720-pixel separator preview.
+        static let halfWindow = 18
+        private static let fullContrast = 80
+        private let width: Int
+        private var leading: [Int32]
+        private var trailing: [Int32]
+
+        init(_ pixels: [UInt8], width w: Int, height h: Int, transposed: Bool) {
+            width = transposed ? h : w
+            let height = transposed ? w : h
+            let dx = transposed ? w : 1
+            let dy = transposed ? 1 : w
+            leading = .init(repeating: 0, count: width * (height + 1))
+            trailing = leading
+            for y in 3..<(height - 3) {
+                for x in 3..<(width - 3) {
+                    let i = y * dy + x * dx
+                    let difference = Int(pixels[i + 2 * dx]) - Int(pixels[i - 3 * dx])
+                    var lo = pixels[i], hi = lo
+                    for j in -3...3 {
+                        lo = min(lo, pixels[i + j * dy])
+                        hi = max(hi, pixels[i + j * dy])
+                    }
+                    let texture = min(Self.fullContrast, max(12, Int(hi - lo)))
+                    let offset = y * width + x
+                    leading[offset + width] = leading[offset] + Int32(min(110, max(-40, difference)) * texture)
+                    trailing[offset + width] = trailing[offset] + Int32(min(110, max(-40, -difference)) * texture)
+                }
+            }
+        }
+
+        // Propose opposing sides on a short section first. A postmark or
+        // reflection may obscure part of the paper border.
+        func peaks(at center: Int, start: Bool) -> [Int] {
+            let values = start ? leading : trailing
+            let low = (center - Self.halfWindow) * width, high = (center + Self.halfWindow) * width
+            let minimum = Int32(43 * Self.fullContrast * 2 * Self.halfWindow)
+            var peaks = [Int]()
+            for x in 4..<(width - 4) {
+                let score = values[high + x] - values[low + x]
+                guard score >= minimum else { continue }
+                if let last = peaks.last, x - last <= 3 {
+                    if score > values[high + last] - values[low + last] { peaks[peaks.count - 1] = x }
+                } else {
+                    peaks.append(x)
+                }
+            }
+            return peaks
+        }
+
+        func side(near x: Int, from a: Int, to b: Int, start: Bool) -> (position: Int, score: Int) {
+            let values = start ? leading : trailing
+            let trim = (b - a) * 8 / 100
+            let low = (a + trim) * width, high = (b - trim) * width
+            var best: Int32 = 0, position = x
+            for i in max(4, x - 4)...min(width - 5, x + 4) {
+                let score = values[high + i] - values[low + i]
+                if score > best { best = score; position = i }
+            }
+            return (position, Int(best) / (Self.fullContrast * (b - a - trim * 2)))
+        }
+    }
+
+    struct AlbumCandidate {
+        let rect: CGRect
+        let weakestSide: Int
+        var score: Int
+
+        func resembles(_ other: CGRect) -> Bool {
+            let x = rect.width / other.width
+            let y = rect.height / other.height
+            return abs(x - 1) < 0.09 && abs(y - 1) < 0.09 && abs(x / y - 1) < 0.08
+        }
+    }
+
     struct SeparatorPage {
+        let brightness: [UInt8]
         let width: Int
         let height: Int
         let paper: SampleColor
@@ -711,21 +796,190 @@ private extension StampImageSegmenter {
                     border.removeAll { $0.distance(to: dominant) <= 30 }
                 }
             }
+            var brightness = [UInt8]()
+            if cameraBackdrop { brightness.reserveCapacity(width * height) }
             var mask = [Bool](repeating: false, count: width * height)
             for y in 0..<height {
                 for x in 0..<width {
                     let color = sample(x, y)
+                    if cameraBackdrop { brightness.append(UInt8((color.red + 2 * color.green + color.blue) / 4)) }
                     mask[y * width + x] = backdrop.isEmpty ? color.distance(to: paper) >= threshold
                         : backdrop.allSatisfy { color.distance(to: $0) > 35 }
                 }
             }
 
+            self.brightness = brightness
             self.width = width
             self.height = height
             self.paper = paper
             self.mask = mask
             sourceScaleX = CGFloat(image.width) / CGFloat(width)
             sourceScaleY = CGFloat(image.height) / CGFloat(height)
+        }
+
+        // Find the angle that puts strong edge pixels on the same rows or
+        // columns. Sampling every third pixel keeps this independent of Vision
+        // detecting the album mounts, which often run off the edge of a photo.
+        func albumTilt() throws -> CGFloat {
+            var edges: [(along: Int, across: Int)] = []
+            for y in stride(from: 1, to: height - 1, by: 3) {
+                for x in 1..<(width - 1) {
+                    let i = y * width + x
+                    if abs(Int(brightness[i + 1]) - Int(brightness[i - 1])) > 100 {
+                        edges.append((-y, x))
+                    }
+                }
+            }
+            let offset = width + height
+            for y in 1..<(height - 1) {
+                for x in stride(from: 1, to: width - 1, by: 3) {
+                    let i = y * width + x
+                    if abs(Int(brightness[i + width]) - Int(brightness[i - width])) > 100 {
+                        edges.append((x, y + offset))
+                    }
+                }
+            }
+            guard edges.count >= 100 else { return 0 }
+            var best = 0, straight = 0, angle: CGFloat = 0
+            for degree in -12...12 {
+                try Task.checkCancellation()
+                let radians = CGFloat(degree) * .pi / 180
+                let slope = tan(radians)
+                var bins = [Int](repeating: 0, count: 3 * offset)
+                var score = 0
+                for (along, across) in edges {
+                    let index = across + offset / 2 - Int((CGFloat(along) * slope).rounded())
+                    score += bins[index]
+                    bins[index] += 1
+                }
+                if degree == 0 { straight = score }
+                if score > best {
+                    best = score
+                    angle = radians
+                }
+            }
+            // An isolated tilted stamp or noisy background has no clear page axis.
+            return best > straight + straight / 10 && abs(angle) > .pi / 180 ? angle : 0
+        }
+
+        func albumCrops(from source: UIImage, original: UIImage) throws -> [UIImage] {
+            guard !brightness.isEmpty, min(width, height) >= 100, let pixels = original.cgImage else { return [] }
+            let tilt = try albumTilt()
+            let page: SeparatorPage
+            let bounds = CGRect(x: 0, y: 0, width: CGFloat(width) * sourceScaleX, height: CGFloat(height) * sourceScaleY)
+            let rotated = bounds.applying(CGAffineTransform(rotationAngle: -tilt)).integral
+            let transform = CGAffineTransform(rotationAngle: -tilt)
+                .concatenating(CGAffineTransform(translationX: -rotated.minX, y: -rotated.minY))
+            if tilt == 0 {
+                page = self
+            } else {
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 1
+                let image = UIGraphicsImageRenderer(size: rotated.size, format: format).image { context in
+                    context.cgContext.concatenate(transform)
+                    source.draw(in: bounds)
+                }
+                guard let cg = image.cgImage, let aligned = SeparatorPage(image: cg, cameraBackdrop: true) else { return [] }
+                page = aligned
+            }
+            let stamps = try page.albumStamps()
+            guard !stamps.isEmpty else { return [] }
+            let scale = CGAffineTransform(scaleX: page.sourceScaleX, y: page.sourceScaleY)
+            let inverse = transform.inverted()
+            let originalScale = CGAffineTransform(scaleX: CGFloat(pixels.width) / bounds.width,
+                                                  y: CGFloat(pixels.height) / bounds.height)
+            return try StampImageSegmenter.separatorReadingOrder(stamps).compactMap { rect in
+                try Task.checkCancellation()
+                // The line bisects the perforations. Include the tips but stop
+                // halfway to a neighbor, and never count a rotated frame edge.
+                guard bounds.contains(rect.applying(scale).applying(inverse)) else { return nil }
+                let pad = max(4, min(rect.width, rect.height) * 0.045)
+                let crop = rect.insetBy(dx: -pad, dy: -pad)
+                    .intersection(page.neighborLimits(of: rect, among: stamps)).applying(scale)
+                if tilt == 0 {
+                    let area = crop.applying(originalScale).integral
+                    return pixels.cropping(to: area).map { UIImage(cgImage: $0) }
+                }
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 1
+                let size = crop.size.applying(originalScale)
+                return UIGraphicsImageRenderer(size: size, format: format).image { context in
+                    context.cgContext.concatenate(originalScale)
+                    context.cgContext.translateBy(x: -crop.minX, y: -crop.minY)
+                    context.cgContext.concatenate(transform)
+                    original.draw(in: bounds)
+                }
+            }
+        }
+
+        // Only accept independent outlines with all four sides inside the
+        // photo. Repeated paper sizes distinguish a page from one framed
+        // design, a joined pair, or a rectangle around a whole album strip.
+        func albumStamps() throws -> [CGRect] {
+            guard min(width, height) >= 100 else { return [] }
+            let vertical = AlbumEdges(brightness, width: width, height: height, transposed: false)
+            try Task.checkCancellation()
+            let horizontal = AlbumEdges(brightness, width: width, height: height, transposed: true)
+            let inset = AlbumEdges.halfWindow
+            let columns = stride(from: inset, to: width - inset, by: 8).map { x in
+                (x, horizontal.peaks(at: x, start: true), horizontal.peaks(at: x, start: false))
+            }
+            var candidates = [AlbumCandidate]()
+            for y in stride(from: inset, to: height - inset, by: 8) {
+                try Task.checkCancellation()
+                let starts = vertical.peaks(at: y, start: true)
+                let ends = vertical.peaks(at: y, start: false)
+                for (x, tops, bottoms) in columns {
+                    guard let x0 = starts.last(where: { $0 < x }), let x1 = ends.first(where: { $0 > x }),
+                          let y0 = tops.last(where: { $0 < y }), let y1 = bottoms.first(where: { $0 > y }) else { continue }
+                    let w = x1 - x0, h = y1 - y0
+                    guard min(w, h) >= 40, max(w, h) <= max(width, height) / 2,
+                          max(w, h) * 2 <= min(w, h) * 5 else { continue }
+                    let left = vertical.side(near: x0, from: y0, to: y1, start: true)
+                    let right = vertical.side(near: x1, from: y0, to: y1, start: false)
+                    let top = horizontal.side(near: y0, from: x0, to: x1, start: true)
+                    let bottom = horizontal.side(near: y1, from: x0, to: x1, start: false)
+                    let scores = [left.score, right.score, top.score, bottom.score].sorted()
+                    let total = scores.reduce(0, +)
+                    // Allow glare on one side, but never infer a missing edge.
+                    guard scores[0] >= 14, scores[1] >= 35, total >= 188 else { continue }
+                    let rect = CGRect(x: left.position, y: top.position,
+                                      width: right.position - left.position, height: bottom.position - top.position)
+                    candidates.append(AlbumCandidate(rect: rect, weakestSide: scores[0], score: total + scores[0]))
+                }
+            }
+            // Count each clear outline once. Many sample points can vote for
+            // the same stamp or span the outside edges of a pair.
+            var anchors = [AlbumCandidate]()
+            for item in candidates.sorted(by: { $0.score > $1.score }) where item.score >= 270 && item.weakestSide >= 30 {
+                if !anchors.contains(where: { $0.rect.intersects(item.rect) }) { anchors.append(item) }
+            }
+            guard anchors.count >= 3 else { return [] }
+            let ranked = candidates.compactMap { item -> AlbumCandidate? in
+                let peers = anchors.count { !$0.rect.intersects(item.rect) && item.resembles($0.rect) }
+                guard peers >= 2 else { return nil }
+                var ranked = item
+                ranked.score += min(peers, 12) * 25
+                return ranked
+            }.sorted { $0.score > $1.score }
+            var stamps = [CGRect]()
+            for item in ranked where !stamps.contains(where: { $0.intersects(item.rect) }) {
+                stamps.append(item.rect)
+            }
+            guard stamps.count >= 3 else { return [] }
+            // Once a repeating layout is established, also keep a different
+            // size with strong edges in the same row or column.
+            let repeated = stamps
+            for anchor in anchors where anchor.weakestSide >= 50 {
+                let item = anchor.rect
+                guard !stamps.contains(where: { $0.intersects(item) }) else { continue }
+                let aligned = repeated.contains {
+                    (abs($0.midY - item.midY) < $0.height * 0.2 && abs(item.height / $0.height - 1) < 0.25)
+                        || (abs($0.midX - item.midX) < $0.width * 0.2 && abs(item.width / $0.width - 1) < 0.25)
+                }
+                if aligned { stamps.append(item) }
+            }
+            return stamps
         }
 
         var closedMask: [Bool] {
@@ -937,7 +1191,10 @@ private extension StampImageSegmenter {
             score = (x[end - trim] - x[trim]) * (y[end - trim] - y[trim])
         }
     }
+}
 
+extension StampImageSegmenter {
+    /// Corner coordinates in the upright image, measured from the top left.
     struct StampQuad {
         let topLeft: CGPoint
         let topRight: CGPoint
@@ -952,7 +1209,7 @@ private extension StampImageSegmenter {
                       bottomRight: sourcePoint(observation.bottomRight), bottomLeft: sourcePoint(observation.bottomLeft))
         }
 
-        private init(topLeft: CGPoint, topRight: CGPoint, bottomRight: CGPoint, bottomLeft: CGPoint) {
+        init(topLeft: CGPoint, topRight: CGPoint, bottomRight: CGPoint, bottomLeft: CGPoint) {
             self.topLeft = topLeft
             self.topRight = topRight
             self.bottomRight = bottomRight
@@ -1000,21 +1257,36 @@ private extension StampImageSegmenter {
                 CGPoint(x: point.x, y: CGFloat(image.height) - point.y)
             }
             let filter = CIFilter.perspectiveCorrection()
-            filter.inputImage = CIImage(cgImage: image)
+            let source = CIImage(cgImage: image)
+            // A complete stamp can have a corner very close to the camera edge.
+            // Extend only the backdrop where the requested margin crosses it.
+            if source.extent.contains(bounds) {
+                filter.inputImage = source
+            } else {
+                let frame = CGRect(x: bounds.minX, y: CGFloat(image.height) - bounds.maxY,
+                                   width: bounds.width, height: bounds.height)
+                filter.inputImage = source.clampedToExtent().cropped(to: source.extent.union(frame.integral))
+            }
             filter.topLeft = coreImagePoint(topLeft)
             filter.topRight = coreImagePoint(topRight)
             filter.bottomRight = coreImagePoint(bottomRight)
             filter.bottomLeft = coreImagePoint(bottomLeft)
             let outputLimit = max(bounds.width, bounds.height) * 2
             guard let output = filter.outputImage, !output.extent.isEmpty, !output.extent.isInfinite,
-                  max(output.extent.width, output.extent.height) <= outputLimit,
-                  let corrected = StampImageSegmenter.perspectiveContext.createCGImage(output, from: output.extent) else { return nil }
+                  max(output.extent.width, output.extent.height) <= outputLimit else { return nil }
+            // The outermost pixels of the perspective filter can be partially
+            // transparent and turn white on JPEG export. Trim that one pixel.
+            let frame = output.extent.insetBy(dx: 1, dy: 1)
+            guard !frame.isEmpty,
+                  let corrected = StampImageSegmenter.perspectiveContext.createCGImage(output, from: frame) else { return nil }
             return UIImage(cgImage: corrected)
         }
     }
 
-    static let perspectiveContext = CIContext(options: [.cacheIntermediates: false])
+    private static let perspectiveContext = CIContext(options: [.cacheIntermediates: false])
+}
 
+private extension StampImageSegmenter {
     struct SampleColor {
         let red: Int
         let green: Int

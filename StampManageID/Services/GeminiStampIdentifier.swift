@@ -82,6 +82,10 @@ final class GeminiStampIdentifier {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer test_secret_123", forHTTPHeaderField: "Authorization")
 
+        // Search locally while the worker is identifying the stamp. The child
+        // task is cancelled on failure and never receives the model's estimate.
+        async let search: StampVisualMatcher.Search? = reverseJPEGData == nil
+            ? StampVisualMatcher.Search(front: obverseJPEGData) : nil
         let (data, response) = try await URLSession.shared.upload(for: request, fromFile: bodyFileURL)
         guard let httpResponse = response as? HTTPURLResponse,
               (200..<300).contains(httpResponse.statusCode) else {
@@ -137,8 +141,9 @@ final class GeminiStampIdentifier {
 
         do {
             let decoded = try Self.decodeIdentifications(from: jsonData)
+            let prepared = await search
             let identifications = StampCatalog.resolve(decoded, front: obverseJPEGData,
-                                                       hasReverse: reverseJPEGData != nil)
+                                                       hasReverse: reverseJPEGData != nil, prepared: prepared)
             let scottSummary = identifications.map { $0.scottNumber ?? "<empty>" }.joined(separator: ", ")
             print("StampManage Identifier decoded \(identifications.count) stamp(s); scott_number=[\(scottSummary)]")
             return IdentificationResult(identifications: identifications, rawResponse: rawText)
@@ -270,6 +275,15 @@ final class GeminiStampIdentifier {
         }
 
         throw StampIdentificationError.invalidResponse
+    }
+
+    // A collection row can have the response for an entire group. Never
+    // attribute the first estimate in such a group to an individual stamp.
+    static func savedSingleStamp(in response: String) -> StampIdentification? {
+        guard let json = extractJSONPayload(from: response),
+              let stamps = try? decodeIdentifications(from: Data(json.utf8)), stamps.count == 1
+        else { return nil }
+        return stamps[0]
     }
 
     private static func decodeIdentifications(from data: Data) throws -> [StampIdentification] {

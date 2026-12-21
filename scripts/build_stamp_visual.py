@@ -8,7 +8,7 @@ row numbers. The fixed centering vector is shared with the app via the index.
 To change the projection or image transform, update the index format version
 and both readers. The companion stores two edge counts and one ink byte
 per entry. Its header binds those measurements to the visual index.
-The sparse surcharge file contains ink measurements for competing surcharges.
+The sparse surcharge file contains ink measurements for visible surcharges.
 Use --surcharges-only to refresh it against an existing visual index.
 The original catalog pictures stay outside the app.
 """
@@ -107,22 +107,24 @@ def build_surcharges(database, root, output, work, tool):
             or hashlib.sha256(visual[80:]).digest() != visual[48:80]):
         raise ValueError("Rebuild the visual index before generating surcharge measurements")
     keys = {key: i for i, key in enumerate(struct.unpack_from(f"<{n}I", visual, 3152))}
-    groups = {}
+    # Include single listings, service prefixes and larger families. The app
+    # checks competing designs and the observed price before using a print.
+    lines = []
     db = sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)
     try:
         for key, country, number, face in db.execute(
                 "SELECT rowid,CountryID,ScottNum,VarietyDenomination FROM Varieties "
                 "WHERE VarietyDenomination LIKE '%on%' ORDER BY rowid"):
-            if not (number and re.fullmatch(r"[0-9]+", number)):
+            if key not in keys or not number or not re.fullmatch(r"[A-Za-z0-9]+", number):
                 continue
             value = "".join(face.lower().split())
-            if re.fullmatch(r"[0-9][^+]*on[0-9][^+]*", value):
-                groups.setdefault((country, value), []).append((key, f"{country}/{number}.jpg"))
+            if not re.fullmatch(r"[0-9][^+]*on[0-9][^+]*", value):
+                continue
+            file = f"{country}/{number}.jpg"
+            if (root / file).is_file():
+                lines.append(f"{key}\t{file}")
     finally:
         db.close()
-    # Only two-way comparisons with both original photos can qualify.
-    lines = [f"{key}\t{file}" for rows in groups.values()
-             if len(rows) == 2 and all(k in keys for k, _ in rows) for key, file in rows]
     listing, raw = work / "surcharges.txt", work / "surcharges.bin"
     listing.write_text("\n".join(lines), encoding="utf-8")
     subprocess.run([tool, root, "--surcharges", listing, raw], check=True)
@@ -132,13 +134,7 @@ def build_surcharges(database, root, output, work, tool):
         if visual[offset:offset + 64] != fingerprint:
             raise ValueError(f"Reference photo changed for row {key}, rebuild the visual index")
         measurements[key] = value
-    paired = {}
-    for rows in groups.values():
-        if len(rows) == 2 and all(k in measurements for k, _ in rows):
-            a, b = (k for k, _ in rows)
-            if measurements[a][0] == measurements[b][0]:
-                paired[a], paired[b] = measurements[a], measurements[b]
-    data = b"".join(struct.pack("<I", k) + paired[k] for k in sorted(paired))
+    data = b"".join(struct.pack("<I", k) + measurements[k] for k in sorted(measurements))
     name = "StampSurcharge.idx" if output.name == "StampVisual.idx" else output.stem + "-surcharge.idx"
     header = b"SMSUR001" + visual[48:80] + hashlib.sha256(data).digest()
     write_index(output.with_name(name), header, data)

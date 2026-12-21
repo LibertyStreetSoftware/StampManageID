@@ -79,6 +79,98 @@ struct StampVisualIndex {
         }
     }
 
+    struct Hit {
+        let key: UInt32
+        let vision: Int
+        let lines: Int
+        var distance: Int { vision + lines }
+    }
+
+    // Counting scores have a small fixed range. Keep the cut-off and just
+    // enough ties (in row-key order), without sorting or copying the index.
+    private struct Cutoff {
+        let score: Int
+        var ties: Int
+
+        init(_ histogram: [Int], limit: Int) {
+            var left = limit
+            for (value, frequency) in histogram.enumerated() {
+                if left <= frequency {
+                    score = value
+                    ties = left
+                    return
+                }
+                left -= frequency
+            }
+            score = histogram.count
+            ties = 0
+        }
+
+        mutating func accepts(_ value: Int) -> Bool {
+            if value != score { return value < score }
+            guard ties > 0 else { return false }
+            ties -= 1
+            return true
+        }
+    }
+
+    @inline(__always)
+    private func bestDistance(_ lines: Bits, in crops: UnsafeBufferPointer<Bits>) -> Int {
+        guard let start = crops.baseAddress else { return 513 }
+        var i = 0, best = 513
+        while i < crops.count {
+            let distance = StampVisualMatcher.distance(start[i], lines)
+            if distance < best { best = distance }
+            i &+= 1
+        }
+        return best
+    }
+
+    // Search every indexed picture before applying issuer, date or price
+    // filters. Use a second shortlist for strong Vision hits with poor framing.
+    func nearest(vision: Bits, previews: [Bits], windows: [Bits]) -> [Hit] {
+        guard !previews.isEmpty, !windows.isEmpty, !Task.isCancelled else { return [] }
+        return data.withUnsafeBytes { bytes in
+            let start = Self.headerSize + count * 4
+            var scores = [SIMD2<UInt16>](repeating: .zero, count: count)
+            var combined = [Int](repeating: 0, count: 1025)
+            var visual = [Int](repeating: 0, count: 513)
+            previews.withUnsafeBufferPointer { crops in
+                for i in 0..<count {
+                    if i.isMultiple(of: 4096), Task.isCancelled { return }
+                    let offset = start + 128 * i
+                    let value = StampVisualMatcher.distance(vision, bytes.loadUnaligned(fromByteOffset: offset, as: Bits.self))
+                    let lines = bytes.loadUnaligned(fromByteOffset: offset + 64, as: Bits.self)
+                    let best = bestDistance(lines, in: crops)
+                    scores[i] = SIMD2(UInt16(value), UInt16(value + best))
+                    combined[value + best] += 1
+                    visual[value] += 1
+                }
+            }
+            guard !Task.isCancelled else { return [] }
+            var joint = Cutoff(combined, limit: 512)
+            var appearance = Cutoff(visual, limit: 128)
+            var hits = [Hit]()
+            hits.reserveCapacity(640)
+            windows.withUnsafeBufferPointer { crops in
+                for i in scores.indices {
+                    let value = Int(scores[i].x)
+                    // Advance both tie counts even when the lists overlap.
+                    let byVision = appearance.accepts(value)
+                    guard joint.accepts(Int(scores[i].y)) || byVision else { continue }
+                    if Task.isCancelled { return }
+                    let lines = bytes.loadUnaligned(fromByteOffset: start + 128 * i + 64, as: Bits.self)
+                    let best = bestDistance(lines, in: crops)
+                    let key = bytes.loadUnaligned(fromByteOffset: Self.headerSize + 4 * i, as: UInt32.self)
+                    hits.append(Hit(key: key, vision: value, lines: best))
+                }
+            }
+            guard !Task.isCancelled else { return [] }
+            hits.sort { ($0.distance, $0.vision, $0.key) < ($1.distance, $1.vision, $1.key) }
+            return hits
+        }
+    }
+
     // Sorted UInt32 keys are followed by fixed-width pairs of fingerprints.
     func fingerprints(for key: UInt32) -> (vision: Bits, lines: Bits, appearance: CatalogAppearance)? {
         data.withUnsafeBytes { buffer in
@@ -114,6 +206,7 @@ enum StampVisualMatcher {
         case official = "O", airPost = "C", postageDue = "J", parcelPost = "Q", semiPostal = "B"
         case berlin = "9N", baranya = "7N", banat = "10N"
         case occupationDue = "NJ", newspaper = "P"
+        case frenchOccupation = "1N", croatianDue = "2LJ", serbianDue = "2NJ"
 
         func accepts(_ number: String) -> Bool {
             // The first and second Baranya issues have different prefixes.
@@ -173,6 +266,12 @@ enum StampVisualMatcher {
                marking.contains("baranya"), stamp.textOnStamp.split(whereSeparator: { !$0.isNumber }).contains("1919") {
                 return .baranya
             }
+            if (issuer == ["hungary"] || issuer == ["hungary", "french", "occupation"]),
+               year == 1919, frenchOccupation.acceptsBase(number),
+               legend.isSuperset(of: ["magyar", "occupation", "francaise"]),
+               marking.isSuperset(of: ["occupation", "francaise"]) {
+                return .frenchOccupation
+            }
             let territory: Set<String> = ["banat", "bacska"]
             if issuer.contains("hungary"), year == 1919, territory.isSubset(of: marking),
                territory.isSubset(of: legend), legend.contains("magyar"),
@@ -186,17 +285,35 @@ enum StampVisualMatcher {
             guard requiresRestriction(stamp) else { return nil }
             let number = original(stamp)
             let category = stamp.stampCategory.lowercased()
+            if StampCatalog.serbianOccupationDue(stamp) { return .serbianDue }
             if category == "occupation" {
-                return clearMarking(stamp) ? occupation(stamp, number: number) : nil
+                if clearMarking(stamp) { return occupation(stamp, number: number) }
+                // Two explicitly named markings can be described as a double
+                // overprint. Keep doubled impressions and uncertain text blocked.
+                guard stamp.variety.lowercased().hasPrefix("double overprint:"),
+                      occupation(stamp, number: number) == .baranya,
+                      StampCatalog.words(stamp.textOnStamp).contains("koztarsasag"),
+                      StampCatalog.words(stamp.variety).isSuperset(of: ["koztarsasag", "diagonal", "plus"]) else { return nil }
+                var marks = stamp
+                marks.variety = String(stamp.variety.dropFirst("double overprint:".count))
+                return clearMarking(marks) ? .baranya : nil
             }
             if StampCatalog.italianOccupationDue(stamp), clearMarking(stamp) {
                 return .occupationDue
+            }
+            if category == "postage due", StampCatalog.croatiaSlavonia(stamp),
+               clearMarking(stamp), StampCatalog.words(stamp.textOnStamp).contains("magyar"),
+               StampCatalog.words(stamp.variety).contains("overprint"),
+               (number.hasPrefix("1LJ") && number.dropFirst(3).first?.isNumber == true
+                    && number.dropFirst(3).allSatisfy(\.isNumber)) || croatianDue.acceptsBase(number) {
+                return .croatianDue
             }
             guard let service = Service(rawValue: String(number.prefix(1))), service.acceptsBase(number),
                   clearMarking(stamp, allowSurtax: (service == .semiPostal || service == .airPost)
                     && stamp.denomination.contains("+")) else { return nil }
             let words = StampCatalog.words(stamp.textOnStamp)
             let air = !words.isDisjoint(with: ["airmail", "aerienne", "aereo", "aerea"])
+                || (words.contains("eesti") && words.isSuperset(of: ["ohu", "post"]))
                 || words.isSuperset(of: ["air", "mail"]) || stamp.textOnStamp.contains("پست هوائی")
             let official = !words.isDisjoint(with: ["service", "official"])
             guard !air || service == .airPost, !official || service == .official else { return nil }
@@ -207,8 +324,10 @@ enum StampVisualMatcher {
                     return tokens.contains("os") || zip(tokens, tokens.dropFirst()).contains { $0 == "o" && $1 == "s" }
                 }
                 let sudan = stamp.country.lowercased() == "sudan" && words.contains("sudan")
-                    && [stamp.textOnStamp, stamp.variety].allSatisfy {
-                        $0.uppercased().replacingOccurrences(of: ".", with: "").split { !$0.isLetter }.contains("SG")
+                    && ["SG", "OSGS"].contains { mark in
+                        [stamp.textOnStamp, stamp.variety].allSatisfy {
+                            $0.uppercased().replacingOccurrences(of: ".", with: "").split { !$0.isLetter }.contains(Substring(mark))
+                        }
                     }
                 guard category == "official", !words.contains("army"),
                       official || sudan || (stamp.country.lowercased() == "australia"
@@ -220,7 +339,9 @@ enum StampVisualMatcher {
             case .airPost:
                 guard ["air post", "airmail", "air mail"].contains(category), air else { return nil }
             case .postageDue:
-                guard category == "postage due", !words.isDisjoint(with: ["porteado", "percevoir", "taxe", "تاقسه"])
+                let colonial = words.isSuperset(of: ["segnatasse", "colonia"])
+                    && !words.isDisjoint(with: StampCatalog.words(stamp.country))
+                guard category == "postage due", colonial || !words.isDisjoint(with: ["porteado", "percevoir", "taxe", "تاقسه"])
                         || stamp.textOnStamp.lowercased().contains("postage due") else { return nil }
             case .parcelPost:
                 guard category == "parcel post", words.contains("postcolli")
@@ -232,9 +353,20 @@ enum StampVisualMatcher {
                       (stamp.denomination.contains("+") && stamp.textOnStamp.contains("+"))
                         || label.isSuperset(of: ["red", "cross"]) || label.contains("charity")
                         || (label.isSuperset(of: ["war", "orphans"]) && stamp.textOnStamp.contains("شهدا")) else { return nil }
-            case .berlin, .baranya, .banat, .occupationDue: return nil
+            case .berlin, .baranya, .banat, .occupationDue, .croatianDue, .serbianDue, .frenchOccupation: return nil
             }
             return service
+        }
+
+        // Ottoman newspaper stamps reuse regular designs. The script alone
+        // cannot establish the service. Include these photos for review only.
+        static func reviewNewspapers(_ stamp: StampIdentification, issuer: String, year: Int?) -> Bool {
+            guard issuer == "Turkey", let year, (1879...1918).contains(year),
+                  stamp.isBackOfBook == false, stamp.stampCategory.lowercased() == "general issues",
+                  clearMarking(stamp), StampCatalog.words(stamp.designSubject).contains("tughra")
+            else { return false }
+            let mark = StampCatalog.words(stamp.variety)
+            return mark.contains("overprint") && !mark.isDisjoint(with: ["ottoman", "calligraphic", "crescent", "arabic"])
         }
     }
 
@@ -247,6 +379,7 @@ enum StampVisualMatcher {
         var reviewOnly = false
         var color = ""
         var variety = ""
+        var series = ""
         var appearance = CatalogAppearance()
     }
 
@@ -256,15 +389,51 @@ enum StampVisualMatcher {
         let lines: Int
     }
 
-    private typealias Bits = StampFingerprint.Bits
+    fileprivate typealias Bits = StampFingerprint.Bits
 
     @inline(__always)
-    private static func distance(_ a: Bits, _ b: Bits) -> Int {
-        Int((a ^ b).nonzeroBitCount.wrappedSum())
+    fileprivate static func distance(_ a: Bits, _ b: Bits) -> Int {
+        // Both layouts are exactly eight UInt64s. Explicit word counts avoid
+        // the per-lane SIMD iterator in unoptimized builds. The sum is <= 512.
+        typealias Words = (UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64)
+        let left = unsafeBitCast(a, to: Words.self)
+        let right = unsafeBitCast(b, to: Words.self)
+        var total = (left.0 ^ right.0).nonzeroBitCount
+        total &+= (left.1 ^ right.1).nonzeroBitCount
+        total &+= (left.2 ^ right.2).nonzeroBitCount
+        total &+= (left.3 ^ right.3).nonzeroBitCount
+        total &+= (left.4 ^ right.4).nonzeroBitCount
+        total &+= (left.5 ^ right.5).nonzeroBitCount
+        total &+= (left.6 ^ right.6).nonzeroBitCount
+        total &+= (left.7 ^ right.7).nonzeroBitCount
+        return total
+    }
+
+    // Scoped to one front. Reuse the Vision request, crop signatures and
+    // exact distances in the normal catalog pass, including concurrent scans.
+    struct Search {
+        let front: Data
+        let vision: StampFingerprint.Bits
+        let windows: [StampFingerprint.Bits]
+        let hits: [StampVisualIndex.Hit]
+        let linesByKey: [UInt32: Int]
+
+        init?(front: Data) {
+            guard !front.isEmpty, !Task.isCancelled, let index = StampVisualIndex.bundled,
+                  let vision = try? StampFingerprint.vision(front, center: index.center),
+                  let samples = try? StampFingerprint.lineSamples(front) else { return nil }
+            let matches = index.nearest(vision: vision, previews: samples.previews, windows: samples.windows)
+            guard !matches.isEmpty else { return nil }
+            self.front = front
+            self.vision = vision
+            windows = samples.windows
+            hits = matches
+            linesByKey = Dictionary(matches.map { ($0.key, $0.lines) }, uniquingKeysWith: min)
+        }
     }
 
     static func compare(_ entries: [Entry], index: StampVisualIndex, front: Data,
-                        cropped: Bool = false) throws -> [Score] {
+                        cropped: Bool = false, search: Search? = nil) throws -> [Score] {
         var pictures: [(entry: Entry, vision: Bits, lines: Bits)] = []
         for entry in entries {
             if let pair = index.fingerprints(for: entry.key) {
@@ -274,8 +443,9 @@ enum StampVisualMatcher {
             }
         }
         guard !pictures.isEmpty, !Task.isCancelled else { return [] }
-        let query = try StampFingerprint.vision(front, center: index.center)
-        let windows = try StampFingerprint.windows(front, cropped: cropped)
+        let prepared = !cropped && search?.front == front ? search : nil
+        let query = try prepared?.vision ?? StampFingerprint.vision(front, center: index.center)
+        let windows = try prepared?.windows ?? StampFingerprint.windows(front, cropped: cropped)
         guard !windows.isEmpty else { return [] }
         // Bound the more expensive alignment search when the amount was unreadable.
         let ranked = pictures.map { ($0.entry, distance($0.vision, query), $0.lines) }
@@ -283,8 +453,10 @@ enum StampVisualMatcher {
         var scores = [Score]()
         for (entry, vision, lines) in ranked.prefix(1024) {
             if Task.isCancelled { return [] }
-            var best = 513
-            for crop in windows { best = min(best, distance(lines, crop)) }
+            var best = prepared?.linesByKey[entry.key] ?? 513
+            if best == 513 {
+                for crop in windows { best = min(best, distance(lines, crop)) }
+            }
             scores.append(Score(entry: entry, vision: vision, lines: best))
         }
         return scores
@@ -669,8 +841,8 @@ enum StampVisualMatcher {
         guard !subject.isDisjoint(with: subjectWords(best.entry.candidate.description)),
               !subject.isDisjoint(with: subjectWords(other.entry.candidate.description)) else { return false }
         switch scan.kind {
-        case .overprint:
-            return false // Different ink colors are compared separately.
+        case .overprint, .darkType:
+            return false // These masks do not distinguish numeral sizes or barred variants.
         case .redType:
             // The position of a surcharge can shift. Require a strong match to
             // the numeral shapes as well as the position and the catalog distinction.
@@ -901,7 +1073,7 @@ enum StampVisualMatcher {
         }
     }
 
-    private static func clearMarking(_ stamp: StampIdentification, allowSurtax: Bool = false) -> Bool {
+    static func clearMarking(_ stamp: StampIdentification, allowSurtax: Bool = false) -> Bool {
         // Two bars are a feature of one surcharge, unlike a double impression.
         let words = (stamp.variety.isEmpty ? stamp.shortDesc : stamp.variety).lowercased().split { !$0.isLetter }
         let flags: Set<Substring> = ["no", "not", "without", "unclear", "uncertain", "possible", "possibly",
@@ -917,6 +1089,8 @@ enum StampVisualMatcher {
                         ["horizontal", "vertical", "obliterating", "black"].contains($0)
                     }.first
                     if object == "bars" || object == "lines" { return false }
+                    if object == "bar", words.contains("surcharge"),
+                       words.dropFirst(i + 1).starts(with: ["bar", "cancelling"]) { return false }
                 }
                 return true
             }
@@ -1397,6 +1571,94 @@ enum StampVisualMatcher {
             && StampInk.hasRedLettering(front)
     }
 
+    // A printed date and repeated halfpenny values can confirm a fractional
+    // denomination. Keep the fraction intact, including the space in "2 1/2".
+    static func datedHalfpence(_ face: String, legend: String, year: Int) -> Bool {
+        guard face.hasSuffix(".5d"), let whole = Int(face.dropLast(3)), whole > 0 else { return false }
+        guard !legend.contains(where: { "+?%".contains($0) }),
+              StampCatalog.words(legend).contains("halfpenny") else { return false }
+        var numbers = legend.replacingOccurrences(of: "½", with: " 1/2")
+            .split(whereSeparator: \.isWhitespace).filter { $0.contains(where: \.isNumber) }
+        guard numbers.count == 5, let date = numbers.firstIndex(of: Substring(String(year))),
+              date.isMultiple(of: 2) else { return false }
+        numbers.remove(at: date)
+        let value = Substring(String(whole))
+        return numbers == [value, "1/2", value, "1/2"]
+    }
+
+    // A marked design can be distinctive even when its base stamp shares
+    // most of the artwork. Check the actual inscription independently of the
+    // estimated date. The caller has already rejected hidden same-issue rivals.
+    private static func verifiedOverprint(_ best: Score, rivals: [Score], entries: [Entry],
+                                           stamp: StampIdentification, face: String, year: Int,
+                                           service: Service?, listed: String?, quoted: String?,
+                                           front: Data, evidence: Evidence) -> Bool {
+        let target = best.entry
+        let mark = StampCatalog.words(stamp.variety)
+        guard let issued = target.year, !rivals.isEmpty, !face.isEmpty, !face.contains(" on "),
+              !face.contains("?"), !entries.contains(where: { $0.incompletePrice || $0.reviewOnly }),
+              listed != face, quoted == nil || quoted == target.candidate.number,
+              !mark.isDisjoint(with: ["overprint", "overprinted"]),
+              mark.isDisjoint(with: ["surcharge", "surcharged", "probable", "likely", "partial", "unknown",
+                                     "unreadable", "unconfirmed", "specimen", "trial", "proof"]),
+              !stamp.shortDesc.contains("?"),
+              StampCatalog.words(target.variety).isDisjoint(with: ["inverted", "double", "doubled", "omitted"]),
+              rivals.allSatisfy({ $0.vision > best.vision }) else { return false }
+        let printed = StampCatalog.words(stamp.textOnStamp)
+        let label = StampCatalog.words(target.candidate.description)
+        let dated = issued == year || StampCatalog.inIssueRange(year, start: issued, issued: target.candidate.year)
+        let allPictured = entries.count == rivals.count + 1
+        // A foreign post office may use the unchanged British denomination.
+        // A LEVANT inscription is different from a local-currency surcharge.
+        if service == nil, dated, allPictured, mark.contains("levant"), printed.contains("levant"),
+           label.contains("british"), face.hasSuffix("p"), printed.contains("pence"),
+           listed == nil || listed?.contains(" on ") == true {
+            return priceNumerals(face, in: stamp.textOnStamp) && evidence.agreesOnSpacing(target)
+                && best.vision <= 140 && best.lines <= 110
+                && rivals.allSatisfy { $0.vision >= best.vision + 40 && $0.lines >= best.lines + 40 }
+        }
+        guard let listed, listed.first?.isNumber == true, !listed.contains(where: { "+?".contains($0) }),
+              !listed.contains(" on ") else { return false }
+        // Require the Irish provisional inscription and year as well as
+        // independent evidence of several lines of red ink on the front.
+        if service == nil, year == issued, allPictured, mark.contains("red"), !mark.contains("black"),
+           printed.isSuperset(of: ["rialtas", "heireann"]),
+           label.isSuperset(of: ["red", "overprint"]), evidence.agreesOnGauge(target),
+           listed.hasSuffix("d"), datedHalfpence(face, legend: stamp.textOnStamp, year: year),
+           best.vision <= 145, best.lines <= 180, rivals.allSatisfy({ rival in
+               rival.vision >= best.vision + 20 && !(rival.entry.year == year &&
+                   StampCatalog.words(rival.entry.candidate.description).contains("red"))
+           }) {
+            return StampInk.hasRedLettering(front, multiline: true)
+        }
+        guard priceNumerals(face, in: stamp.textOnStamp), evidence.agreesOnSpacing(target),
+              best.lines <= 125, rivals.allSatisfy({ $0.lines >= best.lines + 30 }) else { return false }
+        // An official marking is already required by Service.recognized.
+        // Require a named design in the lettering and a unique issue year.
+        if service == .official, year == issued, label.contains("overprinted"),
+           mark.contains("official"), best.vision <= 175,
+           entries.allSatisfy({ $0.key == target.key || $0.year != issued }),
+           rivals.allSatisfy({ $0.vision >= best.vision + 20 && $0.lines >= best.lines + 60 }) {
+            let design = StampCatalog.words(stamp.designSubject).subtracting(StampCatalog.words(stamp.country))
+            return design.count >= 2 && design.isSubset(of: printed)
+        }
+        // A transferred portrait can be dated as the original issue. Require
+        // the literal territory, two subject words, ink and both edge checks.
+        let territory = StampCatalog.words(stamp.country)
+        let subject = label.intersection(StampCatalog.words(stamp.designSubject)).subtracting(territory)
+            .subtracting(["overprint", "overprinted", "ovpt", "optd", "ovptd"])
+        // A pale image may not yield a measured ink family. In that case
+        // require the same named ink and two unusually clear image matches.
+        let distinct = evidence.ink == nil && best.vision <= 100 && best.lines <= 100
+            && StampInk.family(target.color) != nil && target.color.lowercased() == stamp.color.lowercased()
+            && rivals.allSatisfy { $0.vision >= best.vision + 50 && $0.lines >= best.lines + 50 }
+        return service == nil && quoted == target.candidate.number && abs(issued - year) <= 15
+            && !territory.isEmpty && territory.isSubset(of: printed) && territory.isSubset(of: mark)
+            && !label.isDisjoint(with: ["overprint", "overprinted", "ovpt", "optd", "ovptd"])
+            && subject.count >= 2 && evidence.agreesOnGauge(target) && (evidence.agreesOnColor(target) || distinct)
+            && best.vision <= 150 && rivals.allSatisfy { $0.vision >= best.vision + 5 }
+    }
+
     // A narrow exception to keeping the model's number for added markings.
     // Do not disturb a catalog correction or infer a suffix from a photograph.
     private static func markedWinner(_ scores: [Score], entries: [Entry], index: StampVisualIndex, front: Data,
@@ -1455,6 +1717,9 @@ enum StampVisualMatcher {
             return !scores.contains(where: { $0.entry.key == other.key }) &&
                 (candidate == original || other.year == issued || other.candidate.description == target.candidate.description)
         }) else { return nil }
+        if verifiedOverprint(best, rivals: rivals, entries: entries, stamp: stamp, face: face,
+                              year: year, service: service, listed: listed, quoted: quoted,
+                              front: front, evidence: evidence) { return target }
         if service == .official, strongPair, abs(year - issued) <= 1, quoted == number,
            best.lines <= 100, best.vision <= 130, priceRead,
            subject.intersection(StampCatalog.words(target.candidate.description)).count >= 2,
@@ -1801,10 +2066,1053 @@ enum StampVisualMatcher {
             }
     }
 
+    // A decimal price can be printed without the leading zero. Require the
+    // two distinct cents values and reject extra numerals except a full date
+    // from the underlying design. A year or a cancellation is not a price.
+    static func decimalSurcharge(_ face: String, legend: String, year: Int) -> Bool {
+        let parts = face.components(separatedBy: " on ")
+        guard year >= 1840, parts.count == 2, parts[0] != parts[1], !legend.contains(where: { "+?%".contains($0) }),
+              parts.allSatisfy({ $0.count == 3 && $0.last == "c" && $0.prefix(2).allSatisfy(\.isNumber) })
+        else { return false }
+        var amounts = [String]()
+        for token in legend.split(whereSeparator: { $0.isWhitespace || $0 == "/" }) where token.contains(where: \.isNumber) {
+            let fields = token.split(separator: "-", omittingEmptySubsequences: false)
+            if fields.count == 3, let date = Int(fields[0]), (1840...year).contains(date),
+               let month = Int(fields[1]), (1...12).contains(month),
+               let day = Int(fields[2]), (1...31).contains(day) { continue }
+            guard token.count == 3, token.first == ".", token.dropFirst().allSatisfy(\.isNumber) else { return false }
+            amounts.append(String(token.dropFirst()) + "c")
+        }
+        return amounts == parts
+    }
+
+    // Verify a clearly read overprint against the catalog description and
+    // both image comparisons. Use all entries for ambiguity checks, even
+    // when the catalog lacks a photograph or a measurement for a rival.
+    private static func supportedOverprint(_ decision: Decision, stamp: StampIdentification, face: String,
+                                          original: String, year: Int, text: ScottMatch?, front: Data,
+                                          entries: [Entry], scores: [Score], evidence: Evidence,
+                                          catalogFace: (String) -> String?) -> Bool {
+        let target = decision.entry
+        let number = target.candidate.number
+        guard decision.automatic, !original.isEmpty, original != number, let issued = target.year, issued >= 1840,
+              abs(issued - year) <= 5, evidence.observedEdge == .perforated, clearMarking(stamp),
+              !face.contains("+"), scores.count > 1,
+              let best = scores.first(where: { $0.entry.key == target.key }),
+              best.vision <= 170, best.lines <= 135, !entries.contains(where: { $0.incompletePrice }),
+              let listed = catalogFace(original), listed.first?.isNumber == true,
+              !listed.contains(where: { "?+".contains($0) }) else { return false }
+        let mark = StampCatalog.words(stamp.variety)
+        let label = StampCatalog.words(target.candidate.description)
+        let printed = StampCatalog.words(stamp.textOnStamp)
+        let service = Service.recognized(stamp)
+        guard mark.isDisjoint(with: ["likely", "probable", "partial", "unknown", "unreadable"]),
+              StampCatalog.words(target.variety).isDisjoint(with: ["inverted", "doubled", "double", "omitted"])
+        else { return false }
+        if let service {
+            guard service.acceptsBase(original), service.acceptsBase(number) else { return false }
+        } else {
+            guard stamp.isBackOfBook == false, original.allSatisfy(\.isNumber), number.allSatisfy(\.isNumber),
+                  ["general issues", "commemorative"].contains(stamp.stampCategory.lowercased()) else { return false }
+        }
+        let others = entries.filter { $0.key != target.key }
+        let rivals = scores.filter { $0.entry.key != target.key }
+        let pictured = Set(rivals.map { $0.entry.key })
+        for other in others {
+            let alternate = other.candidate.number
+            if alternate.hasPrefix(number) && alternate.dropFirst(number.count).allSatisfy(\.isLetter) { return false }
+            if !pictured.contains(other.key) && (alternate == original || other.year == issued ||
+                other.candidate.description == target.candidate.description) { return false }
+        }
+        func leads(vision: Int, lines: Int) -> Bool {
+            rivals.allSatisfy { $0.vision >= best.vision + vision && $0.lines >= best.lines + lines }
+        }
+        if face.contains(" on ") {
+            // A dated base can predate the surcharge. No inference from the
+            // date alone or from a common base stamp without distinct artwork.
+            return service == nil && listed != face && issued == year && entries.count == scores.count
+                && best.vision <= 115 && best.lines <= 115 && leads(vision: 60, lines: 60)
+                && evidence.agreesOnSpacing(target) && label.contains(where: { $0.hasPrefix("surch") })
+                && (mark.contains("surcharge") || mark.contains("surcharged")
+                    || (stamp.variety.lowercased().contains(" on ") && stamp.shortDesc.lowercased().contains("surcharg")))
+                && decimalSurcharge(face, legend: stamp.textOnStamp, year: issued)
+        }
+        guard !mark.isDisjoint(with: ["overprint", "overprinted"]) else { return false }
+        let amount = face.prefix(while: \.isNumber)
+        if service == .airPost {
+            // A new authority can be printed across an older commemorative.
+            // Require its literal multi-word legend even when dates differ.
+            let authority = label.subtracting(["overprinted", "overprint", "ovpt", "ovptd"])
+            let numbers = stamp.textOnStamp.split { !$0.isNumber }.map { String($0) }
+            return listed != face && issued >= year && issued - year <= 3 && face == amount + "fr"
+                && !amount.isEmpty && numbers.contains(String(amount))
+                && numbers.allSatisfy { $0 == amount || ($0.count == 4 && (1840...issued).contains(Int($0) ?? 0)) }
+                && label.contains("overprinted") && authority.count >= 2
+                && authority.isSubset(of: printed) && authority.isSubset(of: mark)
+                && text?.candidates.contains(where: { $0.number == number }) == true
+                && others.allSatisfy { !authority.isSubset(of: StampCatalog.words($0.candidate.description)) }
+                && best.lines <= 120 && best.vision <= 155 && leads(vision: 25, lines: 60)
+        }
+        guard evidence.agreesOnSpacing(target) else { return false }
+        if service == .official {
+            if listed != face {
+                return year == issued && scores.count == entries.count && leads(vision: -5, lines: 40)
+                    && text?.candidates.first?.number == number && priceNumerals(face, in: stamp.textOnStamp)
+                    && label.isSuperset(of: ["official", "overprinted"]) && mark.contains("official")
+                    && printed.contains("official") && others.allSatisfy { $0.year != issued }
+            }
+            // A dated official overprint can reuse the same value and design.
+            // Require the original photo, a visible day and year, and an
+            // overprint on the catalog row. Reject a tie on the base design.
+            let dates = stamp.variety.split { !$0.isNumber }.compactMap { Int($0) }
+            let digits = stamp.textOnStamp.split { !$0.isNumber }.map {
+                $0.compactMap(\.wholeNumberValue).map(String.init).joined()
+            }
+            return dates.count == 2 && (1...31).contains(dates[0]) && dates[1] == year
+                && (0...1).contains(issued - year) && !amount.isEmpty
+                && face.count > amount.count && face.dropFirst(amount.count).allSatisfy(\.isLetter)
+                && String(amount) != String(dates[0]) && String(amount) != String(year)
+                && Set(digits) == [String(amount), String(dates[0]), String(year)]
+                && StampCatalog.words(target.variety).contains("ovpt")
+                && rivals.contains { $0.entry.candidate.number == original && $0.entry.year.map { $0 < year } == true }
+                && leads(vision: 60, lines: 20) && best.vision <= 110 && others.allSatisfy { $0.year != issued }
+        }
+        guard listed != face else { return false }
+        if service == .frenchOccupation {
+            return year == issued && scores.count == entries.count && mark.contains("red")
+                && printed.contains("filler") && priceNumerals(face, in: stamp.textOnStamp)
+                && leads(vision: 15, lines: 30)
+                && label.contains("red") && target.color.hasSuffix("(R)") && StampInk.hasRedLettering(front)
+        }
+        guard service == nil, evidence.agreesOnGauge(target) else { return false }
+        if face.hasSuffix(".5c") {
+            // Fractional centesimi on transferred stamps. Check the fraction
+            // as one price and require the same colonial marking twice.
+            let inscription = mark.intersection(printed)
+            let value = String(amount) + " 1/2"
+            let line = stamp.textOnStamp.replacingOccurrences(of: " / ", with: " ")
+            guard !amount.isEmpty, line.contains(value + " "), line.split(whereSeparator: { !$0.isNumber }) == [amount, "1", "2"],
+                  inscription.contains("colonia"), !inscription.isDisjoint(with: StampCatalog.words(stamp.country)),
+                  label.contains(where: { $0.hasPrefix("ovpt") }), printed.contains("cent"),
+                  let ink = StampInk.family(target.color), StampInk.measure(front) == ink,
+                  StampCatalog.colors(stamp.color).contains(where: { StampInk.family($0) == ink }) else { return false }
+            return best.vision <= 140 && best.lines <= 115 && scores.count == entries.count && leads(vision: 0, lines: 55)
+        }
+        // The unoverprinted portrait may have a better text match. A literal
+        // inscription and the overprint color can distinguish the two.
+        let inks: Set<String> = ["green", "red", "black", "blue", "violet"]
+        let ink = mark.intersection(inks)
+        let legend = mark.intersection(printed).intersection(label).subtracting(inks)
+            .subtracting(["overprint", "overprinted", "ovpt", "ovprt", "surcharge"])
+        return year == issued && ink.count == 1 && ink.isSubset(of: label)
+            && (label.contains("ovprt") || label.contains("overprinted"))
+            && legend.contains(where: { $0.count >= 5 }) && leads(vision: 10, lines: 25)
+            && priceNumerals(face, in: stamp.textOnStamp) && !amount.isEmpty
+            && others.allSatisfy { $0.year != issued || !legend.isSubset(of: StampCatalog.words($0.candidate.description)) }
+    }
+
+    // Two perforations of one design can trade first place between Vision and
+    // line matching. Measure their lead over the nearest *different* design.
+    static func perforationFamily(_ scores: [Score], entries: [Entry], stamp: StampIdentification, text: ScottMatch?,
+                                  conflictingOriginal: Bool, incompatible: (Entry) -> Bool) -> ScottMatch? {
+        guard let first = scores.min(by: { $0.vision < $1.vision }), first.vision <= 160 else { return nil }
+        let base = String(first.entry.candidate.number.prefix(while: \.isNumber))
+        guard !base.isEmpty, let root = scores.first(where: { $0.entry.candidate.number == base }),
+              StampCatalog.printedSubject(root.entry.candidate, stamp: stamp) else { return nil }
+        let design = root.entry.candidate.description.lowercased()
+        guard !["overprint", "ovpt", "ovprt", "surcharg"].contains(where: design.contains) else { return nil }
+        // The variety field also holds illustration codes such as A303a.
+        // A code alone is compatible with an unmarked listing. Keep different
+        // codes and any descriptive variety (overprint, sheet, error) separate.
+        func illustrationOnly(_ value: String) -> Bool {
+            value.isEmpty || value.range(of: "^A[0-9]{1,4}[a-z]?$", options: .regularExpression) != nil
+        }
+        let family = scores.filter { score in
+            let entry = score.entry
+            let item = entry.candidate
+            return StampCatalog.sameIssue(base, item.number) && item.number.count <= base.count + 1
+                && item.description.lowercased() == design && item.denomination == root.entry.candidate.denomination
+                && illustrationOnly(entry.variety) && !entry.incompletePrice && !entry.reviewOnly && !entry.edgeConflict
+                && StampCatalog.edge(item.perforation) == .perforated && StampCatalog.gauge(item.perforation) != nil
+                && score.vision <= 160 && score.lines <= 150 && !incompatible(entry)
+        }
+        let keys = Set(family.map { $0.entry.key })
+        let candidates = family.map { $0.entry.candidate }.sorted { $0.number < $1.number }
+        guard (2...5).contains(family.count), keys.contains(root.entry.key),
+              Set(family.map(\.entry.variety).filter { !$0.isEmpty }).count <= 1,
+              Set(candidates.map { $0.number.lowercased() }).count == family.count,
+              Set(candidates.compactMap { StampCatalog.gauge($0.perforation) }).count == family.count,
+              let lines = family.map(\.lines).min(), let vision = family.map(\.vision).min() else { return nil }
+        let others = scores.filter { !keys.contains($0.entry.key) }
+        guard let otherVision = others.map(\.vision).min(), let otherLines = others.map(\.lines).min() else { return nil }
+        let gaps = (otherVision - vision, otherLines - lines)
+        guard min(gaps.0, gaps.1) >= 10, max(gaps.0, gaps.1) >= 40 else { return nil }
+        let original = (stamp.scottNumber ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "# "))
+        let numbers = Set(candidates.map { $0.number.lowercased() })
+        guard conflictingOriginal || original.isEmpty || numbers.contains(original.lowercased()),
+              text?.recommendedNumber.map({ numbers.contains($0.lowercased()) }) ?? true else { return nil }
+        // Missing photos cannot count as a win over another listing of the design.
+        let scored = Set(scores.map { $0.entry.key })
+        guard !entries.contains(where: {
+            !scored.contains($0.key) && $0.candidate.description.lowercased() == design
+        }) else { return nil }
+        // A photo supports the design, not a particular printing. Retain a
+        // proposed suffix for review without certifying it from the image.
+        let keepSuffix = original != base && numbers.contains(original.lowercased())
+        return ScottMatch(originalNumber: stamp.scottNumber, recommendedNumber: keepSuffix ? nil : base,
+                          candidates: candidates, visualNumber: base, needsPerforationCheck: true)
+    }
+
+    // A decimal such as 2f25 is one amount. A separate "2 Fcs" can
+    // identify the base. Never split the new amount to manufacture a base.
+    static func printedFrancPair(_ price: String, stamp: StampIdentification) -> String? {
+        guard price.hasSuffix("fr"), price.count <= 10,
+              clearMarking(stamp), stamp.variety.count < 300, stamp.textOnStamp.count < 500,
+              !StampCatalog.words(stamp.variety).isDisjoint(with: ["surcharge", "surcharged"]) else { return nil }
+        let parts = price.dropLast(2).split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 2, (1...2).contains(parts[1].count),
+              parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isNumber) }) else { return nil }
+        let printed = parts[0] + "f" + parts[1] + (parts[1].count == 1 ? "0" : "")
+        let fields = stamp.variety.lowercased().components(separatedBy: " on ")
+        guard fields.count == 2, fields[0].split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains(Substring(printed)),
+              let raw = fields[1].split(whereSeparator: { !$0.isNumber }).first,
+              (1...3).contains(raw.count), raw.first != "0" else { return nil }
+        let base = String(raw)
+        let pair = price + " on " + base + "fr"
+        let legend = stamp.textOnStamp.lowercased()
+            .replacingOccurrences(of: #"\bfcs?\b"#, with: "fr", options: .regularExpression)
+        guard fields[1].hasPrefix(base), legend.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains(Substring(printed)),
+              confirmsValues(pair, legend: stamp.variety), confirmsSpacedValues(pair, legend: legend, variety: ""),
+              [stamp.variety, legend].allSatisfy({ $0.split { !$0.isNumber }.count == 3 })
+        else { return nil }
+        return pair
+    }
+
+    // The description and legend must agree on both currency units
+    // and numbers. A period can be a thousands separator, not a decimal.
+    static func repeatedThousands(_ face: String, stamp: StampIdentification) -> Bool {
+        let fields = stamp.variety.lowercased().components(separatedBy: " on ")
+        guard fields.count == 2, fields[1].first?.isNumber == true, clearMarking(stamp), permitsDarkSurcharge(stamp.variety),
+              StampCatalog.words(fields[0]).contains("black"), fields[0].contains("surcharg") else { return false }
+        return [stamp.variety, stamp.textOnStamp].allSatisfy { text in
+            let words = text.lowercased().split { !$0.isLetter && !$0.isNumber }
+            let fields = words.filter { $0 == "bs" || $0.contains(where: \.isNumber) }
+            return fields.count == 5 && fields.first == "bs" && fields.last == "bs"
+                && printedSurcharge(face, legend: text)
+        }
+    }
+
+    // Confirm both sides of a surcharge in the actual inscription. A decimal
+    // comma and a thousands separator have different roles. Only accept the
+    // specified pair, without guessing amounts from a date or a partial price.
+    static func printedSurcharge(_ face: String, legend: String, endingIn year: Int? = nil) -> Bool {
+        let parts = face.components(separatedBy: " on ")
+        guard parts.count == 2, parts[0] != parts[1], !legend.contains(where: { "?+%".contains($0) }),
+              parts.allSatisfy({ $0.last == "b" && Int($0.dropLast()).map { $0 > 0 } == true }) else { return false }
+        let fields = legend.replacingOccurrences(of: " / ", with: " ").split { !$0.isNumber && !".,/".contains($0) }
+        let numbers = fields.filter { $0.contains(where: \.isNumber) }
+            .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: ".,")) }
+        let values = parts.map { String($0.dropLast()) }
+        if let year {
+            // The event dates are separate from the two currency amounts.
+            guard numbers.count == 4, numbers[0].count == 4, let start = Int(numbers[0]),
+                  start < year, numbers[1] == String(year) else { return false }
+            let range = legend.filter { !$0.isWhitespace }
+            guard range.contains(numbers[0] + "-" + numbers[1]) || range.contains(numbers[0] + "–" + numbers[1])
+            else { return false }
+            return zip(numbers.suffix(2), values.reversed()).allSatisfy { observed, expected in
+                observed == expected + ",00" || observed == expected + ".00"
+            }
+        }
+        guard numbers.count == 2, values[0].count > 3, values[0].count <= 6,
+              numbers[1] == values[1] else { return false }
+        let groups = numbers[0].split(omittingEmptySubsequences: false) { $0 == "," || $0 == "." }
+        return groups.count == 2 && groups[1].count == 3 && groups.joined() == values[0]
+    }
+
+    // The global search includes many stamps of other denominations printed
+    // from the same plate. A clear winner within the exact price group can
+    // still be supported by lettering even when another value ranks first.
+    private static func supportedMarking(_ search: Search, entries: [Entry], scores: [Score],
+                                         stamp: StampIdentification, face: String, year: Int,
+                                         result: ScottMatch?, evidence: Evidence,
+                                         index: StampVisualIndex, front: Data,
+                                         catalogFace: (String) -> String?) -> Entry? {
+        guard result?.recommendedNumber == nil, !stamp.variety.isEmpty, hasReliableValue(face),
+              !face.contains("+"), result?.needsVarietyCheck != true, result?.needsPerforationCheck != true,
+              !scores.isEmpty, clearMarking(stamp),
+              let best = scores.min(by: { $0.vision + $0.lines < $1.vision + $1.lines }),
+              let issued = best.entry.year, best.vision <= 165, best.lines <= 145,
+              !best.entry.incompletePrice, !best.entry.edgeConflict, !evidence.incompatible(best.entry),
+              let first = search.hits.first else { return nil }
+        let target = best.entry
+        let item = target.candidate
+        let original = (stamp.scottNumber ?? "").trimmingCharacters(in: CharacterSet(charactersIn: " #"))
+        let number = item.number
+        let mark = StampCatalog.words(stamp.variety)
+        let label = StampCatalog.words(item.description)
+        let legend = StampCatalog.words(stamp.textOnStamp)
+        let others = scores.filter { $0.entry.key != target.key }
+        guard !original.isEmpty, !number.isEmpty, original != number, number.last?.isNumber == true,
+              result?.visualNumber == nil || result?.visualNumber == number,
+              !mark.isDisjoint(with: ["overprint", "overprinted", "surcharge", "surcharged"]),
+              mark.isDisjoint(with: ["likely", "probable", "partial", "unknown", "unreadable", "unofficial", "obscured"]),
+              legend.isDisjoint(with: ["unreadable", "illegible", "uncertain", "obscured"]),
+              StampCatalog.words(item.description + " " + target.variety).isDisjoint(with:
+                ["inverted", "double", "omitted", "error", "pair", "reprint", "specimen"]),
+              let listed = catalogFace(original), !listed.isEmpty, !listed.contains("?"),
+              !StampCatalog.sameIssue(original, number) else { return nil }
+        let top = first.key == target.key
+        let close = search.hits.prefix(3).contains { $0.key == target.key && $0.distance <= first.distance + 20 }
+        let complete = scores.count == entries.count
+        func leads(_ margin: Int) -> Bool {
+            others.allSatisfy { $0.vision + $0.lines >= best.vision + best.lines + margin }
+        }
+        let service = Service.recognized(stamp)
+        if Service.requiresRestriction(stamp) {
+            guard let service, service.acceptsBase(number), complete, !others.isEmpty,
+                  entries.allSatisfy({ service.accepts($0.candidate.number) }) else { return nil }
+            // Distinguish the original postal inscription from the name
+            // added by an occupying administration. Both must be visible.
+            if service == .banat, close, issued == year, best.vision <= 130, best.lines <= 125,
+               listed != face, leads(70), evidence.agreesOnGauge(target), evidence.agreesOnSpacing(target),
+               legend.isSuperset(of: ["magyar", "posta", "banat", "bacska"]),
+               !legend.contains("koztarsasag"), mark.isSuperset(of: ["banat", "bacska"]),
+               StampCatalog.words(target.variety).isSuperset(of: ["magyar", "posta"]),
+               stamp.textOnStamp.split(whereSeparator: { !$0.isNumber }).contains(Substring(String(year))),
+               priceNumerals(face, in: stamp.textOnStamp.replacingOccurrences(of: String(year), with: " ")) {
+                return target
+            }
+            // Official initials alone recur across different issues. Require
+            // the complete local inscription and separate wins on both images.
+            if service == .official, service.acceptsBase(original), top, abs(year - issued) <= 12,
+               best.vision <= 145, best.lines <= 110,
+               others.allSatisfy({ $0.vision >= best.vision + 15 && $0.lines >= best.lines + 25 }),
+               stamp.country.lowercased() == "sudan", mark.contains("official"),
+               mark.isDisjoint(with: ["red", "blue", "violet", "green"]), label.contains("black"),
+               StampCatalog.words(stamp.designSubject).contains("camel"),
+               [item.description, stamp.variety, stamp.textOnStamp].allSatisfy({
+                   $0.uppercased().replacingOccurrences(of: ".", with: "").split { !$0.isLetter }.contains("SG")
+               }), legend.isSuperset(of: ["sudan", "milliemes", "بريد", "السودان"]),
+               priceNumerals(face, in: stamp.textOnStamp),
+               StampCatalog.colors(stamp.color).isSuperset(of: ["green", "brown"]) {
+                return target
+            }
+            return nil
+        }
+        guard stamp.isBackOfBook == false, original.allSatisfy(\.isNumber), number.allSatisfy(\.isNumber),
+              evidence.observedEdge == .perforated, result?.visualNumber == number else { return nil }
+        if face.contains(" on ") {
+            guard !mark.isDisjoint(with: ["surcharge", "surcharged"]),
+                  issued >= 1840, abs(issued - year) <= 5, best.lines <= 115, close, leads(45),
+                  stamp.stampCategory.lowercased() == "general issues" else { return nil }
+            let siblings = entries.filter { $0.candidate.number != number && StampCatalog.sameIssue($0.candidate.number, number) }
+            // A dated design can predate the surcharge. Require a distinctive
+            // name in all three sources, both prices and matching dark ink.
+            let dates = stamp.textOnStamp.split(whereSeparator: { !$0.isNumber }).filter { $0.count == 4 }
+            if top, listed != face, best.vision <= 130, best.lines <= 95, leads(100),
+               permitsDarkSurcharge(stamp.variety),
+               dates.count == 1, let date = dates.first, let printed = Int(String(date)),
+               (1840...issued).contains(printed), !face.contains(String(printed)),
+               label.intersection(legend).intersection(StampCatalog.words(stamp.designSubject))
+                .contains(where: { $0.count >= 5 && !["surcharge", "surcharged", "overprint"].contains($0) }),
+               priceNumerals(face, in: stamp.textOnStamp.replacingOccurrences(of: String(printed), with: " ")),
+               entries.allSatisfy({ candidate in
+                   scores.contains { $0.entry.key == candidate.key } || siblings.contains { $0.key == candidate.key }
+               }), index.surcharge(for: target.key)?.agreesWithDarkInk(in: front) == true {
+                return target
+            }
+            guard siblings.isEmpty, year == issued, label.contains("surcharged"),
+                  priceNumerals(face, in: stamp.textOnStamp) else { return nil }
+            // Newspaper provisionals bear both the old service and the new
+            // postage legend. Other prices on this frame can look identical.
+            if entries.count == 1, listed != face, best.vision <= 135,
+               label.contains("newspaper"), mark.contains("newspaper"),
+               legend.isSuperset(of: ["avisporto", "postfrim", "danmark", "øre"]),
+               face.components(separatedBy: " on ").allSatisfy({ $0.hasSuffix("o") }),
+               priceNumerals(face, in: stamp.variety) { return target }
+            // An ornamented replacement numeral and two strikeouts. A
+            // missing same-year listing or a close base design blocks it.
+            if top, best.lines <= 100, evidence.agreesOnSpacing(target), evidence.agreesOnColor(target),
+               item.description.contains("#"), mark.isSuperset(of: ["ornaments", "bars"]),
+               entries.filter({ $0.year == year }).count == 1,
+               entries.allSatisfy({ entry in scores.contains { $0.entry.key == entry.key } || entry.year != year }),
+               listed != face || others.contains(where: { $0.entry.candidate.number == original
+                   && $0.lines > best.lines + 60 && $0.vision > best.vision + 60 }) {
+                return target
+            }
+        } else if close, year == issued, listed == face, evidence.agreesOnSpacing(target),
+                  mark.contains("overprint") || mark.contains("overprinted"),
+                  let rival = others.first(where: { $0.entry.candidate.number == original }),
+                  rival.entry.year == issued, leads(35), rival.lines >= best.lines + 20,
+                  rival.vision >= best.vision + 10, label.contains("arched"),
+                  priceNumerals(face, in: stamp.textOnStamp) {
+            // A companion issue adds a date at the foot of the same design.
+            // The shorter marking must be positively read, not inferred
+            // from a missing date or a cancel hiding the lower inscription.
+            let shared = label.intersection(mark).intersection(legend).filter { $0.count >= 5 }
+            let other = rival.entry.candidate.description
+            if shared.count >= 2, other.hasPrefix(item.description + " & "),
+               other.lowercased().contains("bottom"), other.contains(String(issued)),
+               !stamp.variety.contains(String(issued)), mark.isDisjoint(with: ["bottom", "zog", "red", "blue"]),
+               !legend.contains("zog"),
+               legend.contains("qindar") { return target }
+        }
+        return nil
+    }
+
+    // In "black surcharge on 35 aurar carmine red", the final color
+    // describes the base. Only split when the added ink is explicit.
+    static func permitsDarkSurcharge(_ variety: String) -> Bool {
+        let colors: Set<String> = ["red", "blue", "violet", "green", "purple", "orange", "yellow", "brown", "carmine"]
+        if StampCatalog.words(variety).isDisjoint(with: colors) { return true }
+        let parts = variety.lowercased().components(separatedBy: " on ")
+        guard parts.count == 2, parts[1].first?.isNumber == true else { return false }
+        let added = StampCatalog.words(parts[0])
+        return added.contains("black") && added.isDisjoint(with: colors)
+            && !added.isDisjoint(with: ["surcharge", "surcharged"])
+            && StampCatalog.words(parts[1]).isDisjoint(with: ["overprint", "surcharge", "ink", "bars"])
+    }
+
+    // A fallback for photographed overprints. Require agreement between
+    // the worldwide ranking and the exact denomination and service group.
+    // Keep existing decisions, uncertain markings and suffixes out of it.
+    private static func corroboratedPhoto(_ search: Search, pool: [Entry], scores: [Score],
+                                          stamp: StampIdentification, face: String, year: Int,
+                                          evidence: Evidence, text: ScottMatch?, result: ScottMatch?,
+                                          catalogFace: (String) -> String?) -> Entry? {
+        let charity = face.contains("+")
+        // Avoid a second catalog lookup for ordinary issues and weak photos.
+        guard charity || stamp.variety.localizedCaseInsensitiveContains("overprint")
+                || stamp.variety.localizedCaseInsensitiveContains("surcharg") else { return nil }
+        let service = Service.recognized(stamp)
+        if charity && service != .semiPostal { return nil }
+        guard result?.needsPerforationCheck != true,
+              let first = search.hits.first, search.hits.count > 1,
+              let best = scores.first(where: { $0.entry.key == first.key })
+                ?? (charity ? scores.first(where: { $0.entry.key == search.hits[1].key }) : nil),
+              best.vision <= 155, best.lines <= 150, evidence.observedEdge == .perforated,
+              let issued = best.entry.year, abs(year - issued) <= 2,
+              clearMarking(stamp, allowSurtax: charity), !best.entry.reviewOnly,
+              !best.entry.incompletePrice, !best.entry.edgeConflict, !evidence.incompatible(best.entry),
+              let original = stamp.scottNumber?.trimmingCharacters(in: CharacterSet(charactersIn: " #")),
+              !original.isEmpty, hasReliableValue(face) else { return nil }
+        let target = best.entry
+        let number = target.candidate.number
+        guard number != original, !number.isEmpty, result?.visualNumber == nil || result?.visualNumber == number,
+              charity || !pool.contains(where: { $0.candidate.number == original }),
+              let listed = catalogFace(original), !listed.isEmpty, !listed.contains("?"),
+              listed != face || charity else { return nil }
+        let label = StampCatalog.words(target.candidate.description)
+        let printed = StampCatalog.words(stamp.textOnStamp)
+        let mark = StampCatalog.words(stamp.variety)
+        let subject = StampCatalog.words(stamp.designSubject)
+        let catalogMark = StampCatalog.words(target.variety + " " + target.candidate.description)
+        guard catalogMark.isDisjoint(with: ["inverted", "double", "omitted", "error", "imperforate"]),
+              mark.isDisjoint(with: ["likely", "probable", "partial", "unknown", "unreadable", "unofficial"]),
+              !pool.contains(where: { other in
+                  other.key != target.key && other.candidate.number.hasPrefix(number)
+                      && other.candidate.number.dropFirst(number.count).allSatisfy(\.isLetter)
+              }) else { return nil }
+        if let service {
+            guard service.acceptsBase(number), service.acceptsBase(original)
+                || (service == .croatianDue && original.hasPrefix("1LJ")),
+                pool.allSatisfy({ service.accepts($0.candidate.number) }) else { return nil }
+        } else {
+            guard stamp.isBackOfBook == false, !Service.requiresRestriction(stamp),
+                  number.allSatisfy(\.isNumber), original.allSatisfy(\.isNumber) else { return nil }
+        }
+        let rivals = scores.filter { $0.entry.key != target.key }
+        let quoted = text?.candidates.first?.number == number
+        let suggested = result?.visualNumber == number
+        func separated(by gap: Int) -> Bool {
+            !rivals.isEmpty && pool.count == scores.count && rivals.allSatisfy {
+                $0.vision >= best.vision + gap && $0.lines >= best.lines + gap
+            }
+        }
+        if charity {
+            // The unmarked base can come first. Require the two printed
+            // values, the catalog's named subject, and a clear lead over
+            // every other charity stamp at this price, including the estimate.
+            let amounts = face.split(separator: "+")
+            let halves = stamp.textOnStamp.split(separator: "+")
+            let design = label.subtracting(["surcharged", "overprinted"])
+            guard suggested, quoted, best.vision <= 125, best.lines <= 125, separated(by: 40),
+                  amounts.count == 2, halves.count == 2, label.contains("surcharged"),
+                  amounts.allSatisfy({ !$0.isEmpty && $0.first?.isNumber == true && $0.last?.isLetter == true }),
+                  design.count >= 2, design.isSubset(of: subject),
+                  StampCatalog.colors(target.color).isSubset(of: StampCatalog.colors(stamp.color)),
+                  !target.color.isEmpty, let gauge = evidence.gauge,
+                  let expected = StampCatalog.gauge(target.candidate.perforation),
+                  abs(gauge.lowerBound - expected.lowerBound) <= 0.5,
+                  abs(gauge.upperBound - expected.upperBound) <= 0.5,
+                  StampInk.supports(.redSides, in: search.front),
+                  pool.allSatisfy({ $0.key == target.key ||
+                      !design.isSubset(of: StampCatalog.words($0.candidate.description)) }) else { return nil }
+            return zip(halves, amounts).allSatisfy { field, amount in
+                field.split { !$0.isNumber }.contains(amount.prefix(while: \.isNumber))
+            } ? target : nil
+        }
+        guard best.entry.key == first.key, search.hits[1].distance > first.distance,
+              !mark.isDisjoint(with: ["overprint", "overprinted", "surcharge", "surcharged"]) else { return nil }
+        if face.contains(" on ") {
+            let parts = face.components(separatedBy: " on ")
+            guard suggested, parts.count == 2, !parts.contains(listed),
+                  !mark.isDisjoint(with: ["surcharge", "surcharged"]), separated(by: 30),
+                  stamp.textOnStamp.lowercased().split(whereSeparator: { !$0.isLetter }).contains("bs")
+            else { return nil }
+            if service == .airPost {
+                // An event name and the end of a printed anniversary span
+                // distinguish airmail issues sharing the underlying design.
+                let event = label.intersection(mark).intersection(printed).subtracting(StampCatalog.words(stamp.country))
+                guard quoted, issued == year, !listed.contains(" on "), printed.contains("aereo"),
+                      event.contains(where: { $0.count >= 5 && !["airmail", "surcharge", "overprint"].contains($0) }),
+                      !rivals.contains(where: { !$0.entry.incompletePrice }),
+                      printedSurcharge(face, legend: stamp.textOnStamp, endingIn: issued),
+                      StampInk.supports(.redLines, in: search.front) else { return nil }
+                return target
+            }
+            let design = label.subtracting(["designs", "design", "surcharged", "black", "dark", "red"])
+            let observed = subject.contains("gateway") ? subject.union(["gate"]) : subject
+            guard service == nil, label.contains("surcharged"), label.contains("black"), mark.contains("black"),
+                  !mark.contains("red"), design.count >= 2,
+                  design.isSubset(of: observed),
+                  pool.allSatisfy({ $0.key == target.key || abs(($0.year ?? issued) - issued) > 5 }),
+                  printedSurcharge(face, legend: stamp.textOnStamp) else { return nil }
+            return target
+        }
+        guard issued == year, evidence.agreesOnGauge(target),
+              !listed.contains(" on "), !listed.contains("+"),
+              !mark.isDisjoint(with: ["overprint", "overprinted"]) else { return nil }
+        switch service {
+        case .croatianDue:
+            return pool.count == 1 && label.isSuperset(of: ["hungary", "due", "overprint"])
+                && printed.isSuperset(of: ["hrvatska", "magyar", "filler"])
+                && subject.contains("numeral") && mark.contains("blue")
+                && StampCatalog.colors(stamp.color).isSuperset(of: ["green", "red", "blue"])
+                && priceNumerals(face, in: stamp.textOnStamp) ? target : nil
+        case .serbianDue:
+            // Other printings without photos can have the same design.
+            // Require a distinct year and color for every such competitor.
+            guard suggested, quoted, mark.contains("black"), !mark.contains("red"),
+                  evidence.agreesOnColor(target), best.lines <= 100, priceNumerals(face, in: stamp.textOnStamp),
+                  mark.contains("diagonal"), StampInk.supports(.darkFalling, in: search.front),
+                  pool.allSatisfy({ $0.key == target.key || ($0.year != nil && $0.year != issued
+                      && !StampCatalog.colors($0.color).isEmpty
+                      && !StampCatalog.colors($0.color).isSubset(of: StampCatalog.colors(stamp.color))) })
+            else { return nil }
+            return target
+        case .berlin:
+            return suggested && label.isSuperset(of: ["berlin", "black"]) && mark.contains("black")
+                && !mark.contains("red") && printed.isSuperset(of: ["deutsche", "post", "berlin"])
+                && priceNumerals(face, in: stamp.textOnStamp) && pool.count == scores.count
+                && !rivals.isEmpty && rivals.allSatisfy({ $0.entry.year != nil && $0.entry.year != issued && $0.lines >= best.lines + 25 })
+                && StampInk.supports(.darkRising, in: search.front)
+                ? target : nil
+        case nil:
+            // A visible overprint year can distinguish an annual reissue
+            // from the identical original bearing an earlier date.
+            let date = Substring(String(issued))
+            let fields = stamp.textOnStamp.split { !$0.isNumber }
+            let amount = face.prefix(while: \.isNumber)
+            guard suggested, evidence.agreesOnColor(target), best.vision <= 110, best.lines <= 100,
+                  ["general issues", "commemorative"].contains(stamp.stampCategory.lowercased()),
+                  !amount.isEmpty, amount.count < face.count, face.dropFirst(amount.count).allSatisfy(\.isLetter),
+                  fields.contains(amount), fields.contains(date), fields.allSatisfy({
+                      $0 == amount || $0 == date || ($0.count == 4 && Int($0) == issued - 1)
+                  }), target.variety.lowercased().contains("overprinted"),
+                  target.variety.split(whereSeparator: { !$0.isNumber }).contains(date),
+                  stamp.variety.split(whereSeparator: { !$0.isNumber }).contains(date),
+                  separated(by: 10), !rivals.contains(where: { $0.entry.year == year
+                    && $0.entry.variety.lowercased().contains("overprint") }) else { return nil }
+            return target
+        default: return nil
+        }
+    }
+
+    // Reconsider only a photo already offered for review. Require the complete
+    // price group, including unpictured rivals, and preserve supported estimates.
+    private static func markedAlternative(_ match: ScottMatch, search: Search, scores: [Score], pool: [Entry],
+                                          stamp: StampIdentification, face: String, year: Int, evidence: Evidence,
+                                          index: StampVisualIndex, catalogFace: (String) -> String?) -> Entry? {
+        guard match.recommendedNumber == nil, !match.needsVarietyCheck, !match.needsPerforationCheck,
+              face.contains(" on ") || face.contains("+") || face.hasSuffix("sh"),
+              let number = match.visualNumber, !number.isEmpty, number.last?.isNumber == true,
+              let best = scores.first(where: { $0.entry.candidate.number == number }),
+              let issued = best.entry.year, !best.entry.reviewOnly, !best.entry.incompletePrice,
+              !best.entry.edgeConflict, !evidence.incompatible(best.entry), evidence.observedEdge == .perforated,
+              best.lines <= 150, best.vision <= 180, pool.count == scores.count,
+              clearMarking(stamp, allowSurtax: face.contains("+")) else { return nil }
+        let target = best.entry
+        let original = ScottConfidence.clean(stamp.scottNumber)
+        let rivals = scores.filter { $0.entry.key != target.key }
+        let marking = StampCatalog.words(stamp.variety)
+        let legend = StampCatalog.words(stamp.textOnStamp)
+        let label = StampCatalog.words(target.candidate.description + " " + target.variety)
+        guard !original.isEmpty, original != number,
+              marking.isDisjoint(with: ["likely", "probable", "partial", "unknown", "unreadable", "obscured"]),
+              legend.isDisjoint(with: ["unreadable", "illegible", "uncertain", "obscured"]),
+              label.isDisjoint(with: ["inverted", "double", "omitted", "error", "reprint", "specimen", "pair"]),
+              rivals.allSatisfy({ other in
+                  let code = other.entry.candidate.number
+                  return code != original && !(code.hasPrefix(number) && code.dropFirst(number.count).allSatisfy(\.isLetter))
+                      && other.vision + other.lines >= best.vision + best.lines + 40
+              }) else { return nil }
+        let listed = catalogFace(original)
+        guard listed != face, listed?.isEmpty != true, listed?.contains("?") != true else { return nil }
+        let nearby = search.hits.prefix(5).contains { $0.key == target.key }
+        if Service.requiresRestriction(stamp) {
+            guard let service = Service.recognized(stamp), service.acceptsBase(original), service.acceptsBase(number),
+                  let listed, pool.allSatisfy({ service.accepts($0.candidate.number) }),
+                  issued == year, nearby, best.lines <= 110,
+                  !marking.isDisjoint(with: ["overprinted", "overprint"]) else { return nil }
+            switch service {
+            case .official:
+                // "OFFICIAL" occurs on many designs. Require two readings
+                // of the amount and a decisive lead on the printed lines.
+                guard !listed.contains(" on "), !listed.contains("+"), legend.contains("official"),
+                      marking.contains("official"),
+                      confirmsShillings(face, legend: stamp.textOnStamp),
+                      evidence.agreesOnColor(target), !rivals.isEmpty,
+                      rivals.allSatisfy({ $0.lines >= best.lines + 50 && $0.entry.year != year })
+                else { return nil }
+                return target
+            case .semiPostal:
+                // A dated charity overprint must show postage, supplement and
+                // the anniversary years, with no competing issue at this price.
+                guard rivals.isEmpty, search.hits.first?.key == target.key,
+                      search.hits.dropFirst().first.map({ $0.distance >= best.vision + best.lines + 40 }) == true,
+                      best.vision <= 150, listed.contains("+"), label.isSuperset(of: ["surcharged", "black"]),
+                      marking.contains("black"), StampInk.family(target.color) == .warm,
+                      StampInk.measure(search.front) == .warm,
+                      datedSupplement(face, legend: stamp.textOnStamp, year: issued) else { return nil }
+                return target
+            default: return nil
+            }
+        }
+
+        let amounts = face.components(separatedBy: " on ")
+        // A guessed number may be ordinary postage at the new price.
+        // Accept a unique two-price listing only with a matching ink
+        // pattern and strong global support for the underlying design.
+        if amounts.count == 2, let listed, !listed.contains("+"),
+           listed != amounts[1], !Service.requiresRestriction(stamp),
+           stamp.isBackOfBook == false, stamp.stampCategory.lowercased() == "general issues",
+           original.allSatisfy(\.isNumber), number.allSatisfy(\.isNumber),
+           !StampCatalog.sameIssue(original, number), nearby,
+           rivals.allSatisfy({ $0.entry.incompletePrice }),
+           let signature = index.surcharge(for: target.key) {
+            if !listed.contains(" on "), abs(issued - year) <= 2, best.lines <= 120, best.vision <= 155,
+               search.hits.first?.key == target.key,
+               search.hits.dropFirst().first.map({ $0.distance >= best.vision + best.lines + 30 }) == true,
+               label.isSuperset(of: ["surcharged", "black"]),
+               repeatedThousands(face, stamp: stamp), signature.hasSimilarType(in: search.front) {
+                return target
+            }
+            // Several postage dues share this frame with different values.
+            // The frame alone is insufficient. Require the specific new
+            // value twice, the old value twice, and a lead on Vision.
+            if abs(issued - year) <= 12, best.vision <= 100, best.lines <= 130,
+               listed.components(separatedBy: " on ").allSatisfy({ !amounts.contains($0) }),
+               label.isSuperset(of: ["dues", "overprinted"]),
+               legend.isSuperset(of: ["recouvrements", "valeurs"]),
+               stamp.textOnStamp.lowercased().split(whereSeparator: { !$0.isLetter }).contains("postes"),
+               marking.contains("recouvrements"), permitsDarkSurcharge(stamp.variety),
+               printedFrancPair(amounts[0], stamp: stamp) == face,
+               search.hits.prefix(5).allSatisfy({ $0.key == target.key || $0.vision >= best.vision + 4 }),
+               signature.hasSimilarType(in: search.front) {
+                return target
+            }
+        }
+        guard stamp.isBackOfBook == false, original.allSatisfy(\.isNumber), number.allSatisfy(\.isNumber),
+              stamp.stampCategory.lowercased() == "general issues", amounts.count == 2,
+              amounts[0] != amounts[1], !face.contains("+"), !StampCatalog.sameIssue(original, number),
+              !marking.isDisjoint(with: ["surcharge", "surcharged"]),
+              listed.map({ !amounts.contains($0) }) ?? true else { return nil }
+        // Decimal francs can be printed with the unit between the digits.
+        // The underlying design often predates the new value by several years.
+        if face.contains("."), nearby, rivals.isEmpty, abs(issued - year) <= (listed == nil ? 5 : 10),
+           evidence.agreesOnSpacing(target), permitsDarkSurcharge(stamp.variety),
+           confirmsSpacedValues(face, legend: stamp.textOnStamp, variety: stamp.variety),
+           index.surcharge(for: target.key)?.agreesWithDarkInk(in: search.front) == true {
+            return target
+        }
+        guard listed != nil, abs(issued - year) <= 5, evidence.agreesOnGauge(target),
+              priceNumerals(face, in: stamp.textOnStamp),
+              !label.isDisjoint(with: ["surcharge", "surcharged"]) else { return nil }
+        // For a portrait reused at other values, require the named subject,
+        // both prices in both readings, and physical corroboration.
+        if evidence.agreesOnColor(target), priceNumerals(face, in: stamp.variety),
+           label.intersection(StampCatalog.words(stamp.designSubject))
+            .contains(where: { $0.count >= 5 && !$0.hasPrefix("surcharg") }),
+           (nearby && rivals.isEmpty && evidence.agreesOnSpacing(target))
+            || (abs(issued - year) <= 1 && permitsDarkSurcharge(stamp.variety)
+                && index.surcharge(for: target.key)?.agreesWithDarkInk(in: search.front) == true) {
+            return target
+        }
+        // A former official converted to ordinary postage has two service
+        // inscriptions. Do not accept a misread base of a different color.
+        if issued == year, label.contains("official"), marking.contains("official"),
+           legend.isSuperset(of: ["tjeneste", "postfrim", "danmark", "øre"]),
+           amounts.allSatisfy({ $0.hasSuffix("o") }),
+           rivals.allSatisfy({ $0.entry.incompletePrice }),
+           !target.color.isEmpty, StampCatalog.colors(target.color) == StampCatalog.colors(stamp.color) {
+            return target
+        }
+        return nil
+    }
+
+    static func confirmsShillings(_ face: String, legend: String) -> Bool {
+        guard face.hasSuffix("sh"), priceNumerals(face, in: legend) else { return false }
+        let words = legend.lowercased().split { !$0.isLetter && !$0.isNumber }
+        let units = words.indices.filter { words[$0] == "shilling" || words[$0] == "shillings" }
+        guard units.count == 1, let i = units.first, i > 0,
+              words.contains(face.dropLast()) else { return false }
+        return writtenPrice(face, legend: words[(i - 1)...i].joined(separator: " "))
+    }
+
+    static func datedSupplement(_ face: String, legend: String, year: Int) -> Bool {
+        let amounts = face.components(separatedBy: "+")
+        let fields = legend.lowercased().components(separatedBy: "+")
+        guard amounts.count == 2, fields.count == 2, year >= 1841,
+              !legend.contains(where: { "?%/".contains($0) }) else { return false }
+        let words = fields[0].split { $0.isWhitespace || $0 == "." }
+        let dates = Array(words.suffix(6))
+        guard dates.count == 6, let day = Int(dates[0]), (1...31).contains(day),
+              dates[1].count >= 3, dates[1].allSatisfy(\.isLetter),
+              dates[0] == dates[3], dates[1] == dates[4],
+              Int(dates[2]) == year - 1, Int(dates[5]) == year else { return false }
+        let prices = words.dropLast(6).filter { $0.contains(where: \.isNumber) }
+        let supplement = fields[1].split(whereSeparator: \.isWhitespace)
+        guard supplement.count == 1 || (supplement.count == 2 && supplement[1].allSatisfy(\.isLetter))
+        else { return false }
+        return prices == [Substring(amounts[0])] && supplement.joined() == amounts[1]
+    }
+
+    // Austrian overprint varieties can reuse both price and underlying
+    // German design. Require the vertical bars themselves, a matching gauge
+    // and a clear advantage over the competing overprint on that same plate.
+    private static func barredPrinting(_ scores: [Score], entries: [Entry], stamp: StampIdentification,
+                                       match: ScottMatch, face: String, year: Int, front: Data,
+                                       evidence: Evidence) -> Entry? {
+        guard stamp.country.lowercased() == "austria", stamp.isBackOfBook == false,
+              stamp.stampCategory.lowercased() == "general issues", face.hasSuffix("m"),
+              let original = stamp.scottNumber, !original.isEmpty, original.allSatisfy(\.isNumber),
+              let number = match.visualNumber, number.allSatisfy(\.isNumber), number != original,
+              let best = scores.first(where: { $0.entry.candidate.number == number }),
+              let parent = scores.first(where: { $0.entry.candidate.number == original }),
+              best.vision <= 190, best.lines <= 110, best.entry.year == year, parent.entry.year == year,
+              !best.entry.incompletePrice, !best.entry.edgeConflict, !parent.entry.incompletePrice,
+              best.entry.candidate.description == parent.entry.candidate.description + " in Black",
+              best.entry.candidate.description.hasPrefix("Germany No "),
+              entries.allSatisfy({ $0.key == best.entry.key || StampCatalog.sameIssue(original, $0.candidate.number)
+                  || !$0.candidate.description.hasPrefix("Germany No ") }),
+              scores.allSatisfy({ $0.entry.key == best.entry.key ||
+                  ($0.vision >= best.vision + 25 && $0.lines >= best.lines + 45) }),
+              evidence.agreesOnGauge(best.entry), !evidence.agreesOnGauge(parent.entry),
+              !evidence.incompatible(best.entry), clearMarking(stamp),
+              priceNumerals(face, in: stamp.textOnStamp),
+              StampCatalog.words(stamp.textOnStamp).isSuperset(of: ["deutsches", "reich", "osterreich"])
+        else { return nil }
+        let mark = StampCatalog.words(stamp.variety)
+        guard mark.isSuperset(of: ["vertical", "bars", "overprint", "osterreich"]),
+              mark.isDisjoint(with: ["red", "blue", "diagonal", "partial", "likely"]),
+              StampInk.pairedTriples(in: front) else { return nil }
+        return best.entry
+    }
+
+
+    // The base and its lettered variety share a face value. Never infer an
+    // omitted hyphen from transcription or a closer picture alone.
+    private static func missingHyphen(_ match: ScottMatch, search: Search, scores: [Score],
+                                      stamp: StampIdentification, face: String, year: Int,
+                                      evidence: Evidence) -> ScottMatch? {
+        let prefix = "0.5d on "
+        guard let number = match.visualNumber, number.last?.isLetter == true,
+              let base = match.recommendedNumber, base == ScottConfidence.clean(stamp.scottNumber),
+              !base.isEmpty, base.allSatisfy(\.isNumber), number.dropLast() == base,
+              !match.needsVarietyCheck, !match.needsPerforationCheck, !match.hasDenominationConflict,
+              stamp.isBackOfBook == false, stamp.stampCategory.lowercased() == "general issues",
+              face.hasPrefix(prefix), face.hasSuffix("d"),
+              let amount = Int(face.dropFirst(prefix.count).dropLast()), (1...12).contains(amount),
+              let target = scores.first(where: { $0.entry.candidate.number == number }),
+              target.entry.variety.lowercased() == "missing hyphen",
+              target.entry.key == search.hits.first?.key,
+              target.vision <= 145, target.lines <= 125 else { return nil }
+        let prices = ["one penny", "two pence", "three pence", "four pence", "five pence", "six pence",
+                      "seven pence", "eight pence", "nine pence", "ten pence", "eleven pence", "twelve pence"]
+        let legend = stamp.textOnStamp.lowercased()
+        let mark = stamp.variety.lowercased()
+        guard clearMarking(stamp), legend.contains("half penny"), legend.contains(prices[amount - 1]),
+              !legend.contains(where: { "-‐‑–—?".contains($0) }), mark.contains("surcharg"),
+              !mark.contains("half-"), !mark.contains("hyphen"),
+              StampCatalog.words(mark).isDisjoint(with: ["partial", "obscured", "double", "inverted", "uncertain"]),
+              Set(match.candidates.map(\.number)) == [base, number] else { return nil }
+        let pair = scores.filter { !$0.entry.reviewOnly }
+        guard pair.count == 2, let parent = pair.first(where: { $0.entry.candidate.number == base }),
+              pair.contains(where: { $0.entry.key == target.entry.key }),
+              pair.allSatisfy({ score in
+                  let entry = score.entry
+                  return entry.year == year && !entry.edgeConflict && !entry.incompletePrice
+                      && !evidence.incompatible(entry) && evidence.agreesOnGauge(entry)
+                      && evidence.agreesOnColor(entry)
+              }), parent.vision > target.vision, parent.lines >= target.lines + 15,
+              StampInk.confirmsMissingHyphen(search.front) else { return nil }
+        return ScottMatch(originalNumber: stamp.scottNumber, recommendedNumber: number,
+                          candidates: [target.entry.candidate, parent.entry.candidate],
+                          visualNumber: number, isPhotoOverride: true)
+    }
+
+    // Resolve the ink on a repeated design independently of the base
+    // artwork. A measured band alone cannot supply either the text or value.
+    private static func diagonalInkChoice(_ scores: [Score], entries: [Entry], stamp: StampIdentification,
+                                          face: String, year: Int, front: Data, evidence: Evidence,
+                                          catalogFace: (String) -> String?) -> Entry? {
+        guard scores.count > 1, let original = stamp.scottNumber,
+              evidence.observedEdge == .perforated, clearMarking(stamp),
+              !face.contains(" on "), !face.contains("+"), priceNumerals(face, in: stamp.textOnStamp),
+              let listed = catalogFace(original), listed.first?.isNumber == true,
+              !listed.contains(" on "), !listed.contains("+") else { return nil }
+        let mark = StampCatalog.words(stamp.variety)
+        let printed = StampCatalog.words(stamp.textOnStamp)
+        let colors = mark.intersection(["red", "black", "blue", "green", "brown", "violet", "purple", "orange", "carmine"])
+        guard mark.contains("overprint"), mark.isDisjoint(with: ["horizontal", "vertical"]), colors.count == 1, let name = colors.first,
+              let ink = StampInk.DiagonalInk(rawValue: name),
+              mark.isDisjoint(with: ["surcharge", "surcharged", "likely", "probable", "partial", "unknown"]) else { return nil }
+        let berlin = Service.recognized(stamp) == .berlin
+        if berlin {
+            guard Service.berlin.acceptsBase(original), mark.contains("berlin"),
+                  printed.isSuperset(of: ["berlin", "deutsche", "post"]),
+                  printedPrice(face, legend: stamp.textOnStamp)
+                    || (face.hasSuffix("m") && printed.contains("mark")) else { return nil }
+        } else {
+            guard ink == .red, stamp.isBackOfBook == false, !Service.requiresRestriction(stamp), stamp.stampCategory.lowercased() == "general issues",
+                  original.allSatisfy(\.isNumber), listed != face else { return nil }
+        }
+        let matches = entries.filter { entry in
+            guard entry.year == year, !entry.incompletePrice, !entry.reviewOnly else { return false }
+            let label = StampCatalog.words(entry.candidate.description + " " + entry.series)
+            guard label.intersection(["black", "red"]) == [name] else { return false }
+            if berlin {
+                return label.contains("berlin") || label.isSuperset(of: ["overprinted", "diagonally"])
+            }
+            return !label.isDisjoint(with: ["ovprt", "ovpt", "overprinted"])
+                && mark.intersection(printed).intersection(label).contains { $0.count >= 5 && $0 != "overprint" }
+        }
+        guard matches.count == 1, let entry = matches.first, !entry.edgeConflict,
+              let best = scores.first(where: { $0.entry.key == entry.key }), !evidence.incompatible(best.entry),
+              let measured = StampInk.risingInk(in: front), measured == ink else { return nil }
+        let number = entry.candidate.number
+        let others = scores.filter { $0.entry.key != entry.key }
+        // Do not infer a suffix or ignore an unpictured contemporary.
+        guard entries.allSatisfy({ other in
+            if other.key == entry.key { return true }
+            let code = other.candidate.number
+            if code.hasPrefix(number), code.dropFirst(number.count).allSatisfy(\.isLetter) { return false }
+            return other.year != year || others.contains { $0.entry.key == other.key }
+        }) else { return nil }
+        if berlin {
+            guard Service.berlin.acceptsBase(number), evidence.agreesOnGauge(best.entry) else { return nil }
+            if original == number {
+                // Retain an already matching number when the closest design
+                // is nearly tied and the marking explicitly supports it.
+                guard best.vision <= 180, best.lines <= 160,
+                      others.allSatisfy({ $0.vision >= best.vision - 12 && $0.lines >= best.lines - 16 })
+                else { return nil }
+            } else {
+                guard listed != face, evidence.agreesOnSpacing(best.entry), best.vision <= 155, best.lines <= 130,
+                      others.allSatisfy({ $0.vision >= best.vision + 10 && $0.lines >= best.lines + 10 })
+                else { return nil }
+            }
+        } else {
+            guard number.allSatisfy(\.isNumber), !entry.color.isEmpty,
+                  StampCatalog.colors(entry.color) == StampCatalog.colors(stamp.color),
+                  evidence.agreesOnSpacing(best.entry), best.vision <= 140, best.lines <= 130,
+                  others.allSatisfy({ $0.vision >= best.vision + 10 && $0.lines >= best.lines + 10 })
+            else { return nil }
+        }
+        return best.entry
+    }
+
+    // The later definitive or the unsurcharged base may win the unrestricted
+    // image comparison. Require an unambiguous pair of prices and an actual
+    // transcription of the change before preferring a close surcharge.
+    private static func transcribedSurcharge(_ search: Search, stamp: StampIdentification, face: String,
+                                             scores: [Score], entries: [Entry], year: Int,
+                                             evidence: Evidence, catalogFace: (String) -> String?) -> Entry? {
+        let prices = face.components(separatedBy: " on ")
+        let original = ScottConfidence.clean(stamp.scottNumber)
+        guard prices.count == 2, prices[0] != prices[1], clearMarking(stamp),
+              stamp.isBackOfBook == false, !original.isEmpty, original.allSatisfy(\.isNumber),
+              ["general issues", "commemorative"].contains(stamp.stampCategory.lowercased()),
+              !StampCatalog.words(stamp.variety).isDisjoint(with: ["surcharge", "surcharged"]),
+              entries.filter({ !$0.incompletePrice }).count == 1,
+              let picture = scores.first(where: { !$0.entry.incompletePrice }),
+              !picture.entry.edgeConflict, !evidence.incompatible(picture.entry),
+              picture.entry.candidate.number.allSatisfy(\.isNumber),
+              picture.entry.candidate.description.lowercased().contains("surcharg"),
+              let issued = picture.entry.year, picture.vision <= 170, picture.lines <= 105,
+              let rank = search.hits.prefix(2).firstIndex(where: { $0.key == picture.entry.key }),
+              search.hits.count >= 2 else { return nil }
+        let candidate = picture.entry.candidate.number
+        if original != candidate {
+            guard let previous = catalogFace(original), !previous.isEmpty, previous != face,
+                  previous != prices[0], !previous.contains("?") else { return nil }
+        }
+        let legend = stamp.textOnStamp.lowercased()
+        let digits = legend.split { !$0.isNumber }.map(String.init)
+        let amounts = prices.map { String($0.prefix(while: \.isNumber)) }
+        guard amounts.allSatisfy({ Int($0).map { $0 > 0 } == true }) else { return nil }
+        let margin = search.hits[1].distance - search.hits[0].distance
+        if prices[0] == amounts[0] + "p", prices[1] == amounts[1] + "sh" {
+            // A slash and dash denote whole shillings, not a fraction. The
+            // repeated transcription must preserve the old price as well.
+            let tokens = legend.split(whereSeparator: \.isWhitespace)
+            let old = amounts[1] + "/-"
+            let detail = stamp.variety.lowercased().split { !$0.isLetter && !$0.isNumber && $0 != "/" && $0 != "-" }
+            guard year == issued, picture.vision <= 140, picture.lines <= 90,
+                  rank == 0 || margin <= 18, digits.sorted() == amounts.sorted(),
+                  tokens.contains(Substring(prices[0])), tokens.contains(Substring(old)),
+                  detail.contains(Substring(prices[0])),
+                  detail.contains(Substring(old)) || detail.contains(Substring(amounts[1] + "s"))
+            else { return nil }
+        } else {
+            guard rank == 0, margin >= 35 else { return nil }
+            if prices[0] == amounts[0] + "fo" && prices[1] == amounts[1] + "fo" {
+                // A dated design can predate the issue. Its original year is
+                // useful only when both values and the obliteration agree.
+                guard abs(year - issued) <= 10, digits.count == 3, digits.prefix(2).elementsEqual(amounts),
+                      let date = Int(digits[2]), (0...2).contains(issued - date),
+                      legend.contains("forint"), StampCatalog.words(stamp.variety).contains("bars"),
+                      priceNumerals(face, in: stamp.variety),
+                      StampVisualIndex.bundled?.surcharge(for: picture.entry.key)?.kind == .redType
+                else { return nil }
+            } else if prices[0] == amounts[0] + "i" && prices[1] == amounts[1] + "s" {
+                // Peruvian intis over soles. Dates and decree numbers can
+                // occur elsewhere in the legend, so bind each to its label.
+                let tokens = markTokens(legend)
+                guard abs(issued - year) <= 1, margin >= 50, tokens.contains("habilitado"),
+                      zip(tokens, tokens.dropFirst()).contains(where: { $0 == "i" && $1 == amounts[0] }),
+                      zip(tokens, tokens.dropFirst()).contains(where: { $0 == "correos" && $1 == amounts[1] })
+                else { return nil }
+            } else { return nil }
+        }
+        return picture.entry
+    }
+
+    // On a numeral or harvest design the plain stamp can win both broad
+    // comparisons. Verify the arrangement of black ink on the actual front.
+    private static func occupationInk(_ front: Data, posthorns: Bool) -> Bool {
+        let side = 144
+        guard let pixels = StampInk.thumbnail(front, side: side) else { return false }
+        var ink = [Bool](repeating: false, count: side * side)
+        var rows = [Int](repeating: 0, count: 8)
+        var diagonal = [Int](repeating: 0, count: 6)
+        var date = 0, lowerText = 0, corner = 0
+        for y in 16..<128 {
+            for x in 16..<128 {
+                let i = (y * side + x) * 4
+                let r = pixels[i], g = pixels[i + 1], b = pixels[i + 2]
+                guard max(r, g, b) < 100, max(r, g, b) - min(r, g, b) < 50 else { continue }
+                ink[y * side + x] = true
+                rows[(y - 16) / 14] += 1
+                if (24..<120).contains(x), abs(x + y - 143) <= 18 {
+                    diagonal[(x - 24) / 16] += 1
+                } else if (35...62).contains(y), (50...93).contains(x) { date += 1 }
+                else if (78...115).contains(y), (82...115).contains(x) { lowerText += 1 }
+                else if y <= 50, x <= 43 { corner += 1 }
+            }
+        }
+        let count = rows.reduce(0, +)
+        if !posthorns {
+            // Require the diagonal inscription and separate horizontal ink
+            // for the date above and territory below. Avoid corner surcharges.
+            return diagonal.allSatisfy { $0 >= 25 } && diagonal.reduce(0, +) * 2 >= count
+                && date >= 40 && lowerText >= 70 && corner < 20
+        }
+        // The network repeats roughly three times across the stamp. Each
+        // successive row is displaced by half a repeat. A band or cancel
+        // cannot establish that pattern from a single strip across the middle.
+        guard (800...3400).contains(count), rows.allSatisfy({ $0 * 16 >= count }) else { return false }
+        func overlaps(_ dx: Int, _ dy: Int) -> Bool {
+            var pairs = 0
+            for y in max(16, 16 - dy)..<min(128, 128 - dy) {
+                for x in 16..<(128 - dx) where ink[y * side + x] && ink[(y + dy) * side + x + dx] {
+                    pairs += 1
+                }
+            }
+            return pairs * 5 >= count
+        }
+        for pitch in 42...52 where (-2...2).contains(where: { overlaps(pitch, $0) }) {
+            if (24...34).contains(where: { overlaps(pitch / 2, $0) }) { return true }
+        }
+        return false
+    }
+
+    private static func occupationPattern(_ scores: [Score], entries: [Entry], stamp: StampIdentification,
+                                          front: Data, face: String, year: Int, evidence: Evidence,
+                                          catalogFace: (String) -> String?) -> Decision? {
+        let original = ScottConfidence.clean(stamp.scottNumber)
+        guard stamp.stampCategory.lowercased() == "occupation", !original.isEmpty,
+              (year == 1948 || year == 1919), evidence.observedEdge == .perforated,
+              let listed = catalogFace(original), !listed.isEmpty, listed != face,
+              !listed.contains("?"), !listed.contains(" on ") else { return nil }
+        let posthorns = year == 1948
+        let mark = StampCatalog.words(stamp.variety)
+        let legend = StampCatalog.words(stamp.textOnStamp)
+        let choices: [Entry]
+        if posthorns {
+            guard stamp.country.lowercased() == "germany", stamp.isBackOfBook == false,
+                  original.allSatisfy(\.isNumber), face.hasSuffix("pf"), listed.hasSuffix("pf"),
+                  printedPrice(face, legend: stamp.textOnStamp), clearMarking(stamp),
+                  legend.isSuperset(of: ["deutsche", "post"]), !legend.contains("berlin"),
+                  mark.isSuperset(of: ["posthorn", "overprint"]),
+                  mark.isDisjoint(with: ["surcharge", "surcharged", "berlin"]),
+                  StampCatalog.words(stamp.designSubject).contains("numeral"),
+                  evidence.gauge == 14...14 else { return nil }
+            choices = entries.filter { $0.year == year && $0.candidate.description.lowercased().contains("numeral issue")
+                && $0.candidate.description.lowercased().contains("type \"b\"") }
+        } else {
+            guard Service.recognized(stamp) == .baranya, !Service.baranya.accepts(original),
+                  printedPrice(face, legend: stamp.textOnStamp, year: year),
+                  legend.contains("koztarsasag"), mark.contains("koztarsasag"),
+                  mark.isDisjoint(with: ["surcharge", "surcharged", "red"]),
+                  stamp.isUsed == false else { return nil }
+            choices = entries.filter { $0.year == year && Service.baranya.accepts($0.candidate.number)
+                && StampCatalog.words($0.variety).contains("koztarsasag") }
+        }
+        guard choices.count == 1, let chosen = choices.first,
+              chosen.candidate.number.last?.isNumber == true, !chosen.reviewOnly,
+              !chosen.incompletePrice, !chosen.edgeConflict,
+              let score = scores.first(where: { $0.entry.key == chosen.key }),
+              score.vision <= 175, score.lines <= 190,
+              scores.allSatisfy({ $0.vision + 35 >= score.vision && $0.lines + 50 >= score.lines }),
+              !evidence.incompatible(score.entry), evidence.agreesOnColor(score.entry),
+              posthorns || evidence.agreesOnGauge(score.entry),
+              occupationInk(front, posthorns: posthorns) else { return nil }
+        // A reported band instead of the measured network is a disagreement.
+        // Surface the network for review but never auto-select it in that case.
+        let network = !mark.isDisjoint(with: ["netzaufdruck", "network"])
+            && mark.isDisjoint(with: ["band", "bandaufdruck"])
+        return Decision(entry: chosen, automatic: !posthorns || network)
+    }
+
     static func resolve(_ pool: [Entry], front: Data, stamp: StampIdentification, face: String,
-                        year: Int?, text: ScottMatch?, catalogFace: (String) -> String?) -> ScottMatch? {
+                        year: Int?, text: ScottMatch?, printedValue: Bool = false, conflictingOriginal: Bool = false,
+                        search: Search? = nil,
+                        catalogFace: (String) -> String?) -> ScottMatch? {
         guard let index = StampVisualIndex.bundled,
-              let all = try? compare(pool, index: index, front: front), !all.isEmpty else { return text }
+              let all = try? compare(pool, index: index, front: front, search: search), !all.isEmpty else { return text }
+        // A repeated denomination can look like its unsurcharged base.
+        // Do not discard an original number that the extra group supports.
+        if let original = stamp.scottNumber?.trimmingCharacters(in: CharacterSet(charactersIn: "# ")),
+           let protected = pool.first(where: { $0.reviewOnly && $0.incompletePrice &&
+               $0.candidate.number.caseInsensitiveCompare(original) == .orderedSame }),
+           face.first?.isNumber == true, !face.contains(" on "), !face.contains("+") {
+            let others = (text?.candidates ?? []).filter { $0.number != protected.candidate.number }
+            return ScottMatch(originalNumber: stamp.scottNumber, recommendedNumber: nil,
+                              candidates: [protected.candidate] + others.prefix(4))
+        }
         if pool.count == 1, text?.recommendedNumber == nil, let year, index.hasAppearance,
            datedAirSurcharge(all[0], stamp: stamp, face: face, year: year, front: front, catalogFace: catalogFace) {
             let image = all[0].entry.candidate
@@ -1816,8 +3124,113 @@ enum StampVisualMatcher {
         // must never win by displacing a valid candidate from the normal group.
         let entries = pool.filter { !$0.reviewOnly }
         let scores = all.filter { !$0.entry.reviewOnly }
-        let result = scores.isEmpty ? text : resolveExact(entries, scores: scores, index: index,
-            front: front, stamp: stamp, face: face, year: year, text: text, catalogFace: catalogFace)
+        let evidence = !scores.isEmpty && index.hasAppearance && hasReliableValue(face)
+            ? Evidence(stamp: stamp, front: front, year: year) : nil
+        if printedValue, let evidence, let family = perforationFamily(all, entries: pool, stamp: stamp, text: text,
+            conflictingOriginal: conflictingOriginal, incompatible: evidence.incompatible) {
+            return family
+        }
+        var result = scores.isEmpty ? text : resolveExact(entries, scores: scores, index: index,
+            front: front, stamp: stamp, face: face, year: year, text: text, evidence: evidence, catalogFace: catalogFace)
+        if let evidence, let year, text?.recommendedNumber == nil, result?.recommendedNumber == nil,
+           result?.needsPerforationCheck != true, result?.needsVarietyCheck != true,
+           result?.uncertainMarkingNumber == nil,
+           let winner = occupationPattern(scores, entries: entries, stamp: stamp, front: front,
+                                          face: face, year: year, evidence: evidence, catalogFace: catalogFace) {
+            let item = winner.entry.candidate
+            let others = (result?.candidates ?? []).filter { $0.number != item.number }
+            return ScottMatch(originalNumber: stamp.scottNumber, recommendedNumber: winner.automatic ? item.number : nil,
+                              candidates: [item] + others.prefix(4), visualNumber: item.number, isPhotoOverride: true)
+        }
+        // An exact picture of the simpler Baranya issue can still disagree
+        // with the second inscription. Do not count that as independent support.
+        if year == 1919, let number = result?.recommendedNumber ?? stamp.scottNumber,
+           Service.baranya.accepts(number), Service.recognized(stamp) == .baranya,
+           StampCatalog.words(stamp.variety).contains("koztarsasag"),
+           StampCatalog.words(stamp.textOnStamp).contains("koztarsasag"),
+           let selected = entries.first(where: { $0.candidate.number == number }),
+           !StampCatalog.words(selected.variety).contains("koztarsasag") {
+            result?.uncertainMarkingNumber = number
+            return result
+        }
+        if face.contains(" on "), let search, let year, let evidence,
+           result?.recommendedNumber == nil, result?.needsPerforationCheck != true,
+           result?.needsVarietyCheck != true, result?.uncertainMarkingNumber == nil,
+           let winner = transcribedSurcharge(search, stamp: stamp, face: face, scores: scores,
+                                             entries: entries, year: year, evidence: evidence, catalogFace: catalogFace) {
+            let item = winner.candidate
+            return ScottMatch(originalNumber: stamp.scottNumber, recommendedNumber: item.number,
+                              candidates: [item], visualNumber: item.number, isPhotoOverride: true)
+        }
+        if let result, let search, let year, let evidence,
+           let variant = missingHyphen(result, search: search, scores: all, stamp: stamp, face: face,
+                                       year: year, evidence: evidence) {
+            return variant
+        }
+        if let evidence, let year, text?.recommendedNumber == nil, result?.recommendedNumber == nil,
+           result?.needsPerforationCheck != true, result?.needsVarietyCheck != true,
+           stamp.variety.localizedCaseInsensitiveContains("overprint") {
+            let barred = result.flatMap {
+                barredPrinting(scores, entries: entries, stamp: stamp, match: $0, face: face,
+                               year: year, front: front, evidence: evidence)
+            }
+            if let winner = barred ?? diagonalInkChoice(scores, entries: entries, stamp: stamp, face: face,
+                                                       year: year, front: front, evidence: evidence, catalogFace: catalogFace) {
+                let item = winner.candidate
+                let others = (result?.candidates ?? []).filter { $0.number != item.number }
+                return ScottMatch(originalNumber: stamp.scottNumber, recommendedNumber: item.number,
+                                  candidates: [item] + others.prefix(4), visualNumber: item.number, isPhotoOverride: true)
+            }
+        }
+        if let search, let year, let evidence,
+           let winner = supportedMarking(search, entries: entries, scores: scores, stamp: stamp,
+                                         face: face, year: year, result: result, evidence: evidence,
+                                         index: index, front: front, catalogFace: catalogFace) {
+            let item = winner.candidate
+            let others = (result?.candidates ?? []).filter { $0.number != item.number }
+            return ScottMatch(originalNumber: stamp.scottNumber, recommendedNumber: item.number,
+                              candidates: [item] + others.prefix(4), visualNumber: item.number)
+        }
+        if let result, let search, let year, let evidence,
+           let winner = markedAlternative(result, search: search, scores: all, pool: pool, stamp: stamp,
+                                          face: face, year: year, evidence: evidence, index: index,
+                                          catalogFace: catalogFace) {
+            let item = winner.candidate
+            let others = result.candidates.filter { $0.number != item.number }
+            return ScottMatch(originalNumber: stamp.scottNumber, recommendedNumber: item.number,
+                              candidates: [item] + others.prefix(4), visualNumber: item.number,
+                              isPhotoOverride: true)
+        }
+        // A price-matched photo with contradictory physical evidence or a
+        // weak text tie on the same design cannot confirm the surcharge.
+        if face.contains(" on "), let evidence, let match = result,
+           let number = match.recommendedNumber ?? stamp.scottNumber,
+           let selected = scores.first(where: { $0.entry.candidate.number == number }),
+           match.visualNumber == nil || match.visualNumber == number {
+            let weakTie = match.visualNumber == nil && match.recommendedNumber != nil
+                && scores.contains { other in
+                    other.entry.key != selected.entry.key
+                        && other.entry.candidate.description == selected.entry.candidate.description
+                        && other.vision < selected.vision && other.lines < selected.lines
+                }
+            if weakTie || selected.entry.edgeConflict || evidence.incompatible(selected.entry) {
+                result?.uncertainMarkingNumber = number
+            }
+        }
+        if let search, let year, let evidence, result?.recommendedNumber == nil,
+           let winner = corroboratedPhoto(search, pool: pool, scores: all, stamp: stamp, face: face,
+                                          year: year, evidence: evidence, text: text, result: result,
+                                          catalogFace: catalogFace) {
+            let item = winner.candidate
+            let others = (result?.candidates ?? []).filter { $0.number != item.number }
+            return ScottMatch(originalNumber: stamp.scottNumber, recommendedNumber: item.number,
+                              candidates: [item] + others.prefix(4), visualNumber: item.number)
+        }
+        if let result, let search, let evidence, text?.recommendedNumber == nil,
+           let confirmed = printedAlternative(result, search: search, scores: scores, pool: pool,
+                                              stamp: stamp, face: face, evidence: evidence, catalogFace: catalogFace) {
+            return confirmed
+        }
         guard pool.count != entries.count, result?.recommendedNumber == nil, clearMarking(stamp),
               let best = all.min(by: { $0.lines + $0.vision < $1.lines + $1.vision }),
               best.entry.reviewOnly, !best.entry.edgeConflict,
@@ -1834,10 +3247,9 @@ enum StampVisualMatcher {
 
     private static func resolveExact(_ entries: [Entry], scores: [Score], index: StampVisualIndex,
                                      front: Data, stamp: StampIdentification, face: String,
-                                     year: Int?, text: ScottMatch?, catalogFace: (String) -> String?) -> ScottMatch? {
+                                     year: Int?, text: ScottMatch?, evidence: Evidence?,
+                                     catalogFace: (String) -> String?) -> ScottMatch? {
         let initial = choose(scores, year: year, hasFace: !face.isEmpty, textNumber: text?.recommendedNumber)
-        let evidence = index.hasAppearance && hasReliableValue(face)
-            ? Evidence(stamp: stamp, front: front, year: year) : nil
         let choice: Decision?
         if let evidence {
             choice = evidence.decision(scores, fallback: initial, text: text?.recommendedNumber)
@@ -1975,6 +3387,12 @@ enum StampVisualMatcher {
                             front: front, entries: entries, scores: scores, evidence: evidence, catalogFace: catalogFace) {
             selected = image.number
         }
+        if eligible, selected == nil, let year, let evidence, !evidence.incompatible(decision.entry),
+           supportedOverprint(decision, stamp: stamp, face: face, original: String(original), year: year,
+                              text: text, front: front, entries: entries, scores: scores,
+                              evidence: evidence, catalogFace: catalogFace) {
+            selected = image.number
+        }
         // Where the only alternate is an inverted surcharge, the same
         // numeral can appear on both layers. Check both, the service legend,
         // the measured frame, and an actual photo of the inverted variety.
@@ -2014,5 +3432,372 @@ enum StampVisualMatcher {
 
     private static func hasReliableValue(_ face: String) -> Bool {
         !face.isEmpty && !face.contains("?")
+    }
+}
+
+extension StampVisualMatcher {
+    // Compare the two transcriptions to the catalog's overprint, never to
+    // arbitrary text about the underlying stamp. Preserve order and numerals.
+    private static func markTokens(_ text: String) -> [Substring] {
+        text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+            .split { !$0.isNumber && !$0.isLetter }
+    }
+
+    static func confirmsInscription(_ description: String, stamp: StampIdentification) -> Bool {
+        let label = markTokens(description)
+        guard let start = label.lastIndex(where: { $0 == "overprinted" || $0 == "ovpt" }) else { return false }
+        let phrase = Array(label.suffix(from: start + 1))
+        guard (3...10).contains(phrase.count), phrase.allSatisfy({ $0.count <= 32 }) else { return false }
+        let legend = markTokens(stamp.textOnStamp)
+        let mark = markTokens(stamp.variety)
+        guard legend.count >= phrase.count, mark.count >= phrase.count else { return false }
+
+        func agrees(_ observed: ArraySlice<Substring>) -> Bool {
+            var changed = false
+            var anchor = false
+            for (word, read) in zip(phrase, observed) {
+                if word == read {
+                    if word.count >= 6 && word.allSatisfy(\.isLetter) { anchor = true }
+                    continue
+                }
+                // One insertion, deletion or substitution in one longer word.
+                // Never approximate a date, price, Roman numeral or short code.
+                guard !changed, (5...32).contains(read.count), word.count >= 5, abs(word.count - read.count) <= 1,
+                      word.allSatisfy(\.isLetter), read.allSatisfy(\.isLetter),
+                      !word.allSatisfy({ "ivxlcdm".contains($0) }), !read.allSatisfy({ "ivxlcdm".contains($0) })
+                else { return false }
+                let shared = zip(word, read).prefix { $0 == $1 }.count
+                let tail = max(word.count, read.count) - shared - 1
+                guard word.suffix(tail) == read.suffix(tail) else { return false }
+                changed = true
+            }
+            return anchor
+        }
+
+        for i in 0...(mark.count - phrase.count) {
+            let observed = mark[i..<(i + phrase.count)]
+            if agrees(observed), legend.indices.contains(where: { legend[$0...].starts(with: observed) }) {
+                return true
+            }
+        }
+        return false
+    }
+
+    // The currency sign can be attached only to the original value. Require
+    // both exact decimal prices, including their order, in both readings.
+    static func decimalPricePair(_ face: String, stamp: StampIdentification, issued: Int) -> Bool {
+        let parts = face.components(separatedBy: " on ")
+        guard parts.count == 2, parts[0] != parts[1],
+              parts.allSatisfy({ $0.hasSuffix("s") }),
+              stamp.textOnStamp.uppercased().contains("S/"),
+              !StampCatalog.words(stamp.denomination).isDisjoint(with: ["sol", "soles"]) else { return false }
+        func prices(_ text: String, allowDate: Bool) -> Bool {
+            guard !text.contains(where: { "?%+$£€".contains($0) }) else { return false }
+            var values = [String]()
+            var dated = false
+            for token in text.split(whereSeparator: \.isWhitespace) where token.contains(where: \.isNumber) {
+                let field = token.uppercased()
+                if allowDate, !dated, let split = field.lastIndex(of: "-"),
+                   field[..<split].count >= 3, field[..<split].allSatisfy(\.isLetter),
+                   field.suffix(from: field.index(after: split)).count == 4,
+                   let year = Int(field.suffix(from: field.index(after: split))), year >= 1800, year < issued {
+                    dated = true
+                    continue
+                }
+                let hasSign = field.hasPrefix("S/")
+                guard !allowDate || hasSign == (values.count == 1) else { return false }
+                let digits = field.dropFirst(hasSign ? 2 : 0).split(
+                    omittingEmptySubsequences: false, whereSeparator: { $0 == "." || $0 == "," })
+                guard digits.count == 2, digits[1].count == 2, !digits[0].isEmpty,
+                      digits.allSatisfy({ $0.allSatisfy(\.isNumber) }) else { return false }
+                let fraction = digits[1].last == "0" ? digits[1].dropLast() : digits[1]
+                let decimal = fraction == "0" ? "" : "." + String(fraction)
+                values.append(String(digits[0]) + decimal + "s")
+            }
+            return values == parts
+        }
+        return prices(stamp.textOnStamp, allowDate: true) && prices(stamp.variety, allowDate: false)
+    }
+
+    // Some old British issues spell out the surcharge and print only the
+    // original price in digits. Never infer a missing base from a lone word.
+    static func writtenPencePair(_ face: String, stamp: StampIdentification) -> Bool {
+        let parts = face.components(separatedBy: " on ")
+        let names = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"]
+        guard parts.count == 2, parts[0] != parts[1],
+              let unit = parts[0].last, unit == "d" || unit == "p", parts[1].last == unit,
+              let newPrice = Int(parts[0].dropLast()), let base = Int(parts[1].dropLast()),
+              (1...12).contains(newPrice), (1...12).contains(base) else { return false }
+        func amounts(_ text: String) -> [Int] {
+            guard !text.contains(where: { "?+%£$".contains($0) }) else { return [] }
+            let tokens = markTokens(text)
+            var result = [Int]()
+            for (i, token) in tokens.enumerated() {
+                if let n = names.firstIndex(of: String(token)).map({ $0 + 1 }) ?? Int(token) {
+                    guard i + 1 < tokens.count, tokens[i + 1] == (n == 1 ? "penny" : "pence") else { return [] }
+                    result.append(n)
+                } else if token.last == "d", let n = Int(token.dropLast()) {
+                    result.append(n)
+                } else if token.contains(where: \.isNumber) ||
+                            ["half", "halfpenny", "quarter", "shilling", "shillings", "pound", "pounds"].contains(token) {
+                    return []
+                }
+            }
+            return result
+        }
+        let legend = amounts(stamp.textOnStamp)
+        return (legend == [newPrice] || legend == [base, newPrice]) && amounts(stamp.variety) == [newPrice, base]
+    }
+
+    // A circa date is useful only as a sanity check, never as an exact issue date.
+    private static func approximateYear(_ text: String) -> Int? {
+        let fields = markTokens(text)
+        guard fields.count == 2, ["c", "ca", "circa"].contains(fields[0]), fields[1].count == 4 else { return nil }
+        return Int(fields[1])
+    }
+
+    // A dated HABILITADA marking can share almost all of its artwork with
+    // the unsurcharged design. Require blue or green ink inside the frame,
+    // away from the original inscription and the perforations.
+    private static func hasInteriorInk(_ data: Data, blue: Bool) -> Bool {
+        let side = 160
+        guard let rgba = StampInk.thumbnail(data, side: side) else { return false }
+        var cells = [Int](repeating: 0, count: 36)
+        for y in 32..<128 {
+            for x in 32..<128 {
+                let offset = (side * y + x) * 4
+                let r = Int(rgba[offset]), g = Int(rgba[offset + 1]), b = Int(rgba[offset + 2])
+                let marked = blue ? b - r >= 52 && b - g >= 25 && g < 150
+                                  : g - max(b, r) >= 15 && g - r >= 23 && g < 200
+                if marked { cells[(y / 16 - 2) * 6 + x / 16 - 2] += 1 }
+            }
+        }
+        // Scattered noise and a solid area of the base color are inconclusive.
+        return (180...1400).contains(cells.reduce(0, +)) && (6...20).contains(cells.filter { $0 >= 7 }.count)
+    }
+
+    // Match the new and original prices in the lettering independently of
+    // the denomination field. An airmail surcharge can have other listings
+    // at the new price alone. Keep them as rivals even without photographs.
+    private static func spanishAirSurcharge(_ best: Score, search: Search, pool: [Entry], scores: [Score],
+                                            stamp: StampIdentification, face: String, listed: String?,
+                                            evidence: Evidence, catalogFace: (String) -> String?) -> Bool {
+        let entry = best.entry
+        let prices = face.components(separatedBy: " on ")
+        guard prices.count == 2, prices[0] != prices[1],
+              let listed, listed != prices[0], !listed.contains(" on "),
+              let issued = entry.year, let year = evidence.year, abs(year - issued) <= 3,
+              best.vision <= 150, best.lines <= 130,
+              pool.allSatisfy({ other in
+                  other.key == entry.key || (other.incompletePrice && !other.reviewOnly &&
+                      scores.contains { $0.entry.key == other.key &&
+                          $0.vision >= best.vision + 20 && $0.lines >= best.lines + 30 })
+              }),
+              !StampCatalog.words(stamp.variety).isDisjoint(with: ["surcharge", "surcharged"]),
+              let first = search.hits.first, first.key == entry.key || first.distance >= 140 else { return false }
+        let printed = StampCatalog.words(stamp.textOnStamp)
+        let description = entry.candidate.description
+        let tokens = markTokens(stamp.textOnStamp)
+        let digits = tokens.filter { $0.contains(where: \.isNumber) }
+        guard printed.contains("aereo"), !printed.isDisjoint(with: StampCatalog.words(stamp.country)) else { return false }
+
+        if prices.allSatisfy({ $0.hasSuffix("c") && Int($0.dropLast()).map { $0 > 0 } == true }) {
+            // The new price and year are printed together. CT or CTS labels
+            // the original value, which can precede or follow the new one.
+            let old = prices[1].dropLast()
+            guard year == issued, best.lines <= 115,
+                  description.lowercased().hasPrefix("surcharge on "),
+                  let base = description.split(separator: " ").last, Service.airPost.acceptsBase(String(base)),
+                  catalogFace(String(base)) == prices[1],
+                  let i = tokens.firstIndex(of: "habilitada"),
+                  tokens.dropFirst(i + 1).starts(with: [Substring(prices[0]), Substring(String(issued))]),
+                  digits.count == 3, zip(tokens, tokens.dropFirst()).contains(where: {
+                      $0 == old && ($1 == "ct" || $1 == "cts")
+                  }) else { return false }
+            let blue = entry.color.lowercased().hasSuffix("(bl)")
+            guard blue || entry.color.lowercased().hasSuffix("(g)"),
+                  StampCatalog.colors(stamp.color + " " + stamp.variety).contains(blue ? "blue" : "green")
+            else { return false }
+            return hasInteriorInk(search.front, blue: blue)
+        }
+
+        // The raised centavos can be transcribed as separate digits, e.g.
+        // 5 60 PESOS. Accept only the exact printed value following AEREO.
+        let subject = StampCatalog.words(description).intersection(printed)
+        guard prices.allSatisfy({ $0.hasSuffix("p") }), first.key == entry.key,
+              stamp.textOnStamp.range(of: #"[0-9]\s*[^0-9\s.,]\s*[0-9]"#, options: .regularExpression) == nil,
+              search.hits.dropFirst().first.map({ $0.distance >= first.distance + 20 }) == true,
+              evidence.agreesOnSpacing(entry), evidence.agreesOnGauge(entry),
+              subject.intersection(StampCatalog.words(stamp.designSubject)).count >= 2,
+              entry.variety.lowercased().contains("surch"),
+              !StampCatalog.colors(entry.color).isDisjoint(with: StampCatalog.colors(stamp.color)),
+              let i = tokens.firstIndex(of: "aereo"), i >= 2,
+              let j = tokens.firstIndex(of: "pesos"), j > 0, j < i,
+              tokens[j - 1] == prices[1].dropLast(), prices[1].dropLast().allSatisfy(\.isNumber),
+              let end = tokens.dropFirst(i + 1).firstIndex(of: "pesos") else { return false }
+        let amount = tokens[(i + 1)..<end]
+        guard (1...2).contains(amount.count), digits.count == amount.count + 1,
+              amount.allSatisfy({ $0.allSatisfy(\.isNumber) }),
+              amount.count == 1 || amount.last?.count == 2 else { return false }
+        return StampCatalog.denomination(amount.joined(separator: ".") + " pesos",
+                                         issuer: stamp.country, oldPence: false) == prices[0]
+    }
+
+    // A surcharge can be much newer than its artwork. Use an exact two-price
+    // catalog entry, even without a reliable issue year, only if it stands
+    // alone including unpictured listings for the same service.
+    private static func independentlyPriced(_ best: Score, search: Search, stamp: StampIdentification,
+                                            face: String, listed: String?, evidence: Evidence) -> Bool {
+        let target = best.entry
+        let prices = face.components(separatedBy: " on ")
+        let legend = StampCatalog.words(stamp.textOnStamp)
+        let mark = StampCatalog.words(stamp.variety)
+        let subject = StampCatalog.words(stamp.designSubject)
+        let design = StampCatalog.words(target.candidate.description)
+        guard prices.count == 2, !mark.isDisjoint(with: ["surcharge", "surcharged"]),
+              let first = search.hits.first,
+              !StampCatalog.colors(target.color).subtracting(["light", "dark", "bright", "brt", "pale", "deep"])
+                .isDisjoint(with: StampCatalog.colors(stamp.color)),
+              !subject.isDisjoint(with: design) else { return false }
+        if let listed, listed.components(separatedBy: " on ").contains(where: prices.contains) { return false }
+
+        if Service.recognized(stamp) == .airPost {
+            guard let issued = target.year, let year = evidence.year ?? approximateYear(stamp.year),
+                  abs(issued - year) <= 10,
+                  first.key == target.key, search.hits.dropFirst().first.map({ $0.distance - first.distance >= 20 }) == true,
+                  best.lines <= 90, best.vision <= 140, listed != nil, design.contains("surcharged"),
+                  legend.contains("aereo"), !legend.isDisjoint(with: StampCatalog.words(stamp.country)),
+                  subject.intersection(design).contains(where: { $0.count >= 5 }),
+                  mark.contains("red"), !mark.contains("black") else { return false }
+            return decimalPricePair(face, stamp: stamp, issued: issued)
+        }
+        guard target.year == nil, evidence.agreesOnGauge(target), !design.isEmpty, design.isSubset(of: subject),
+              search.hits.prefix(2).contains(where: { $0.key == target.key && $0.distance <= first.distance + 10 }),
+              best.lines <= 140, best.vision <= 160, mark.contains("black"),
+              StampCatalog.words(target.variety).contains("ovpt") else { return false }
+        return writtenPencePair(face, stamp: stamp)
+    }
+
+    // A two-year validity overprint can share its artwork with a different
+    // perforation. Require the dates and amount in the inscription plus an
+    // independent measurement of both edges. Present the rival for checking.
+    private static func validityPrinting(_ best: Score, pool: [Entry], stamp: StampIdentification,
+                                         face: String, year: Int, evidence: Evidence) -> Entry? {
+        let item = best.entry.candidate
+        let legend = markTokens(stamp.textOnStamp)
+        let mark = markTokens(stamp.variety)
+        let amount = face.dropLast()
+        let design = StampCatalog.words(item.description)
+        let years = [String(format: "%02d", year % 100), String(format: "%02d", (year + 1) % 100)]
+        guard face.last == "a", !amount.isEmpty, amount.allSatisfy(\.isNumber),
+              legend.contains("aur"), mark.contains("black"), legend.contains("gildi"), mark.contains("gildi"),
+              permitsDarkSurcharge(stamp.variety),
+              mark.filter({ $0.contains(where: \.isNumber) }).map(String.init) == years,
+              best.lines <= 105, evidence.agreesOnSpacing(best.entry),
+              let gauge = StampCatalog.gauge(item.perforation),
+              let ink = StampInk.family(best.entry.color), best.entry.appearance.ink == ink,
+              StampCatalog.colors(best.entry.color).isSubset(of: StampCatalog.colors(stamp.color)),
+              StampCatalog.words(stamp.designSubject).contains(where: { word in
+                  design.contains(word) || design.contains(word + "s")
+              })
+        else { return nil }
+        let digits = legend.filter { $0.contains(where: \.isNumber) }
+        guard (1...2).contains(digits.filter({ $0 == amount }).count),
+              digits.filter({ $0 != amount }).map(String.init) == years else { return nil }
+        let family = pool.filter {
+            $0.year == year && $0.candidate.description == item.description && $0.candidate.number.allSatisfy(\.isNumber)
+                && $0.color.lowercased() == best.entry.color.lowercased() && $0.candidate.denomination == item.denomination
+        }
+        guard family.count == 2, let other = family.first(where: { $0.key != best.entry.key }),
+              let otherGauge = StampCatalog.gauge(other.candidate.perforation),
+              !gauge.overlaps(otherGauge), !evidence.agreesOnGauge(other) else { return nil }
+        return other
+    }
+
+    // Only reconsider a photo already selected by the local resolver. Do not
+    // count that selection as independent text support for High confidence.
+    private static func printedAlternative(_ match: ScottMatch, search: Search, scores: [Score], pool: [Entry],
+                                           stamp: StampIdentification, face: String, evidence: Evidence,
+                                           catalogFace: (String) -> String?) -> ScottMatch? {
+        let original = ScottConfidence.clean(stamp.scottNumber)
+        guard match.recommendedNumber == nil, !match.needsPerforationCheck, !match.needsVarietyCheck,
+              let number = match.visualNumber, !number.isEmpty, !original.isEmpty, number != original,
+              let best = scores.first(where: { $0.entry.candidate.number == number }),
+              !best.entry.reviewOnly, !best.entry.incompletePrice, !best.entry.edgeConflict,
+              best.vision <= 165, best.lines <= 140, !evidence.incompatible(best.entry),
+              evidence.observedEdge == .perforated, !face.contains("+"), clearMarking(stamp),
+              stamp.variety.count <= 300, stamp.textOnStamp.count <= 500,
+              let observed = evidence.gauge, let gauge = StampCatalog.gauge(best.entry.candidate.perforation),
+              observed.lowerBound <= gauge.upperBound + 0.5, gauge.lowerBound <= observed.upperBound + 0.5,
+              StampCatalog.words(stamp.variety + " " + stamp.textOnStamp).isDisjoint(with:
+                ["likely", "probable", "partial", "unknown", "unreadable", "obscured", "diagonal"]),
+              StampCatalog.words(best.entry.candidate.description + " " + best.entry.variety).isDisjoint(with:
+                ["double", "inverted", "omitted", "error", "reprint", "specimen", "pair"]) else { return nil }
+        let air = Service.recognized(stamp) == .airPost
+        if air {
+            guard Service.airPost.acceptsBase(number), Service.airPost.acceptsBase(original) else { return nil }
+        } else {
+            guard stamp.isBackOfBook == false, stamp.stampCategory.lowercased() == "general issues",
+                  number.allSatisfy(\.isNumber), original.allSatisfy(\.isNumber) else { return nil }
+        }
+        let listed = catalogFace(original)
+        guard catalogFace(number) == face, listed?.isEmpty != true,
+              listed?.contains(where: { "?+".contains($0) }) != true else { return nil }
+        let item = best.entry.candidate
+        var others = match.candidates.filter { $0.number != number }
+        var checkGauge = false
+        if face.contains(" on ") {
+            let confirmed = pool.count == 1 && independentlyPriced(best, search: search, stamp: stamp,
+                face: face, listed: listed, evidence: evidence)
+            guard confirmed || (air && spanishAirSurcharge(best, search: search, pool: pool, scores: scores,
+                stamp: stamp, face: face, listed: listed, evidence: evidence, catalogFace: catalogFace)) else { return nil }
+        } else {
+            guard let year = evidence.year, best.entry.year == year, listed != nil,
+                  let first = search.hits.first, first.key == best.entry.key,
+                  search.hits.dropFirst().first.map({ $0.distance >= first.distance + 20 }) == true,
+                  best.lines <= 105, stamp.variety.localizedCaseInsensitiveContains("overprint"),
+                  item.description.localizedCaseInsensitiveContains("overprint") else { return nil }
+            if !air, let other = validityPrinting(best, pool: pool, stamp: stamp, face: face, year: year, evidence: evidence) {
+                guard original != other.candidate.number, let rival = scores.first(where: { $0.entry.key == other.key }),
+                      rival.lines >= best.lines + 20, !evidence.agreesOnSpacing(rival.entry),
+                      !pool.contains(where: { $0.candidate.number == original &&
+                        $0.candidate.description.localizedCaseInsensitiveContains("overprint") }) else { return nil }
+                checkGauge = true
+                others = [other.candidate]
+            } else {
+                guard evidence.agreesOnGauge(best.entry),
+                      confirmsInscription(item.description, stamp: stamp),
+                      !pool.contains(where: { $0.key != best.entry.key &&
+                        confirmsInscription($0.candidate.description, stamp: stamp) }) else { return nil }
+                let legend = markTokens(stamp.textOnStamp)
+                let amount = face.prefix(while: \.isNumber)
+                let numerals = legend.filter { $0.contains(where: \.isNumber) }
+                // Resolve the adjacent unit with the same issuer-specific
+                // aliases used for the price lookup. Never fuzzy-match it.
+                guard !amount.isEmpty, amount.count < face.count,
+                      zip(legend, legend.dropFirst()).contains(where: { value, unit in
+                          value == amount && unit.allSatisfy(\.isLetter)
+                            && StampCatalog.denomination("\(value) \(unit)", issuer: stamp.country,
+                                                         oldPence: face.hasSuffix("d")) == face
+                      }) else { return nil }
+                if air {
+                    guard listed != face, numerals == [amount], legend.contains("aereo"),
+                          !StampCatalog.words(item.description).isDisjoint(with: StampCatalog.words(stamp.designSubject))
+                    else { return nil }
+                } else {
+                    // The underlying stamp may have exactly this price. Require
+                    // a printed issue year, the same date in the mark and both
+                    // measured edges. Preserve a competing same-year number.
+                    guard evidence.agreesOnSpacing(best.entry),
+                          numerals.last == amount, numerals.contains(Substring(String(year))),
+                          markTokens(stamp.variety).filter({ $0.contains(where: \.isNumber) }) == Array(numerals.dropLast()),
+                          !pool.contains(where: { $0.candidate.number == original && $0.year == year })
+                    else { return nil }
+                }
+            }
+        }
+        return ScottMatch(originalNumber: stamp.scottNumber, recommendedNumber: number,
+                          candidates: [item] + others.prefix(4), visualNumber: number,
+                          isPhotoOverride: true, needsPerforationCheck: checkGauge)
     }
 }

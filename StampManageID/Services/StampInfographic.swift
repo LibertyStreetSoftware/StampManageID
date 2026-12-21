@@ -66,11 +66,20 @@ struct InfographicOptions: Codable, Equatable {
     var hideText = false
     var hidden: Set<InfographicField> = []
 
-    private static let key = "stampInfographic.options.v1"
+    private static let key = "stampInfographic.options.v2"
 
     static func load(from defaults: UserDefaults = .standard) -> Self {
-        guard let data = defaults.data(forKey: key),
-              let settings = try? JSONDecoder().decode(Self.self, from: data) else { return Self() }
+        let saved = defaults.data(forKey: key)
+        guard let data = saved ?? defaults.data(forKey: "stampInfographic.options.v1"),
+              var settings = try? JSONDecoder().decode(Self.self, from: data) else { return Self() }
+        // A remembered sample title hides the optional prompt and gets printed.
+        // Clean it only on upgrade so future titles always reflect the user's input.
+        if saved == nil {
+            if settings.title.trimmedForExport.caseInsensitiveCompare("Title goes here") == .orderedSame {
+                settings.title = ""
+            }
+            settings.save(to: defaults)
+        }
         return settings
     }
 

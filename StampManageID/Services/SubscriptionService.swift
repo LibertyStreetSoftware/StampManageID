@@ -69,8 +69,8 @@ struct SubscriptionService {
         Self.hasConfiguredPurchases = true
     }
 
-    func customerInfo() async throws -> CustomerInfo {
-        try await Purchases.shared.customerInfo()
+    func customerInfo(fetchPolicy: CacheFetchPolicy = .default) async throws -> CustomerInfo {
+        try await Purchases.shared.customerInfo(fetchPolicy: fetchPolicy)
     }
 
     func currentOffering() async throws -> Offering? {

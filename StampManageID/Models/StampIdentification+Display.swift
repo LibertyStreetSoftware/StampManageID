@@ -12,9 +12,95 @@ func localizedTopicName(_ topic: String) -> String {
 }
 
 struct StampFieldRow: Identifiable, Hashable {
-    let id = UUID()
+    var id: String { label }
     let label: String
     let value: String
+    var confidence: ScottConfidence? = nil
+}
+
+/// Evidence for the number currently on screen, including after a collector
+/// chooses a different candidate. This does not change the catalog decision.
+struct ScottConfidence: Hashable {
+    enum Level { case high, moderate, low }
+    enum Reason: Hashable {
+        case photoAndCatalog, photoOnly, catalogOnly, possible
+        case checkPerforations, checkPrinting, similarIssue(String)
+        case differentPhoto(String), differentRecommendation(String), valueConflict, uncertainMarking, insufficient
+    }
+
+    let number: String
+    let reason: Reason
+    let listing: ScottMatch.Candidate?
+
+    var level: Level {
+        switch reason {
+        case .photoAndCatalog: return .high
+        case .photoOnly, .catalogOnly, .possible, .checkPerforations, .checkPrinting, .similarIssue: return .moderate
+        case .differentPhoto, .differentRecommendation, .valueConflict, .uncertainMarking, .insufficient: return .low
+        }
+    }
+
+    // Preserve prefixes, suffixes and their case. A base design and a
+    // specific printing can share an image while having different numbers.
+    static func clean(_ value: String?) -> String {
+        (value ?? "").trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "#?")))
+    }
+
+    init?(number raw: String?, match: ScottMatch?) {
+        number = Self.clean(raw)
+        guard !number.isEmpty else { return nil }
+        let selected = number
+        listing = match?.candidates.first { Self.clean($0.number) == selected }
+        guard let match else {
+            reason = .insufficient
+            return
+        }
+        let photo = Self.clean(match.visualNumber)
+        let recommendation = Self.clean(match.recommendedNumber)
+        // The conflict belongs to the original estimate, even if the
+        // catalog has since supplied a replacement with the right value.
+        if match.hasDenominationConflict && number == Self.clean(match.originalNumber) {
+            reason = .valueConflict
+        } else if listing != nil && match.needsPerforationCheck {
+            reason = .checkPerforations
+        } else if listing != nil && match.needsVarietyCheck {
+            reason = .checkPrinting
+        } else if !photo.isEmpty && photo != number {
+            reason = .differentPhoto(photo)
+        } else if !recommendation.isEmpty && recommendation != number {
+            reason = .differentRecommendation(recommendation)
+        } else if number == match.uncertainMarkingNumber {
+            reason = .uncertainMarking
+        } else if let listing {
+            if let twin = match.candidates.first(where: { Self.similar($0, to: listing) }) {
+                reason = .similarIssue(twin.number)
+            } else if photo == number && recommendation == number && !match.isPhotoOverride {
+                reason = .photoAndCatalog
+            } else if photo == number {
+                reason = .photoOnly
+            } else if recommendation == number {
+                reason = .catalogOnly
+            } else {
+                reason = .possible
+            }
+        } else {
+            reason = .insufficient
+        }
+    }
+
+    private static func similar(_ other: ScottMatch.Candidate, to listing: ScottMatch.Candidate) -> Bool {
+        guard !other.number.isEmpty, other.number != listing.number else { return false }
+        if !listing.description.isEmpty, !listing.denomination.isEmpty,
+           other.description == listing.description, other.denomination == listing.denomination { return true }
+        // Preserve letter prefixes such as C or 2LJ. Only a trailing letter
+        // after the numeric part can represent a printing of the same issue.
+        func base(_ code: String) -> Substring {
+            guard let lastDigit = code.lastIndex(where: \.isNumber),
+                  code[code.index(after: lastDigit)...].allSatisfy(\.isLetter) else { return code[...] }
+            return code[...lastDigit]
+        }
+        return base(other.number) == base(listing.number)
+    }
 }
 
 extension StampIdentification {
@@ -60,11 +146,8 @@ extension StampIdentification {
     var fieldRows: [StampFieldRow] {
         [
             StampFieldRow(label: "Country", value: displayCountry),
-            StampFieldRow(label: "Scott # (Est.)", value: {
-                let trimmed = scottNumber?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                guard !trimmed.isEmpty else { return "" }
-                return trimmed.hasSuffix("?") ? trimmed : "\(trimmed) ?"
-            }()),
+            StampFieldRow(label: "Scott # (Est.)", value: ScottConfidence.clean(scottNumber),
+                          confidence: ScottConfidence(number: scottNumber, match: scottMatch)),
             StampFieldRow(label: "Michel #", value: michelNumber?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""),
             StampFieldRow(label: "Gibbons #", value: gibbonsNumber?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""),
             StampFieldRow(label: "Stamp Category", value: localizedValue(for: "stamp_category", fallback: stampCategory)),

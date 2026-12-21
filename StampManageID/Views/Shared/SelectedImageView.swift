@@ -19,12 +19,94 @@ extension Binding where Value == StampScanPhase {
     }
 }
 
+// The fold can run through either axis. Stay in a single coordinate
+// system so the camera preview, crop handles and touch targets agree.
+struct StampPhotoPanels {
+    let photo: CGRect
+    let controls: CGRect
+
+    init?(bounds: CGRect, division: CGRect) {
+        guard bounds.contains(CGPoint(x: division.midX, y: division.midY)) else { return nil }
+        if division.height > division.width {
+            photo = CGRect(x: bounds.minX, y: bounds.minY, width: division.minX - bounds.minX, height: bounds.height)
+            controls = CGRect(x: division.maxX, y: bounds.minY, width: bounds.maxX - division.maxX, height: bounds.height)
+        } else {
+            photo = CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: division.minY - bounds.minY)
+            controls = CGRect(x: bounds.minX, y: division.maxY, width: bounds.width, height: bounds.maxY - division.maxY)
+        }
+        guard min(photo.width, controls.width) >= 300,
+              min(photo.height, controls.height) >= 300 else { return nil }
+    }
+}
+
+extension GeometryProxy {
+    var stampPhotoPanels: StampPhotoPanels? {
+        #if compiler(>=6.4)
+        if #available(iOS 27.1, *), let fold = reservedRegions(kind: .division).first {
+            return StampPhotoPanels(bounds: CGRect(origin: .zero, size: size), division: fold.frame)
+        }
+        #endif
+        return nil
+    }
+}
+
+// Only the content moves. Pickers, tasks and the result stay attached to
+// the same parent when the window changes between compact and regular.
+struct StampPanelLayout<Preview: View, Controls: View>: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    var splitsWhenFlat = true
+    var spacing: CGFloat = 18
+    @ViewBuilder var preview: (Bool) -> Preview
+    @ViewBuilder var controls: (Bool) -> Controls
+
+    var body: some View {
+        #if compiler(>=6.4)
+        if #available(iOS 27.1, *) {
+            GeometryReader { proxy in
+                // A split navigation column already fits on its own side
+                // in book mode. Only split it again if it spans a fold.
+                if proxy.stampPhotoPanels != nil || (splitsWhenFlat && horizontalSizeClass == .regular) {
+                    ArrangementView {
+                        panel { preview(true) }
+                    } secondary: {
+                        panel { controls(true) }
+                    }
+                    .arrangementViewStyle(.split)
+                } else {
+                    combined
+                }
+            }
+        } else {
+            combined
+        }
+        #else
+        combined
+        #endif
+    }
+
+    private var combined: some View {
+        panel {
+            preview(false)
+            controls(false)
+        }
+    }
+
+    private func panel<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: spacing, content: content)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(20)
+        }
+    }
+}
+
 struct SelectedImageView: View {
     let title: String
     let image: UIImage?
     var showsTitle = true
     var showsAdjustmentHint = false
     var scanPhase: StampScanPhase = .idle
+    var fillsPanel = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -62,7 +144,12 @@ struct SelectedImageView: View {
                     }
                 }
             }
-            .frame(height: 300)
+            .containerRelativeFrame(.vertical) { height, _ in
+                if fillsPanel {
+                    return max(170, height - 40 - (showsTitle ? 42 : 0))
+                }
+                return min(300, max(170, height * 0.39))
+            }
         }
     }
 }

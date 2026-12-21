@@ -3,6 +3,63 @@ import CoreVideo
 import UIKit
 import Vision
 
+/// Holds the exact JPEG the collector reviewed, without retaining a decoded image.
+final class SavedStampCrop: Sendable {
+    let previewURL: URL
+    private let source: URL
+    private let revision: Revision
+
+    private struct Revision: Equatable, Sendable {
+        let inode: UInt64
+        let size: UInt64
+        let modified: Date
+
+        init(at url: URL) throws {
+            let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+            guard let inode = attributes[.systemFileNumber] as? UInt64,
+                  let size = attributes[.size] as? UInt64,
+                  let modified = attributes[.modificationDate] as? Date else { throw CocoaError(.fileReadUnknown) }
+            self.inode = inode
+            self.size = size
+            self.modified = modified
+        }
+    }
+
+    private init(source: URL, revision: Revision, previewURL: URL) {
+        self.source = source
+        self.revision = revision
+        self.previewURL = previewURL
+    }
+
+    deinit { ImageStorage.deleteTemporaryFile(at: previewURL) }
+
+    @concurrent
+    static func prepare(at source: URL) async throws -> SavedStampCrop? {
+        try autoreleasepool {
+            try Task.checkCancellation()
+            let revision = try Revision(at: source)
+            guard let image = UIImage(contentsOfFile: source.path) else { throw CocoaError(.fileReadCorruptFile) }
+            let framed = StampImageEditor.automaticallyFramed(image)
+            try Task.checkCancellation()
+            guard let framed else { return nil }
+            let preview = try ImageStorage.saveTemporaryJPEG(ImageStorage.storedJPEGData(for: framed))
+            let crop = SavedStampCrop(source: source, revision: revision, previewURL: preview)
+            try Task.checkCancellation()
+            return crop
+        }
+    }
+
+    @concurrent
+    func save() async throws {
+        try Task.checkCancellation()
+        let data = try Data(contentsOf: previewURL)
+        // A later edit or deletion takes precedence over an outstanding preview.
+        guard try Revision(at: source) == revision else { throw CocoaError(.fileWriteUnknown) }
+        try Task.checkCancellation()
+        try data.write(to: source, options: .atomic)
+    }
+}
+
 enum StampImageEditor {
     static func flip(_ image: UIImage) -> UIImage {
         image.normalizedForStampEditing().flippedHorizontally()
@@ -36,8 +93,20 @@ enum StampImageEditor {
         return normalizedImage.cropped(to: cropRect) ?? normalizedImage
     }
 
-    static func straightenAndCrop(_ image: UIImage) -> UIImage {
-        crop(straighten(image))
+    @concurrent
+    static func straightenAndCrop(_ image: UIImage) async -> UIImage {
+        automaticallyFramed(image) ?? image
+    }
+
+    /// Return nil when there isn't a reliable single stamp to frame. Render
+    /// directly from the original pixels so the perforations stay sharp.
+    static func automaticallyFramed(_ image: UIImage) -> UIImage? {
+        autoreleasepool {
+            guard !Task.isCancelled, let original = image.normalizedForStampEditing().cgImage,
+                  let quad = StampCenteringAnalyzer.singleStampOutline(in: original),
+                  !Task.isCancelled else { return nil }
+            return quad.padded(by: 0.035).perspectiveCorrected(in: original)
+        }
     }
 
     /// Prepares a stamp photo for eBay/HipStamp/social infographics:

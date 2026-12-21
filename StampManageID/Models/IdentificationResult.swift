@@ -5,6 +5,7 @@ struct IdentificationResult {
     let identifications: [StampIdentification]
     let rawResponse: String
     let obverseImageURLs: [URL?]
+    private(set) var framedObverse: UIImage?
 
     var identification: StampIdentification {
         identifications.first ?? StampIdentification()
@@ -42,5 +43,18 @@ struct IdentificationResult {
     func obverseImage(at index: Int) -> UIImage? {
         guard let url = obverseImageURL(at: index) else { return nil }
         return UIImage(contentsOfFile: url.path)
+    }
+
+    /// Frame the front only after identification and catalog matching have
+    /// finished. The caller retains the original for review and retries.
+    @concurrent
+    func framingSingleStamp(in photo: UIImage) async -> Self {
+        let format = identification.format.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !hasMultipleIdentifications, obverseImageURL(at: 0) == nil,
+              ["", "single", "single stamp", "coil", "coil stamp"].contains(format),
+              let framed = StampImageEditor.automaticallyFramed(photo) else { return self }
+        var result = self
+        result.framedObverse = framed
+        return result
     }
 }

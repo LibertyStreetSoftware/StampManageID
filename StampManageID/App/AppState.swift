@@ -47,7 +47,6 @@ struct BulkCapturedImagesRequest: Equatable {
 @MainActor
 final class AppState: ObservableObject {
     @Published var selectedTab: AppTab = .browse
-    @Published var identificationResetRequest = 0
     @Published var bulkCapturedImagesRequest: BulkCapturedImagesRequest?
     @Published var savedStampNavigationRequestID: Int?
     @Published var browseTopicSelectionRequest: BrowseTopicSelectionRequest?
@@ -150,7 +149,7 @@ final class AppState: ObservableObject {
         }
     }
 
-    func refreshSubscriptionStatus() async {
+    func refreshSubscriptionStatus(forceRefresh: Bool = false) async {
         guard subscriptionService.isConfigured else {
             subscriptionState = .notConfigured
             hasActiveSubscription = false
@@ -160,13 +159,18 @@ final class AppState: ObservableObject {
 
         subscriptionState = .checking
         do {
-            let customerInfo = try await subscriptionService.customerInfo()
+            let customerInfo = try await subscriptionService.customerInfo(
+                fetchPolicy: forceRefresh ? .fetchCurrent : .default
+            )
             hasActiveSubscription = subscriptionService.hasActiveEntitlement(in: customerInfo)
             updateSubscriptionExpirationDate(from: customerInfo)
             subscriptionState = hasActiveSubscription ? .active : .inactive
         } catch {
-            hasActiveSubscription = false
-            subscriptionExpirationDate = nil
+            // A failed manual refresh isn't evidence that the user's access ended.
+            if !forceRefresh {
+                hasActiveSubscription = false
+                subscriptionExpirationDate = nil
+            }
             subscriptionState = .failed(error.localizedDescription)
         }
     }
@@ -196,6 +200,9 @@ final class AppState: ObservableObject {
         if let expirationDate = subscriptionService.expirationDate(in: customerInfo) {
             subscriptionExpirationDate = expirationDate
             UserDefaults.standard.set(expirationDate, forKey: lastSubscriptionExpirationDateKey)
+        } else if hasActiveSubscription {
+            // A non-expiring entitlement must not inherit a prior subscription's date.
+            subscriptionExpirationDate = nil
         } else {
             subscriptionExpirationDate = UserDefaults.standard.object(forKey: lastSubscriptionExpirationDateKey) as? Date
         }
@@ -469,10 +476,6 @@ final class AppState: ObservableObject {
         }
         selectedTab = .browse
         browseCountrySelectionRequest = BrowseCountrySelectionRequest(country: country)
-    }
-
-    func resetIdentificationForNewCapture() {
-        identificationResetRequest += 1
     }
 
     func showBulkIdentification(images: [UIImage], identifyAll: Bool = false) {

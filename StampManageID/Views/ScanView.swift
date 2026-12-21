@@ -1,78 +1,131 @@
+import AVFoundation
 import SwiftUI
 import UIKit
 
+enum IdentifyStart: String {
+    case camera, photos, ask
+    static let storageKey = "identifyStart"
+    static let automaticKey = "automaticallyIdentifyAfterCapture"
+}
+
+enum StampPhotoSide {
+    case front, back
+}
+
+struct StampScanDraft {
+    let id = UUID()
+    let front: UIImage
+    let fromPhotos: Bool
+    var back: UIImage?
+    var issue: StampCaptureCheck.Issue?
+    let allowsMultiple: Bool
+    // A tab switch can interrupt the initial check. Resume it on the same front.
+    var needsCheck = true
+}
+
 struct ScanView: View {
     @EnvironmentObject private var appState: AppState
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(IdentifyStart.storageKey) private var identifyStart = IdentifyStart.camera
+    @AppStorage(IdentifyStart.automaticKey) private var automaticID = true
     @AppStorage("saveCameraCapturesToPhotoLibrary") private var saveCameraCapturesToPhotoLibrary = false
-    @State private var obverseImage: UIImage?
-    @State private var reverseImage: UIImage?
-    @State private var selectedPickerTarget: PickerTarget = .obverse
-    @State private var activePicker: ActiveImagePicker?
+    @Binding var draft: StampScanDraft?
+    @State private var started = false
+    @State private var cameraSide: StampPhotoSide?
+    @State private var photosSide: StampPhotoSide = .front
+    @State private var showsPhotos = false
+    @State private var pickedPhoto: UIImage?
+    @State private var reviewSide: StampPhotoSide = .front
     @State private var scanPhase: StampScanPhase = .idle
-    @State private var pendingFrontPhoto: UIImage?
-    @State private var separationTask: Task<Void, Never>?
     @State private var result: IdentificationResult?
+    @State private var scanNext = false
     @State private var errorMessage: String?
+    @State private var cameraAccess = AVCaptureDevice.authorizationStatus(for: .video)
+    @State private var cameraFailedToStart = false
 
-    private let identifier = GeminiStampIdentifier()
+    var identifyStamp: (UIImage, UIImage?) async throws -> IdentificationResult = { front, back in
+        try await GeminiStampIdentifier().identify(obverse: front, reverse: back)
+    }
 
-    private var isIdentifying: Bool { scanPhase.isBusy }
+    private var cameraAvailable: Bool {
+        !cameraFailedToStart && UIImagePickerController.isSourceTypeAvailable(.camera)
+            && (cameraAccess == .authorized || cameraAccess == .notDetermined)
+    }
 
-    private var isCameraAvailable: Bool {
-        UIImagePickerController.isSourceTypeAvailable(.camera)
+    private var busy: Bool { scanPhase.isBusy || draft?.needsCheck == true }
+
+    private var title: LocalizedStringKey {
+        if busy || draft == nil { return "Identify Stamps" }
+        return draft?.issue == nil ? "Review Stamp" : "Check Photo"
     }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 10) {
-                    scanHero
-
-                    capturePanel
-                        .disabled(isIdentifying || isCheckingFrontPhoto)
-
-                    Button {
-                        selectedPickerTarget = .obverse
-                        scanPhase = .scanning
-                    } label: {
-                        HStack {
-                            if scanPhase == .identified {
-                                Text("Identified")
-                            } else {
-                                if isIdentifying { ProgressView() }
-                                Text(isIdentifying ? "Identifying..." : "Identify Stamp")
-                            }
+            ZStack {
+                if let cameraSide {
+                    IdentifyCamera(
+                        side: cameraSide,
+                        saveCapturesToPhotoLibrary: saveCameraCapturesToPhotoLibrary,
+                        onImage: { photo, allowsMultiple in
+                            receive(photo, side: cameraSide, fromPhotos: false, allowsMultiple: allowsMultiple)
+                        },
+                        onPhotos: { openPhotos(for: cameraSide) },
+                        onUnavailable: {
+                            cameraFailedToStart = true
+                            self.cameraSide = nil
+                        },
+                        onCancel: {
+                            cameraAccess = AVCaptureDevice.authorizationStatus(for: .video)
+                            self.cameraSide = nil
                         }
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 16)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.stampTeal)
-                    .disabled(obverseImage == nil || isIdentifying || isCheckingFrontPhoto)
+                    )
+                    .toolbar(.hidden, for: .navigationBar)
+                } else if let draft {
+                    review(draft)
+                } else {
+                    sourceChoices
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 2)
-                .padding(.bottom, 96)
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("Identification")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
-            .fullScreenCover(item: cameraPickerBinding, onDismiss: checkPendingFrontPhoto) { picker in
-                imagePicker(for: picker)
+            .onAppear {
+                guard !started else { return }
+                started = true
+                if draft == nil { startScan() }
             }
-            .sheet(item: photoLibraryPickerBinding, onDismiss: checkPendingFrontPhoto) { picker in
-                imagePicker(for: picker)
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active {
+                    cameraAccess = AVCaptureDevice.authorizationStatus(for: .video)
+                    cameraFailedToStart = false
+                }
             }
-            .task(id: isIdentifying) {
-                if isIdentifying { await identify() }
+            .sheet(isPresented: $showsPhotos, onDismiss: finishPhotoSelection) {
+                ImagePicker(
+                    source: .photoLibrary,
+                    image: $pickedPhoto,
+                    saveCameraCapturesToPhotoLibrary: false
+                )
             }
-            .sheet(item: $result) { result in
+            .task(id: draft?.id) {
+                if let draft, draft.needsCheck {
+                    await checkFrontPhoto(draft)
+                }
+            }
+            .task(id: scanPhase.isBusy) {
+                if scanPhase.isBusy { await identify() }
+            }
+            .identificationPresentation(item: $result, onDismiss: {
+                guard scanNext else { return }
+                scanNext = false
+                startScan()
+            }) { result in
                 IdentificationResultView(
                     result: result,
-                    obverseImage: obverseImage,
-                    reverseImage: reverseImage
+                    obverseImage: draft?.front,
+                    reverseImage: draft?.back,
+                    onScanNext: { scanNext = true },
+                    identifyBack: identifyStamp
                 )
             }
             .alert("Identification Error", isPresented: Binding(
@@ -83,175 +136,252 @@ struct ScanView: View {
             } message: {
                 Text(errorMessage ?? "")
             }
-            .onChange(of: obverseImage) { if scanPhase == .failed { scanPhase = .idle } }
-            .onChange(of: reverseImage) { if scanPhase == .failed { scanPhase = .idle } }
-            .onChange(of: appState.savedStampNavigationRequestID) { _, requestID in
-                guard requestID != nil else { return }
-                result = nil
-                activePicker = nil
-                dismiss()
-            }
-            .onChange(of: appState.identificationResetRequest) { _, _ in
-                resetCapture()
-            }
-            .overlay {
-                if isCheckingFrontPhoto {
-                    ProgressView("Separating stamps...")
-                        .padding()
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }
-            }
-        }
-        .onDisappear {
-            separationTask?.cancel()
-            separationTask = nil
         }
     }
 
-    private var cameraPickerBinding: Binding<ActiveImagePicker?> {
-        Binding(
-            get: {
-                guard activePicker?.source == .camera else { return nil }
-                return activePicker
-            },
-            set: { activePicker = $0 }
-        )
-    }
-
-    private var photoLibraryPickerBinding: Binding<ActiveImagePicker?> {
-        Binding(
-            get: {
-                guard activePicker?.source == .photoLibrary else { return nil }
-                return activePicker
-            },
-            set: { activePicker = $0 }
-        )
-    }
-
-    private func imagePicker(for picker: ActiveImagePicker) -> some View {
-        ImagePicker(
-            source: picker.source,
-            image: picker.target == .obverse ? $obverseImage : $reverseImage,
-            saveCameraCapturesToPhotoLibrary: saveCameraCapturesToPhotoLibrary,
-            onFrontPhoto: picker.target == .obverse ? { fullPhoto, framedPhoto in
-                obverseImage = framedPhoto
-                pendingFrontPhoto = fullPhoto
-            } : nil
-        )
-    }
-
-    private func resetCapture() {
-        obverseImage = nil
-        reverseImage = nil
-        selectedPickerTarget = .obverse
-        activePicker = nil
-        result = nil
-        errorMessage = nil
+    private func startScan() {
+        draft = nil
         scanPhase = .idle
-        separationTask?.cancel()
-        separationTask = nil
-        pendingFrontPhoto = nil
-    }
-
-    private var scanHero: some View {
-        Text("Photograph the front. Add the back for gum, hinges, or faults.")
-            .font(.footnote)
-            .lineLimit(3)
-            .minimumScaleFactor(0.85)
-            .multilineTextAlignment(.center)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.vertical, 2)
-            .padding(.horizontal, 8)
-    }
-
-    private var capturePanel: some View {
-        VStack(spacing: 10) {
-            StampSideSelector(selection: $selectedPickerTarget)
-
-            SelectedImageView(
-                title: selectedPickerTarget.title,
-                image: selectedImage,
-                showsTitle: false,
-                scanPhase: selectedPickerTarget == .obverse ? scanPhase : .idle
-            )
-            .contentShape(Rectangle())
-            .onTapGesture {
-                openCameraForSelectedImageIfEmpty()
-            }
-
-            imageActions(for: selectedPickerTarget)
+        reviewSide = .front
+        switch identifyStart {
+        case .camera where cameraAvailable: cameraSide = .front
+        case .photos: openPhotos(for: .front)
+        default: break
         }
     }
 
-    private var selectedImage: UIImage? {
-        switch selectedPickerTarget {
-        case .obverse:
-            return obverseImage
-        case .reverse:
-            return reverseImage
+    private func openPhotos(for side: StampPhotoSide) {
+        cameraSide = nil
+        photosSide = side
+        showsPhotos = true
+    }
+
+    private func finishPhotoSelection() {
+        guard let pickedPhoto else { return }
+        self.pickedPhoto = nil
+        receive(pickedPhoto, side: photosSide, fromPhotos: true, allowsMultiple: true)
+    }
+
+    private func receive(_ photo: UIImage, side: StampPhotoSide, fromPhotos: Bool, allowsMultiple: Bool) {
+        guard appState.selectedTab == .identification else { return }
+        cameraSide = nil
+        scanPhase = .idle
+        reviewSide = side
+        switch side {
+        case .front:
+            draft = StampScanDraft(front: photo, fromPhotos: fromPhotos, allowsMultiple: allowsMultiple)
+        case .back:
+            draft?.back = photo
         }
     }
 
-    private func openCameraForSelectedImageIfEmpty() {
-        guard selectedImage == nil, isCameraAvailable else { return }
-        activePicker = ActiveImagePicker(target: selectedPickerTarget, source: .camera)
-    }
-
-    private var hasSelectedImages: Bool {
-        obverseImage != nil || reverseImage != nil
-    }
-
-    private func imageActions(for target: PickerTarget) -> some View {
-        HStack(spacing: 12) {
-            Button {
-                activePicker = ActiveImagePicker(target: target, source: .camera)
-            } label: {
-                Label {
-                    Text("Camera")
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                } icon: {
-                    Image(systemName: "camera")
+    private var sourceChoices: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                ZStack {
+                    Image("introStampGB")
+                        .resizable().scaledToFit().frame(width: 155)
+                        .rotationEffect(.degrees(-14)).offset(x: -42)
+                    Image("introStampCanada")
+                        .resizable().scaledToFit().frame(width: 124)
+                        .rotationEffect(.degrees(10)).offset(x: 43)
                 }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 44)
-            }
-            .buttonStyle(.bordered)
-            .disabled(!isCameraAvailable)
+                .shadow(color: .black.opacity(0.18), radius: 8, y: 6)
+                .accessibilityHidden(true)
+                .padding(.vertical, 30)
 
-            Button {
-                activePicker = ActiveImagePicker(target: target, source: .photoLibrary)
-            } label: {
-                Image(systemName: "photo.on.rectangle")
-                    .frame(width: 44, height: 44)
-            }
-            .buttonStyle(.bordered)
-            .accessibilityLabel("Photos")
+                Text("Start with the front").font(.title2.bold())
+                Text(cameraAvailable
+                     ? "Take a photo of your stamp or choose one you already have."
+                     : "Choose a photo of the front of your stamp.")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.bottom, 14)
 
-            Button {
-                obverseImage = nil
-                reverseImage = nil
-            } label: {
-                Image(systemName: "arrow.counterclockwise")
-                    .frame(width: 44, height: 44)
+                if cameraAvailable {
+                    Button { cameraSide = .front } label: {
+                        Label("Take Photo", systemImage: "camera")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.stampTeal)
+                }
+
+                Button { openPhotos(for: .front) } label: {
+                    Label("Choose From Photos", systemImage: "photo.on.rectangle")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+
+                if cameraAccess == .denied, let url = URL(string: UIApplication.openSettingsURLString) {
+                    Link("Allow Camera Access in Settings", destination: url)
+                        .font(.subheadline)
+                        .padding(.top, 8)
+                }
             }
-            .buttonStyle(.bordered)
-            .disabled(!hasSelectedImages)
-            .accessibilityLabel("Reset")
+            .font(.headline)
+            .frame(maxWidth: 440)
+            .padding(22)
+            .frame(maxWidth: .infinity)
         }
+    }
+
+    private func review(_ images: StampScanDraft) -> some View {
+        StampPanelLayout(spacing: 14) { split in
+            SelectedImageView(
+                title: String(localized: "Front"),
+                image: reviewSide == .back ? images.back ?? images.front : images.front,
+                showsTitle: false,
+                scanPhase: images.needsCheck ? .scanning : scanPhase,
+                fillsPanel: split
+            )
+        } controls: { _ in
+            if result != nil {
+                EmptyView()
+            } else if busy {
+                VStack(spacing: 18) {
+                    if scanPhase == .identified {
+                        Label("Identified", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(Color.stampTeal)
+                    } else {
+                        HStack {
+                            ProgressView()
+                            Text(images.needsCheck ? "Checking Photo…" : "Identifying stamp…")
+                        }
+                        Button("Cancel") {
+                            draft?.needsCheck = false
+                            scanPhase = .idle
+                        }
+                    }
+                }
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+                .padding(.top)
+            } else if let issue = images.issue {
+                Label {
+                    Text(issue.guidance)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+                }
+                let choosePhoto = images.fromPhotos || !cameraAvailable
+                Button {
+                    if choosePhoto { openPhotos(for: .front) } else { cameraSide = .front }
+                } label: {
+                    Text(choosePhoto ? "Choose Another Photo" : "Retake Photo")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.stampTeal)
+                Button("Use This Photo", action: beginIdentification)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            } else {
+                manualControls(images)
+            }
+        }
+        .toolbar {
+            if !busy && result == nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("New Scan", systemImage: "plus.viewfinder", action: startScan)
+                }
+            }
+        }
+    }
+
+    private func beginIdentification() {
+        draft?.issue = nil
+        reviewSide = .front
+        scanPhase = .scanning
+    }
+
+    @ViewBuilder
+    private func manualControls(_ images: StampScanDraft) -> some View {
+        if images.back != nil {
+            Picker("Stamp Side", selection: $reviewSide) {
+                Text("Front").tag(StampPhotoSide.front)
+                Text("Back").tag(StampPhotoSide.back)
+            }
+            .pickerStyle(.segmented)
+        }
+        ViewThatFits(in: .horizontal) {
+            HStack { reviewActions(hasBack: images.back != nil) }
+                .fixedSize(horizontal: true, vertical: false)
+            VStack { reviewActions(hasBack: images.back != nil) }
+        }
+        .frame(maxWidth: .infinity)
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+
+        if images.back == nil {
+            Text("A back photo is optional. It helps check the gum and hinges.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+        }
+
+        Button(action: beginIdentification) {
+            Text("Identify Stamp")
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 16)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(.stampTeal)
+    }
+
+    @ViewBuilder
+    private func reviewActions(hasBack: Bool) -> some View {
+        Menu {
+            sourceButtons(for: reviewSide)
+            if reviewSide == .back {
+                Button("Remove Back Photo", role: .destructive) {
+                    reviewSide = .front
+                    draft?.back = nil
+                }
+            }
+        } label: {
+            Label("Change Photo", systemImage: "arrow.triangle.2.circlepath")
+        }
+        if !hasBack {
+            Menu {
+                sourceButtons(for: .back)
+            } label: {
+                Label("Add Back", systemImage: "plus.circle")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func sourceButtons(for side: StampPhotoSide) -> some View {
+        if cameraAvailable {
+            Button("Take Photo", systemImage: "camera") { cameraSide = side }
+        }
+        Button("Choose From Photos", systemImage: "photo.on.rectangle") { openPhotos(for: side) }
     }
 
     private func identify() async {
-        defer { if scanPhase.isBusy { scanPhase = .idle } }
+        guard let images = draft, !images.needsCheck else { return }
+        defer { if !Task.isCancelled, scanPhase.isBusy { scanPhase = .idle } }
 
         do {
-            guard let obverseImage else { throw StampIdentificationError.missingImage }
+            try Task.checkCancellation()
+            guard appState.isIdentificationAccessAllowed else {
+                errorMessage = String(localized: "Identification requires an active subscription.")
+                return
+            }
             ImageStorage.clearTemporarySegmentFiles()
-            let match = try await identifySingleStamp(obverse: obverseImage, reverse: reverseImage)
+            let match = try await identifyStamp(images.front, images.back)
+            guard draft?.id == images.id, scanPhase == .scanning, appState.selectedTab == .identification else { return }
+            async let framed = match.framingSingleStamp(in: images.front)
             try await $scanPhase.confirmIdentification(title: match.identification.displayTitle)
-            result = match
+            let prepared = await framed
+            guard !Task.isCancelled, draft?.id == images.id, appState.selectedTab == .identification else { return }
+            result = prepared.hasMultipleIdentifications
+                ? IdentificationResult(identification: prepared.identification, rawResponse: prepared.rawResponse)
+                : prepared
         } catch {
             guard !Task.isCancelled else { return }
             scanPhase = .failed
@@ -259,131 +389,57 @@ struct ScanView: View {
         }
     }
 
-    private var isCheckingFrontPhoto: Bool {
-        pendingFrontPhoto != nil || separationTask != nil
-    }
-
-    private func checkPendingFrontPhoto() {
-        guard let image = pendingFrontPhoto else { return }
-        pendingFrontPhoto = nil
-        separationTask?.cancel()
-        separationTask = Task {
-            let worker = Task.detached(priority: .userInitiated) {
-                try StampImageSegmenter.automaticallySeparatedImages(from: image)
-            }
-            let crops = await withTaskCancellationHandler {
-                try? await worker.value
-            } onCancel: {
-                worker.cancel()
-            }
-            guard !Task.isCancelled else { return }
-            separationTask = nil
-            // Single or uncertain captures stay available for normal identification.
-            guard let crops, crops.count >= 2 else { return }
+    private func checkFrontPhoto(_ images: StampScanDraft) async {
+        let automatic = automaticID
+        let worker = Task.detached(priority: .userInitiated) {
+            try StampCaptureCheck.evaluate(front: images.front, allowsMultiple: images.allowsMultiple, automatic: automatic)
+        }
+        let decision = await withTaskCancellationHandler {
+            try? await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
+        guard !Task.isCancelled, appState.selectedTab == .identification,
+              draft?.id == images.id, draft?.needsCheck == true else { return }
+        draft?.needsCheck = false
+        switch decision {
+        case .bulk(let crops):
+            draft = nil
             appState.showBulkIdentification(images: crops)
+        case .identify:
+            beginIdentification()
+        case .review(let issue):
+            draft?.issue = issue
+        case nil:
+            break // Preserve the photo for manual review if detection failed.
         }
     }
-
-    private func identifySingleStamp(obverse: UIImage, reverse: UIImage?) async throws -> IdentificationResult {
-        let identificationResult = try await identifier.identify(obverse: obverse, reverse: reverse)
-        guard identificationResult.hasMultipleIdentifications else { return identificationResult }
-
-        return IdentificationResult(
-            identification: identificationResult.identification,
-            rawResponse: identificationResult.rawResponse
-        )
-    }
 }
 
-private struct ActiveImagePicker: Identifiable {
-    let target: PickerTarget
-    let source: ImagePicker.Source
-
-    var id: String { "\(target.rawValue)-\(source.id)" }
-}
-
-private struct StampSideSelector: View {
-    @Binding var selection: PickerTarget
-
-    var body: some View {
-        HStack(spacing: 2) {
-            StampSideSegment(
-                title: PickerTarget.obverse.title.uppercased(),
-                systemImage: "rectangle.portrait",
-                isSelected: selection == .obverse
-            ) {
-                selection = .obverse
-            }
-
-            StampSideSegment(
-                title: PickerTarget.reverse.title.uppercased(),
-                systemImage: "arrow.triangle.2.circlepath",
-                isSelected: selection == .reverse
-            ) {
-                selection = .reverse
-            }
-        }
-        .padding(3)
-        .background(Color(.secondarySystemFill), in: Capsule())
-        .accessibilityElement(children: .contain)
-    }
-}
-
-private struct StampSideSegment: View {
-    let title: String
-    let systemImage: String
-    let isSelected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Label {
-                Text(title)
-                    .font(.caption.weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            } icon: {
-                Image(systemName: systemImage)
-                    .font(.caption.weight(.semibold))
-            }
-            .labelStyle(.titleAndIcon)
-            .frame(maxWidth: .infinity)
-            .frame(height: 42)
-            .foregroundStyle(isSelected ? Color.primary : Color.secondary)
-            .background {
-                if isSelected {
-                    Capsule()
-                        .fill(Color(.systemGray3))
-                }
-            }
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-}
-
-private enum PickerTarget: String {
-    case obverse
-    case reverse
-
-    var title: String {
+private extension StampCaptureCheck.Issue {
+    var guidance: LocalizedStringKey {
         switch self {
-        case .obverse:
-            return String(localized: "Obverse")
-        case .reverse:
-            return String(localized: "Reverse")
+        case .blurry: "The stamp may be out of focus. Try a sharper photo."
+        case .lighting: "The photo may be too dark or washed out. Try even lighting."
+        case .clipped: "A stamp edge appears cut off. Use a new photo with all four edges visible."
+        case .tooSmall: "The stamp looks small. Move closer and keep all four edges in view."
         }
     }
 }
 
-extension ImagePicker.Source {
-    var id: String {
-        switch self {
-        case .camera:
-            return "camera"
-        case .photoLibrary:
-            return "photoLibrary"
+private extension View {
+    @ViewBuilder
+    func identificationPresentation<Content: View>(
+        item: Binding<IdentificationResult?>,
+        onDismiss: @escaping () -> Void,
+        @ViewBuilder content: @escaping (IdentificationResult) -> Content
+    ) -> some View {
+        // A form sheet is confined to one side of the fold. Use the whole
+        // display throughout review so folding never swaps presentations.
+        if #available(iOS 27.1, *) {
+            fullScreenCover(item: item, onDismiss: onDismiss, content: content)
+        } else {
+            sheet(item: item, onDismiss: onDismiss, content: content)
         }
     }
 }

@@ -6,7 +6,9 @@ import UIKit
 struct BulkIdentificationView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var navigation = StampSplitNavigation()
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var stampImages: [BulkStampImage] = []
     @State private var isLoadingSelection = false
@@ -44,9 +46,10 @@ struct BulkIdentificationView: View {
     }
 
     private var isProcessingBatch: Bool { batchID != nil }
+    private var isBusy: Bool { identifyingID != nil || isLoadingSelection || isProcessingBatch }
 
     private var canStartBatch: Bool {
-        guard identifyingID == nil, !isProcessingBatch, !isLoadingSelection else { return false }
+        guard !isBusy else { return false }
         let count = unidentifiedImages.count
         // When only missed stamps remain, the dedicated retry button handles them.
         return count >= (reviewsBatchResults ? 1 : 2) && count != batchProgress?.failedIDs.count
@@ -123,7 +126,7 @@ struct BulkIdentificationView: View {
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)
                 .accessibilityLabel("Choose Stamp Photos")
-                .disabled(isLoadingSelection || identifyingID != nil || isProcessingBatch)
+                .disabled(isBusy)
             }
 
             Text("Bulk Stamp ID")
@@ -209,14 +212,14 @@ struct BulkIdentificationView: View {
     var body: some View {
         Group {
             if showsSplitView {
-                NavigationSplitView {
+                NavigationSplitView(columnVisibility: $navigation.visibility) {
                     queue(inSidebar: true)
                         .toolbar(.hidden, for: .navigationBar)
-                        .navigationSplitViewColumnWidth(min: 230, ideal: 270, max: 320)
+                        .navigationSplitViewColumnWidth(min: 250, ideal: 300, max: .infinity)
                 } detail: {
                     splitDetail
                 }
-                .navigationSplitViewStyle(.balanced)
+                .stampSplitNavigation($navigation)
             } else {
                 NavigationStack {
                     queue(inSidebar: false)
@@ -348,25 +351,105 @@ struct BulkIdentificationView: View {
     }
 
     private func preview(for item: BulkStampImage) -> some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                SelectedImageView(title: "Obverse", image: item.image, scanPhase: scanPhase(for: item))
-
-                if item.savedRecordID != nil {
-                    Label("Saved", systemImage: "checkmark.circle")
-                        .foregroundStyle(.secondary)
-                } else {
-                    HStack {
-                        identifyButton(for: item)
-                        removeButton(for: item)
-                    }
-                }
+        StampPanelLayout(splitsWhenFlat: false, spacing: 16) { split in
+            SelectedImageView(
+                title: "Obverse", image: item.displayImage,
+                scanPhase: scanPhase(for: item), fillsPanel: split
+            )
+        } controls: { split in
+            if split {
+                tabletopQueue(for: item)
             }
-            .padding()
+
+            if item.savedRecordID != nil {
+                Label("Saved", systemImage: "checkmark.circle")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+            } else if split {
+                tabletopActions(for: item)
+            } else {
+                HStack {
+                    identifyButton(for: item)
+                    removeButton(for: item)
+                }
+                .frame(maxWidth: .infinity)
+            }
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle(item.title)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    // The floating sidebar covers the photo in tabletop mode. Use its same
+    // selection and scan state in the lower panel while it is tucked away.
+    private func tabletopQueue(for item: BulkStampImage) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let index = stampImages.firstIndex(where: { $0.id == item.id }) {
+                HStack {
+                    Text("Bulk Stamp ID")
+                        .font(.title2.bold())
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Text("\(index + 1) / \(stampImages.count)")
+                        .font(.headline.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 12) {
+                        ForEach(stampImages) { stamp in
+                            let selected = stamp.id == item.id
+                            Button {
+                                selectedImageID = stamp.id
+                            } label: {
+                                VStack(spacing: 8) {
+                                    thumbnail(for: stamp, size: 108, fitsImage: true)
+                                        .overlay {
+                                            if selected {
+                                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                    .strokeBorder(Color.stampTeal, lineWidth: 3)
+                                            }
+                                        }
+                                    Text(stamp.title)
+                                        .font(.subheadline.weight(selected ? .bold : .regular))
+                                        .foregroundStyle(selected ? .primary : .secondary)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+                .onChange(of: item.id, initial: true) { _, id in
+                    proxy.scrollTo(id)
+                }
+            }
+            if let batchProgress {
+                batchStatus(batchProgress)
+            }
+        }
+    }
+
+    private func tabletopActions(for item: BulkStampImage) -> some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 16))
+        return layout {
+            identifyButton(for: item, expanded: true)
+                .tint(.stampTeal)
+            Button(role: .destructive) {
+                removeImage(id: item.id, selectNeighbor: true)
+            } label: {
+                Label("Delete", systemImage: "trash")
+                    .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : nil, minHeight: 32)
+            }
+            .buttonStyle(.bordered)
+            .disabled(isBusy)
+        }
+        .font(.headline)
+        .controlSize(.large)
     }
 
     private func identificationDetail(for item: BulkStampImage, result: IdentificationResult) -> some View {
@@ -374,6 +457,7 @@ struct BulkIdentificationView: View {
             result: result,
             obverseImage: item.image,
             reverseImage: nil,
+            draft: item.draft,
             actions: .init(
                 save: { recordID in
                     markSaved(imageID: item.id, recordID: recordID)
@@ -392,6 +476,7 @@ struct BulkIdentificationView: View {
         let isSelected = selectedImageID == item.id
         return Button {
             selectedImageID = item.id
+            navigation.showDetail()
         } label: {
             HStack(spacing: 10) {
                 thumbnail(for: item, size: 52)
@@ -412,7 +497,8 @@ struct BulkIdentificationView: View {
 
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(300))
-            guard stampImages.isEmpty, !isLoadingSelection, identifyingID == nil else { return }
+            guard appState.selectedTab == .bulkIdentification, stampImages.isEmpty,
+                  !isLoadingSelection, identifyingID == nil else { return }
             pickerItems = []
             isShowingPhotoPicker = true
         }
@@ -428,6 +514,7 @@ struct BulkIdentificationView: View {
         individualScanPhase = .idle
         batchProgress = nil
         selectedImageID = nil
+        navigation.showSidebar()
         isShowingCompactResult = false
         errorMessage = nil
         failedAIResponse = nil
@@ -484,11 +571,13 @@ struct BulkIdentificationView: View {
         return item.identificationFailed ? .failed : .idle
     }
 
-    private func thumbnail(for item: BulkStampImage, size: CGFloat) -> some View {
-        Image(uiImage: item.image)
+    private func thumbnail(for item: BulkStampImage, size: CGFloat, fitsImage: Bool = false) -> some View {
+        Image(uiImage: item.displayImage)
             .resizable()
-            .scaledToFill()
+            .aspectRatio(contentMode: fitsImage ? .fit : .fill)
+            .padding(fitsImage ? 8 : 0)
             .frame(width: size, height: size)
+            .background(fitsImage ? Color(.secondarySystemGroupedBackground) : .clear)
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -539,39 +628,52 @@ struct BulkIdentificationView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Remove \(item.title)")
-        .disabled(identifyingID != nil || isLoadingSelection || isProcessingBatch)
+        .disabled(isBusy)
     }
 
-    private func identifyButton(for item: BulkStampImage) -> some View {
+    private func identifyButton(for item: BulkStampImage, expanded: Bool = false) -> some View {
         Button {
             Task { await identify(item) }
         } label: {
-            if identifyingID == item.id {
-                if individualScanPhase == .identified {
-                    Image(systemName: "checkmark")
+            Group {
+                if identifyingID == item.id {
+                    if individualScanPhase == .identified {
+                        Image(systemName: "checkmark")
+                    } else {
+                        ProgressView()
+                    }
+                } else if expanded {
+                    Label("Identify", systemImage: "viewfinder")
+                        .foregroundStyle(Color.stampInk)
                 } else {
-                    ProgressView()
+                    Text("Identify")
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
-            } else {
-                Text("Identify")
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
             }
+            .frame(maxWidth: expanded ? .infinity : nil, minHeight: expanded ? 32 : nil)
         }
         .frame(minWidth: 108)
         .buttonStyle(.borderedProminent)
-        .disabled(identifyingID != nil || isLoadingSelection || isProcessingBatch)
+        .disabled(isBusy)
     }
 
-    private func removeImage(id: UUID) {
-        stampImages.removeAll { $0.id == id && $0.resultTitle == nil && $0.savedRecordID == nil }
+    private func removeImage(id: UUID, selectNeighbor: Bool = false) {
+        guard !isBusy, let index = stampImages.firstIndex(where: { $0.id == id }),
+              stampImages[index].resultTitle == nil, stampImages[index].savedRecordID == nil else { return }
+        stampImages.remove(at: index)
         if batchProgress?.failedIDs.remove(id) != nil {
             batchProgress?.total -= 1
             if batchProgress?.failedIDs.isEmpty == true { batchProgress = nil }
         }
         if selectedImageID == id {
-            selectedImageID = nil
+            if selectNeighbor, !stampImages.isEmpty {
+                selectedImageID = stampImages[min(index, stampImages.count - 1)].id
+            } else {
+                selectedImageID = nil
+                navigation.showSidebar()
+            }
         }
     }
 
@@ -597,6 +699,7 @@ struct BulkIdentificationView: View {
         batchProgress = nil
         stampImages = loadedImages
         selectedImageID = nil
+        navigation.showSidebar()
         isShowingCompactResult = false
     }
 
@@ -623,7 +726,7 @@ struct BulkIdentificationView: View {
             removeTemporaryFiles(for: result)
             throw StampIdentificationError.invalidResponse
         }
-        return result
+        return await result.framingSingleStamp(in: item.image)
     }
 
     private func identify(_ item: BulkStampImage) async {
@@ -725,9 +828,10 @@ struct BulkIdentificationView: View {
                 if selectedImageID == nil { selectedImageID = item.id }
             } else {
                 do {
+                    let front = result.framedObverse ?? item.image
                     let recordID = try appState.save(
                         identification: result.identification,
-                        obverse: item.image,
+                        obverse: front,
                         reverse: nil,
                         rawResponse: result.rawResponse
                     )
@@ -737,7 +841,7 @@ struct BulkIdentificationView: View {
                         estimatedValue: result.identification.estimatedValue,
                         rarity: result.identification.rarity
                     )
-                    markSaved(imageID: item.id, recordID: recordID)
+                    markSaved(imageID: item.id, recordID: recordID, front: front)
                 } catch {
                     // A storage error needs attention before more stamps are added.
                     handleIdentificationError(error)
@@ -763,6 +867,7 @@ struct BulkIdentificationView: View {
     private func storeResult(_ result: IdentificationResult, at index: Int) {
         stampImages[index].identificationFailed = false
         stampImages[index].result = result
+        stampImages[index].draft = IdentificationResultView.Draft(result: result, reverseImage: nil)
         stampImages[index].resultTitle = result.identification.displayTitle
         stampImages[index].estimatedValue = result.identification.estimatedValue
         stampImages[index].rarity = result.identification.rarity
@@ -782,8 +887,9 @@ struct BulkIdentificationView: View {
         stampImages[index].rarity = rarity
     }
 
-    private func markSaved(imageID: UUID, recordID: Int) {
+    private func markSaved(imageID: UUID, recordID: Int, front: UIImage? = nil) {
         guard let index = stampImages.firstIndex(where: { $0.id == imageID }) else { return }
+        stampImages[index].image = front ?? stampImages[index].displayImage
         stampImages[index].savedRecordID = recordID
     }
 
@@ -792,6 +898,7 @@ struct BulkIdentificationView: View {
               let result = stampImages[index].result else { return }
         removeTemporaryFiles(for: result)
         stampImages[index].result = nil
+        stampImages[index].draft = nil
         if stampImages[index].savedRecordID == nil {
             stampImages[index].resultTitle = nil
             stampImages[index].estimatedValue = nil
@@ -826,13 +933,18 @@ struct BulkIdentificationView: View {
 private struct BulkStampImage: Identifiable {
     let id = UUID()
     let title: String
-    let image: UIImage
+    var image: UIImage
     var identificationFailed = false
     var resultTitle: String?
     var estimatedValue: String?
     var rarity: Int?
     var savedRecordID: Int?
     var result: IdentificationResult?
+    var draft: IdentificationResultView.Draft?
+
+    var displayImage: UIImage {
+        draft?.frontOverride ?? result?.framedObverse ?? image
+    }
 
     var displayTitle: String {
         guard let rarity else { return title }

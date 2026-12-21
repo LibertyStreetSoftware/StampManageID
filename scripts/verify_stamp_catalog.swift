@@ -7,6 +7,166 @@ import UIKit
         func match(_ stamp: StampIdentification, front: Data? = nil) -> StampIdentification {
             StampCatalog.resolve([stamp], front: front)[0]
         }
+        // Confidence describes only the number being displayed. The same
+        // evidence can imply different ratings after a manual selection.
+        do {
+            var stamp = StampIdentification(country: "Australia", scottNumber: " #955 ? ", michelNumber: "912")
+            func row() -> StampFieldRow? { stamp.fieldRows.first { $0.label == "Scott # (Est.)" } }
+            func assessment() -> ScottConfidence? { row()?.confidence }
+            precondition(row()?.value == "955" && stamp.scottNumber == " #955 ? ")
+            precondition(assessment()?.level == .low && assessment()?.reason == .insufficient)
+            precondition(stamp.fieldRows.filter { $0.confidence != nil }.count == 1)
+            let air = ScottMatch.Candidate(number: "955", description: "Air conservation", year: "1985",
+                                           denomination: "50c", perforation: "14 x 13")
+            let other = ScottMatch.Candidate(number: "955a", description: "Other printing", year: "1985",
+                                             denomination: "50c", perforation: "13")
+            stamp.scottNumber = "955"
+            stamp.scottMatch = ScottMatch(originalNumber: "955", recommendedNumber: "955", candidates: [air], visualNumber: "955")
+            precondition(assessment()?.level == .high && assessment()?.listing == air)
+            stamp.scottMatch?.isPhotoOverride = true
+            precondition(assessment()?.level == .moderate && assessment()?.reason == .photoOnly)
+            stamp.scottMatch?.isPhotoOverride = false
+            stamp.scottNumber = "955a"
+            precondition(assessment()?.level == .low && assessment()?.reason == .differentPhoto("955"))
+            stamp.scottNumber = "955"
+            stamp.scottMatch?.uncertainMarkingNumber = "955"
+            precondition(assessment()?.reason == .uncertainMarking && assessment()?.level == .low)
+            stamp.scottMatch?.uncertainMarkingNumber = "954"
+            precondition(assessment()?.level == .high)
+            stamp.scottMatch?.uncertainMarkingNumber = nil
+            stamp.scottMatch?.visualNumber = nil
+            precondition(assessment()?.level == .moderate && assessment()?.reason == .catalogOnly)
+            stamp.scottMatch = ScottMatch(originalNumber: "955", recommendedNumber: nil, candidates: [air], visualNumber: "955")
+            precondition(assessment()?.level == .moderate && assessment()?.reason == .photoOnly)
+            stamp.scottMatch?.visualNumber = nil
+            precondition(assessment()?.reason == .possible)
+            stamp.scottMatch = ScottMatch(originalNumber: "955", recommendedNumber: "955", candidates: [air, other],
+                                           visualNumber: "955a", needsPerforationCheck: true)
+            precondition(assessment()?.level == .moderate && assessment()?.reason == .checkPerforations)
+            stamp.scottMatch?.needsPerforationCheck = false
+            stamp.scottMatch?.needsVarietyCheck = true
+            precondition(assessment()?.level == .moderate && assessment()?.reason == .checkPrinting)
+            stamp.scottMatch = ScottMatch(originalNumber: "955", recommendedNumber: "955", candidates: [air, other], visualNumber: "955")
+            precondition(assessment()?.level == .moderate && assessment()?.reason == .similarIssue("955a"))
+            let later = ScottMatch.Candidate(number: "1234", description: air.description, year: "1991", denomination: "50c", perforation: air.perforation)
+            stamp.scottMatch = ScottMatch(originalNumber: "955", recommendedNumber: "955", candidates: [air, later], visualNumber: "955")
+            precondition(assessment()?.reason == .similarIssue("1234"))
+            stamp.scottMatch?.visualNumber = "955a"
+            precondition(assessment()?.reason == .differentPhoto("955a"))
+            stamp.scottMatch = ScottMatch(originalNumber: "954", recommendedNumber: "955", candidates: [air],
+                                           visualNumber: "955", hasDenominationConflict: true)
+            precondition(assessment()?.level == .high)
+            stamp.scottNumber = "954"
+            precondition(assessment()?.level == .low && assessment()?.reason == .valueConflict)
+            stamp.scottMatch?.visualNumber = nil
+            stamp.scottNumber = "955A"
+            precondition(assessment()?.reason == .differentRecommendation("955"))
+            for empty: String? in [nil, "", "  ", " ? ", "#?"] {
+                stamp.scottNumber = empty
+                precondition(row() == nil)
+            }
+            precondition(ScottConfidence.clean("  #2LJ5? ") == "2LJ5")
+            precondition(ScottConfidence.clean("C9a") != ScottConfidence.clean("C9A"))
+            print("Scott confidence checks passed")
+        }
+        let possum = StampIdentification(isBackOfBook: false, stampCategory: "General Issues",
+            country: "Australia", scottNumber: "983", denomination: "50 cents", year: "1984",
+            designSubject: "Leadbeater's Possum", format: "Single", perforation: "14 x 13.5",
+            textOnStamp: "Australia 50c / Leadbeater's Possum / Endangered Species")
+        do {
+            let morocco = StampCatalog.britishMorocco, forces = StampCatalog.eastAfricaForces
+            for (authority, predecimal, scan, catalog) in [
+                ("Solomon Islands", true, "$1 on 10/-", "$1 on 10sh"),
+                ("German Offices in Morocco", false, "10 Céntimos on 10 Pfennige", "10c on 10pf"),
+                ("Panama", false, "1 centésimo on 5 centésimos de Balboa", "1c on 5c"),
+                ("Papua New Guinea", true, "5d on ½d", "5p on 1/2p"),
+                ("Cook Islands", true, "2d (Rua Pene)", "2p"),
+                ("Antigua", true, "1/2d (Half Penny)", "0.5p"),
+                (morocco, true, "40 céntimos (on 4d)", "40c on 4p"),
+                (morocco, true, "15 Centimos on 1 1/2 Pence", "15c on 1½p"),
+                (morocco, true, "5 Centimes on 1/2 Penny", "5c on ½ p"),
+                (morocco, true, "2/6 (2 Shillings 6 Pence)", "2sh6p"),
+                (morocco, true, "45 Pesetas on £1", "45pe on £1"),
+                (forces, true, "15 cents (on 1½d)", "15c on 1½ p"),
+                (forces, true, "2 1/2d", "2½ p"),
+                ("Peru", false, "95 Intis (surcharged on 300 Soles)", "95i over 300s"),
+                ("Peru", false, "250,000 Intis", "250000i"),
+                ("Albania", false, "3 Francs (Fr. Ar)", "3fr"),
+                ("Albania", false, "3 Fr.ar", "3fr"),
+                ("Falkland Islands", false, "10p on 2/-", "10p on 2sh"),
+                ("Falkland Islands", false, "15p on 3/- (3 shillings)", "15p on 3sh"),
+                ("Falkland Islands", false, "15p on 3s", "15p on 3sh"),
+                ("Falkland Islands", false, "7½p on 1s6d", "7½p on 1sh6p")
+            ] {
+                let observed = StampCatalog.denomination(scan, issuer: authority, oldPence: predecimal)
+                let listed = StampCatalog.catalogDenomination(catalog, issuer: authority, oldPence: predecimal)
+                precondition(observed == listed, "\(scan) normalized to \(observed), expected \(listed)")
+            }
+            precondition(StampCatalog.denomination("2d (Toru Pene)", issuer: "Cook Islands", oldPence: true) != "2d")
+            precondition(StampCatalog.denomination("2d (Rua Pene)", issuer: "Cook Islands", oldPence: false) != "2d")
+            precondition(StampCatalog.denomination("1 centésimo on 5 centésimos de Balboa", issuer: "Italy", oldPence: false) != "1c on 5c")
+            precondition(StampCatalog.denomination("10 Centimos on 10 Pfennig", issuer: "Germany", oldPence: false) != "10c on 10pf")
+            for (issuer, reading, different) in [
+                ("Peru", "95 intis on 300 soles", "95 soles on 300 intis"),
+                ("Peru", "95 intis", "95i over 300s"),
+                ("Falkland Islands", "10p on 2/-", "10p on 2p"),
+                ("Falkland Islands", "10p on 2/- (3 shillings)", "10p on 2sh"),
+                ("Falkland Islands", "10p on 2/6", "10p on 2sh"),
+                ("Falkland Islands", "15p on 3/-", "15p"),
+                ("Falkland Islands", "1/2", "1sh2p"),
+                ("Albania", "3 Francs (Fr.Ar)", "3f")
+            ] {
+                precondition(StampCatalog.denomination(reading, issuer: issuer, oldPence: false)
+                    != StampCatalog.catalogDenomination(different, issuer: issuer, oldPence: false), reading)
+            }
+            var issue = StampIdentification(country: morocco, denomination: "15c on 1½d",
+                                             textOnStamp: "15 CÉNTIMOS")
+            precondition(StampCatalog.moroccoCurrency(issue)?.accepts("69") == true)
+            precondition(StampCatalog.moroccoCurrency(issue)?.accepts("424") == false)
+            issue.textOnStamp = "15 CENTIMES"
+            precondition(StampCatalog.moroccoCurrency(issue)?.accepts("69") == false)
+            precondition(StampCatalog.moroccoCurrency(issue)?.accepts("424") == true)
+            issue.denomination = "15 centimos on 1½d"
+            precondition(StampCatalog.moroccoCurrency(issue)?.accepts("69") == false)
+            precondition(StampCatalog.moroccoCurrency(issue)?.accepts("424") == false)
+            issue.denomination = "15c on 1½d"
+            issue.textOnStamp = "MOROCCO AGENCIES"
+            precondition(StampCatalog.moroccoCurrency(issue) == nil)
+        }
+
+        // The two administrations share prices. An indistinct or conflicting
+        // overprint must not move an ordinary Somali stamp to a British issue.
+        do {
+            var issue = StampIdentification(isBackOfBook: true, stampCategory: "Occupation",
+                country: "Somalia", scottNumber: "N13", denomination: "20 cents on 2 pence",
+                year: "1948", designSubject: "King George VI", format: "Single",
+                variety: "20 cents surcharge on Great Britain",
+                textOnStamp: "POSTAGE REVENUE B. M. A. SOMALIA 20 CENTS 2D")
+            let military = match(issue)
+            precondition(military.country == StampCatalog.eastAfricaForces && military.scottNumber == "12")
+            precondition(military.scottMatch?.visualNumber == nil)
+            issue.year = "1950"
+            issue.textOnStamp = "B.A. SOMALIA 2D POSTAGE REVENUE 20 CENTS"
+            precondition(match(issue).scottNumber == "23")
+            for bad in ["SOMALIA 20 CENTS 2D", "B.M.A. SOMALIA POSTAGE M.E.F. 20 CENTS 2D",
+                        "B.M.A. SOMALIA E.A.F. POSTAGE 20 CENTS 2D", "B.A. SOMALIA POSTAGE 20 CENTS",
+                        "B.A. SOMALIA POSTAGE REVENUE 25 CENTS 2D"] {
+                issue.textOnStamp = bad
+                precondition(match(issue).country == "Somalia" && match(issue).scottNumber == "N13", bad)
+            }
+            issue = StampIdentification(isBackOfBook: false, stampCategory: "General Issues",
+                country: "Great Britain (Morocco Agencies)", scottNumber: "73",
+                denomination: "15 Centimos on 1½d", year: "1935", designSubject: "George V Silver Jubilee",
+                format: "Single", textOnStamp: "SILVER JUBILEE MOROCCO AGENCIES 1½D POSTAGE 15 CENTIMOS")
+            precondition(match(issue).scottNumber == "69")
+            issue.textOnStamp = "SILVER JUBILEE MOROCCO AGENCIES 1½D POSTAGE 15 CENTIMES"
+            precondition(match(issue).scottNumber == "73") // conflicting currency fields
+            issue.denomination = "15 Centimes on 1½d"
+            precondition(match(issue).scottNumber == "424")
+            issue.textOnStamp = "SILVER JUBILEE TANGIER MOROCCO AGENCIES 1½D POSTAGE 15 CENTIMES"
+            precondition(match(issue).scottNumber == "73")
+        }
+
         // Optional second pass with the developer's catalog photos and the
         // shipping visual index. No user images are needed in the repository.
         if CommandLine.arguments.count == 3 {
@@ -14,6 +174,369 @@ import UIKit
             func image(_ file: String) throws -> Data {
                 try Data(contentsOf: root.appendingPathComponent(file + ".jpg"))
             }
+            do {
+                var issue = StampIdentification(isBackOfBook: false, stampCategory: "General Issues",
+                    country: "British Solomon Islands", scottNumber: "162", denomination: "$1 on 10/-",
+                    year: "1966", designSubject: "White Cockatoo", format: "Single",
+                    variety: "Decimal currency surcharge", textOnStamp: "BRITISH SOLOMON ISLANDS / WHITE COCKATOO / $1 / 10/-")
+                let bird = try image("182/165")
+                precondition(match(issue, front: bird).scottMatch?.candidates.contains { $0.number == "165" } == true)
+                issue.scottNumber = "165"
+                let birdVariety = try image("182/165a")
+                precondition(match(issue, front: birdVariety).fieldRows.compactMap(\.confidence).first?.level == .low)
+                issue.textOnStamp = "NEW ZEALAND $1"
+                precondition(match(issue, front: bird).scottMatch == nil)
+                issue = StampIdentification(isBackOfBook: false, stampCategory: "General Issues",
+                    country: "Great Britain (Offices in Tangier)", scottNumber: "533", denomination: "5d",
+                    year: "1949", color: "Brown", designSubject: "King George VI", format: "Single",
+                    variety: "TANGIER overprint", textOnStamp: "POSTAGE REVENUE TANGIER 5D")
+                let tangier = try image("796/535")
+                precondition(match(issue, front: tangier).scottMatch?.candidates.contains { $0.number == "535" } == true)
+                precondition(match(issue, front: tangier).scottNumber == "535")
+                let otherValue = try image("796/533")
+                precondition(match(issue, front: otherValue).scottNumber != "535")
+                issue.textOnStamp = "POSTAGE REVENUE TANGIER 3D"
+                precondition(match(issue, front: tangier).scottNumber != "535")
+                issue.textOnStamp = "POSTAGE REVENUE 5D"
+                precondition(match(issue, front: tangier).scottMatch == nil)
+            }
+
+            do {
+                let numeral = StampIdentification(isBackOfBook: false, stampCategory: "Occupation", country: "Germany",
+                    scottNumber: "614", denomination: "75 Pfennig", year: "1948", color: "Blue",
+                    designSubject: "Numeral 75 with posthorn overprint", format: "Single", perforation: "14",
+                    variety: "Netzaufdruck (Network Posthorn Overprint)", textOnStamp: "DEUTSCHE POST 75 PFENNIG")
+                for scan in [try image("532/592"), try image("532/553")] {
+                    precondition(match(numeral, front: scan).scottNumber != "598")
+                }
+                var harvest = StampIdentification(isBackOfBook: true, stampCategory: "Occupation", country: "Hungary",
+                    scottNumber: "1N15", denomination: "2 fillér", year: "1919", color: "Brown-orange",
+                    designSubject: "Harvesters", format: "Single", perforation: "15",
+                    variety: "Double overprint: diagonal KÖZTÁRSASÁG plus 1919 Baranya occupation overprint",
+                    textOnStamp: "2 FILLÉR 2 MAGYAR KIR. POSTA KÖZTÁRSASÁG 1919 Baranya")
+                precondition(StampVisualMatcher.Service.recognized(harvest) == .baranya)
+                let both = try image("7/7N38")
+                precondition(match(harvest, front: both).scottNumber == "7N38")
+                for scan in [try image("7/7N7"), try image("7/7N8"), try image("7/7N41")] {
+                    let conflict = match(harvest, front: scan)
+                    precondition(conflict.scottNumber != "7N38")
+                    precondition(conflict.fieldRows.compactMap(\.confidence).first?.level != .high)
+                }
+                harvest.variety += " possibly inverted"
+                precondition(StampVisualMatcher.Service.recognized(harvest) == nil)
+                harvest.variety = "Double overprint: Baranya"
+                precondition(StampVisualMatcher.Service.recognized(harvest) == nil)
+            }
+
+            // A different war tax overprint should not validate a text-only guess.
+            do {
+                let tax = StampIdentification(isBackOfBook: true, stampCategory: "War Tax", country: "Antigua",
+                    scottNumber: "MR1", denomination: "1/2d (Half Penny)", year: "1916", color: "Green",
+                    designSubject: "Seal of the Colony", format: "Single", variety: "Black WAR STAMP overprint",
+                    textOnStamp: "ANTIGUA POSTAGE REVENUE HALF PENNY WAR STAMP")
+                let other = try image("379/MR2")
+                precondition(match(tax, front: other).fieldRows.compactMap(\.confidence).first?.level == .low)
+            }
+
+            // A postal tax surcharge can retain the original air post legend.
+            do {
+                var tax = StampIdentification(isBackOfBook: true, stampCategory: "Air Post Postal Tax", country: "Panama",
+                    scottNumber: "RAC1", denomination: "1 centésimo on 5 centésimos de Balboa", year: "1940",
+                    color: "Red and Black", designSubject: "Presidents Arosemena and Roosevelt", format: "Single",
+                    perforation: "12.5", variety: "1 centésimo surcharge and anti-cancer overprint",
+                    textOnStamp: "PANAMÁ CORREO AÉREO LUCHA CONTRA EL CANCER 1 CENTÉSIMO CINCO CENTÉSIMOS DE BALBOA")
+                let taxPhoto = try image("744/RA28")
+                let answer = match(tax, front: taxPhoto)
+                precondition(answer.scottNumber == "RA28" && answer.scottMatch?.isPhotoOverride == true)
+                precondition(answer.fieldRows.compactMap(\.confidence).first?.level == .moderate)
+                for scan in [try image("744/C101"), try image("744/RA29")] {
+                    precondition(match(tax, front: scan).scottNumber != "RA28")
+                }
+                let legend = tax.textOnStamp
+                for token in ["CINCO", "EL CANCER", "AÉREO", "1 CENTÉSIMO"] {
+                    tax.textOnStamp = legend.replacingOccurrences(of: token, with: "")
+                    precondition(match(tax, front: taxPhoto).scottNumber != "RA28", token)
+                }
+                tax.textOnStamp = legend + " 20"
+                precondition(match(tax, front: taxPhoto).scottNumber != "RA28")
+            }
+
+            // Air post surcharges need both prices in the lettering and a
+            // compatible image. A similar design alone can be a different issue.
+            do {
+                var pesos = StampIdentification(isBackOfBook: true, stampCategory: "Air Post", country: "Argentina",
+                    scottNumber: "C76", denomination: "5.60 Pesos on 5 Pesos", year: "1960",
+                    color: "Brown with green surcharge", designSubject: "Tierra del Fuego oil derricks, sheep, and forest",
+                    format: "Single", perforation: "13.5", variety: "5.60 Pesos on 5 Pesos Air Post surcharge",
+                    textOnStamp: "ARGENTINA CORREOS 5 PESOS TIERRA DEL FUEGO RIQUEZA AUSTRAL AEREO 5 60 PESOS")
+                let brown = try image("382/C82"), green = try image("382/C83")
+                let corrected = match(pesos, front: brown)
+                precondition(corrected.scottNumber == "C82" && corrected.scottMatch?.isPhotoOverride == true)
+                precondition(corrected.fieldRows.compactMap(\.confidence).first?.level == .moderate)
+                precondition(match(pesos, front: green).scottNumber != "C82")
+                let legend = pesos.textOnStamp
+                for replacement in ["", "5 6", "5 06", "5/60", "5-60", "18", "5 60 9"] {
+                    pesos.textOnStamp = legend.replacingOccurrences(of: "5 60", with: replacement)
+                    precondition(match(pesos, front: brown).scottNumber != "C82", replacement)
+                }
+                pesos.textOnStamp = legend.replacingOccurrences(of: "5 PESOS", with: "3 PESOS")
+                precondition(match(pesos, front: brown).scottNumber != "C82")
+            }
+            do {
+                var redCross = StampIdentification(isBackOfBook: true, stampCategory: "Air Post", country: "Guatemala",
+                    scottNumber: "C296", denomination: "13c on 3c", year: "1964", color: "Dark Brown, Blue, and Red",
+                    designSubject: "Pedro de Bethancourt tending a patient with Red Cross emblem",
+                    format: "Single", perforation: "14", variety: "Surcharged 13c on 3c",
+                    textOnStamp: "CORREOS DE GUATEMALA·C·A· AEREO HABILITADA 13c.—1964 PEDRO DE BETHANCOURT CONMEMORATIVAS DE LA·CRUZ ROJA 3 CTS STAATSDRUCKEREI WIEN")
+                let marked = try image("883/C289"), base = try image("883/C221")
+                let corrected = match(redCross, front: marked)
+                precondition(corrected.scottNumber == "C289" && corrected.scottMatch?.isPhotoOverride == true)
+                precondition(corrected.fieldRows.compactMap(\.confidence).first?.level == .moderate)
+                precondition(match(redCross, front: base).scottNumber != "C289")
+                let legend = redCross.textOnStamp
+                for (token, replacement) in [("13c", "9c"), ("3 CTS", ""), ("3 CTS", "2 CTS"), ("1964", "1965")] {
+                    redCross.textOnStamp = legend.replacingOccurrences(of: token, with: replacement)
+                    precondition(match(redCross, front: marked).scottNumber != "C289", token)
+                }
+                redCross.textOnStamp = legend
+                redCross.color = "Dark Brown, Green, and Red"
+                precondition(match(redCross, front: marked).scottNumber != "C289")
+            }
+
+            // The same flower, original shilling stamp and 6p reissue have
+            // different numbers. Do not infer a surcharge from the flower alone.
+            do {
+                let marked = try image("494/205"), plain = try image("494/218")
+                let base = try image("494/174")
+                precondition(StampInk.hasValueBar(in: marked))
+                precondition(!StampInk.hasValueBar(in: plain) && !StampInk.hasValueBar(in: base))
+                precondition(!StampInk.hasValueBar(in: Data()))
+                var flower = StampIdentification(isBackOfBook: false, stampCategory: "General Issues",
+                    country: "Falkland Islands", scottNumber: "218", denomination: "6p", year: "1972",
+                    color: "Multicolored", designSubject: "Scurvy Grass", format: "Single", perforation: "14",
+                    textOnStamp: "Oxalis enneaphylla Scurvy Grass 6p Falkland Islands")
+                let corrected = match(flower, front: marked)
+                precondition(corrected.scottNumber == "205" && corrected.scottMatch?.isPhotoOverride == true)
+                precondition(corrected.fieldRows.compactMap(\.confidence).first?.level == .moderate)
+                precondition(match(flower, front: plain).scottNumber == "218")
+                precondition(match(flower, front: base).scottNumber != "205")
+                precondition(StampCatalog.resolve([flower], front: marked, useVisual: false)[0].scottNumber != "205")
+                precondition(StampCatalog.resolve([flower], front: marked, hasReverse: true)[0].scottNumber != "205")
+                flower.variety = "Possible inverted surcharge"
+                precondition(match(flower, front: marked).scottNumber != "205")
+                flower.variety = ""
+                flower.format = "Block"
+                precondition(match(flower, front: marked).scottNumber != "205")
+            }
+            // A strong contradictory photo must survive the currency and
+            // occupation filters even if the transcription is otherwise exact.
+            do {
+                let jubilee = StampIdentification(isBackOfBook: false, stampCategory: "General Issues",
+                    country: "Morocco Agencies", scottNumber: "73", denomination: "15 Centimos on 1½d",
+                    year: "1935", designSubject: "George V Silver Jubilee", format: "Single",
+                    textOnStamp: "SILVER JUBILEE MOROCCO AGENCIES 1½D POSTAGE 15 CENTIMOS")
+                let spanish = match(jubilee, front: try image("796/69"))
+                let french = match(jubilee, front: try image("796/424"))
+                precondition(spanish.scottNumber == "69" && spanish.scottMatch?.visualNumber == "69")
+                precondition(french.scottNumber != "69" && french.fieldRows.compactMap(\.confidence).first?.level == .low)
+                let military = StampIdentification(isBackOfBook: false, stampCategory: "Occupation",
+                    country: "Somalia", scottNumber: "11", denomination: "20 cents on 2d", year: "1948",
+                    format: "Single", textOnStamp: "POSTAGE REVENUE B.M.A. SOMALIA 20 CENTS 2D")
+                let admin = match(military, front: try image("478/12"))
+                let later = match(military, front: try image("478/23"))
+                precondition(admin.scottNumber == "12" && admin.country == StampCatalog.eastAfricaForces)
+                precondition(later.scottNumber != "12" && later.fieldRows.compactMap(\.confidence).first?.level == .low)
+            }
+
+            // Reuse the front-only search made during the network request. The
+            // result must also agree when computed synchronously for an edit.
+            let conservation = StampIdentification(isBackOfBook: false, stampCategory: "Commemorative", country: "Australia",
+                scottNumber: "955", denomination: "50c", year: "1985", designSubject: "Cloud hanging from a clothesline",
+                format: "Single", textOnStamp: "50c PRECIOUS PURE AIR Australia", shortDesc: "1985 Australia Precious Pure Air Conservation")
+            let airFront = root.appendingPathComponent("394/955.jpg")
+            var stored = conservation
+            stored.isBackOfBook = nil
+            let rating = await StampCatalog.savedConfidence(for: stored, original: conservation, frontURL: airFront)
+            precondition(rating?.level == .high && rating?.number == "955")
+            stored.scottNumber = "954"
+            let changed = await StampCatalog.savedConfidence(for: stored, original: conservation, frontURL: airFront)
+            precondition(changed?.level == .low && stored.scottNumber == "954")
+            print("Saved Scott confidence checks passed")
+            let lizard = try image("691/O68B")
+            guard let index = StampVisualIndex.bundled,
+                  let search = StampVisualMatcher.Search(front: lizard),
+                  let best = search.hits.first else { preconditionFailure("Missing front search") }
+            precondition(best.distance == 0 && search.hits.count <= 640)
+            precondition(search.linesByKey.count == search.hits.count)
+            precondition(zip(search.hits, search.hits.dropFirst()).allSatisfy {
+                ($0.distance, $0.vision, $0.key) <= ($1.distance, $1.vision, $1.key)
+            })
+            // Check both approximated retrieval and exact finalist scoring.
+            for hit in search.hits.prefix(5) {
+                guard let pair = index.fingerprints(for: hit.key) else { preconditionFailure() }
+                precondition(hit.vision == Int((search.vision ^ pair.vision).nonzeroBitCount.wrappedSum()))
+                let expected = search.windows.map { Int(($0 ^ pair.lines).nonzeroBitCount.wrappedSum()) }.min()
+                precondition(hit.lines == expected)
+            }
+            let nz = StampIdentification(isBackOfBook: true, stampCategory: "Official", country: "New Zealand",
+                scottNumber: "O69", denomination: "8d", year: "1938", color: "Chocolate",
+                designSubject: "Tuatara lizard", format: "Single", perforation: "14 x 13.5",
+                variety: "Official overprint", textOnStamp: "NEW ZEALAND Official TUATARA 8D POSTAGE & REVENUE 8D")
+            let found = StampCatalog.resolve([nz], front: lizard, prepared: search)[0]
+            precondition(found.scottNumber == "O68B" && found.scottMatch?.hasDenominationConflict == true)
+            precondition(found.scottMatch == match(nz, front: lizard).scottMatch)
+            precondition(StampCatalog.resolve([nz], front: lizard, useVisual: false, prepared: search)[0].scottNumber == "O69")
+            precondition(StampCatalog.resolve([nz], front: lizard, hasReverse: true, prepared: search)[0].scottNumber == "O69")
+            precondition(StampCatalog.resolve([nz, nz], front: lizard, prepared: search).allSatisfy { $0.scottNumber == "O69" })
+            var unclear = nz
+            unclear.textOnStamp = "NEW ZEALAND TUATARA 8D"
+            precondition(StampCatalog.resolve([unclear], front: lizard, prepared: search)[0].scottNumber == "O69")
+            unclear = nz
+            unclear.scottNumber = "O84" // Same face value as the photo.
+            precondition(StampCatalog.resolve([unclear], front: lizard, prepared: search)[0].scottNumber == "O84")
+            let plane = try image("223/C9a")
+            let swiss = StampIdentification(isBackOfBook: true, stampCategory: "Air Post", country: "Switzerland",
+                scottNumber: "C8", denomination: "50 centimes", year: "1923", designSubject: "Biplane",
+                format: "Single", textOnStamp: "50 HELVETIA 50")
+            let paired = StampCatalog.resolve([swiss], front: plane, prepared: search)[0]
+            precondition(paired.scottNumber == "C9" && paired.scottMatch?.needsVarietyCheck == true)
+            precondition(paired.scottMatch?.visualNumber == "C9a")
+            precondition(paired.scottMatch?.candidates.map(\.number) == ["C9", "C9a"])
+            var otherAir = swiss
+            otherAir.variety = "Overprint in black"
+            precondition(match(otherAir, front: plane).scottMatch?.needsVarietyCheck != true)
+            otherAir = swiss
+            otherAir.textOnStamp = "50 50"
+            precondition(match(otherAir, front: plane).scottMatch?.needsVarietyCheck != true)
+            otherAir = swiss
+            otherAir.country = "Austria"
+            precondition(match(otherAir, front: plane).scottMatch?.needsVarietyCheck != true)
+            otherAir = swiss
+            otherAir.scottNumber = "C9a"
+            precondition(match(otherAir, front: plane).scottNumber == "C9a")
+            // Exact values and an independently measured overprint can
+            // support a correction. Losing the base price must not promote it.
+            let portrait = try image("464/183")
+            var seven = StampIdentification(isBackOfBook: false, stampCategory: "General Issues",
+                country: "Denmark", scottNumber: "181", denomination: "7 øre on 20 øre",
+                year: "1926", color: "Red", designSubject: "King Christian X", format: "Single",
+                perforation: "14 x 14.5", variety: "7 øre black surcharge on 20 øre red",
+                textOnStamp: "DANMARK C X 20 ØRE 7 7")
+            precondition(match(seven, front: portrait).scottNumber == "183")
+            seven.textOnStamp = "DANMARK C X 7 ØRE"
+            precondition(match(seven, front: portrait).scottMatch?.isPhotoOverride != true)
+            seven.textOnStamp = "DANMARK C X 20 ØRE 7 7"
+            seven.scottNumber = "191" // same price pair, another design
+            precondition(match(seven, front: portrait).scottMatch?.isPhotoOverride != true)
+            seven.scottNumber = "180"
+            seven.denomination = "20 øre"
+            seven.color = "Orange"
+            seven.variety = "20 øre surcharge"
+            seven.textOnStamp = "DANMARK 20 ØRE 20"
+            let incomplete = match(seven, front: try image("464/176"))
+            precondition(incomplete.scottMatch?.uncertainMarkingNumber == "105")
+            print("Printed amounts and photo override checks passed")
+            print("Whole-catalog search and service checks passed")
+            // The ordinary design must not pass the charity test, and a
+            // different color overprint must not pass the Berlin test.
+            let tower = try image("464/B14")
+            let plainTower = try image("464/288")
+            let berlin = try image("532/9N3")
+            let alternate = try image("532/9N23")
+            let planeStamp = try image("301/C807")
+            let serbia = try image("161/2NJ8")
+            precondition(StampInk.supports(.redSides, in: tower))
+            precondition(!StampInk.supports(.redSides, in: plainTower))
+            precondition(StampInk.supports(.darkRising, in: berlin))
+            precondition(!StampInk.supports(.darkRising, in: alternate))
+            precondition(StampInk.supports(.redLines, in: planeStamp))
+            precondition(!StampInk.supports(.redLines, in: tower))
+            precondition(StampInk.supports(.darkFalling, in: serbia))
+            precondition(!StampInk.supports(.darkFalling, in: berlin))
+            do {
+                let pair = StampIdentification(isBackOfBook: true, stampCategory: "Air Post", country: "Peru",
+                    scottNumber: "C438", denomination: "50.00 Soles on 2.60 Soles", year: "c. 1981", color: "Green and red",
+                    designSubject: "Monument to the Indigenous Farmer", format: "Single", perforation: "13.5",
+                    variety: "50.00 red surcharge on 2.60 Soles", textOnStamp: "PERU AEREO 50.00 LIMA-1935 S/2.60")
+                let air = match(pair, front: try image("757/C454"))
+                precondition(air.scottNumber == "C454" && air.scottMatch?.isPhotoOverride == true)
+                let different = match(pair, front: try image("757/C434"))
+                precondition(different.scottMatch?.isPhotoOverride != true)
+
+                var dated = StampIdentification(isBackOfBook: false, stampCategory: "General Issues", country: "Iceland",
+                    scottNumber: "45", denomination: "3 aurar", year: "1902", color: "Orange",
+                    designSubject: "Crowned numeral 3", format: "Single", perforation: "12.75",
+                    variety: "Black Í GILDI '02–'03 overprint", textOnStamp: "ÍSLAND Í GILDI '02–'03 3 AUR.")
+                let front = try image("11/49")
+                let choice = match(dated, front: front)
+                precondition(choice.scottNumber == "49" && choice.scottMatch?.needsPerforationCheck == true)
+                precondition(Set(choice.scottMatch?.candidates.map(\.number) ?? []) == ["49", "63"])
+                dated.perforation = "14 x 13.5"
+                precondition(match(dated, front: front).scottMatch?.isPhotoOverride != true)
+            }
+            print("Printed surcharge, inscription and perforation checks passed")
+            // A red base is not itself evidence of a red overprint.
+            let darkInk = try image("532/9N15"), redInk = try image("532/9N32")
+            precondition(StampInk.risingInk(in: darkInk) == .black && StampInk.risingInk(in: redInk) == .red)
+            precondition(StampInk.risingInk(in: berlin) == nil && StampInk.risingInk(in: alternate) == nil)
+            let ordinary = try image("414/69"), noHyphen = try image("414/69a")
+            precondition(!StampInk.confirmsMissingHyphen(ordinary) && StampInk.confirmsMissingHyphen(noHyphen))
+            let diagonal = try image("396/425"), vertical = try image("396/429")
+            precondition(!StampInk.pairedTriples(in: diagonal) && StampInk.pairedTriples(in: vertical))
+            // A very similar frame must not override a conflicting printed price.
+            let newPrice = StampIdentification(isBackOfBook: false, stampCategory: "General Issues", country: "Monaco",
+                scottNumber: "176", denomination: "2.25 francs", year: "1940", color: "Red with black surcharge",
+                designSubject: "Numeral", format: "Single", perforation: "14 x 13.5",
+                variety: "POSTES 2f25 surcharge on 2 Francs Recouvrements stamp",
+                textOnStamp: "RECOUVREMENTS VALEURS IMPAYEES 2 Fc MONACO POSTES ET TELEGRAPHES POSTES 2f25")
+            for other in ["653/142", "653/144"] {
+                let rejected = match(newPrice, front: try image(other))
+                precondition(rejected.scottMatch?.isPhotoOverride != true)
+            }
+            print("Ink color, missing hyphen, vertical bars and conflicting surcharge checks passed")
+            var commemorative = StampIdentification(isBackOfBook: true, stampCategory: "Air Post", country: "Venezuela",
+                scottNumber: "C811", denomination: "2 Bolivares on 1 Bolivar", year: "1962",
+                color: "Olive Green with Red Overprint", designSubject: "Caracas post office",
+                format: "Single", perforation: "14", variety: "Upata anniversary airmail surcharge",
+                textOnStamp: "REPUBLICA DE VENEZUELA BICENTENARIO DE UPATA 1762-1962 RESELLADO AEREO 1,00 BOLIVAR VALOR Bs. 2,00")
+            precondition(match(commemorative, front: planeStamp).scottNumber == "C807")
+            precondition(StampCatalog.resolve([commemorative], front: planeStamp, useVisual: false)[0].scottNumber == "C811")
+            precondition(StampCatalog.resolve([commemorative], front: planeStamp, hasReverse: true)[0].scottNumber == "C811")
+            precondition(match(commemorative, front: tower).scottNumber != "C807")
+            let plain = commemorative
+            commemorative.variety = "Possible inverted Upata anniversary airmail surcharge"
+            precondition(match(commemorative, front: planeStamp).scottNumber != "C807")
+            commemorative = plain
+            commemorative.scottNumber = "C811a"
+            precondition(match(commemorative, front: planeStamp).scottNumber == "C811a")
+            commemorative = plain
+            commemorative.textOnStamp = "REPUBLICA DE VENEZUELA 1762-1962 RESELLADO AEREO 1,00 BOLIVAR VALOR Bs. 2,00"
+            precondition(match(commemorative, front: planeStamp).scottNumber != "C807")
+            print("Corroborated overprint and surcharge image checks passed")
+
+            // Different catalog perforations of the same design should not
+            // split the photo vote. Neither picture establishes an exact gauge.
+            for photo in ["394/793", "394/793a"] {
+                let data = try image(photo)
+                for guess in ["983", "906", "793", "793a", ""] {
+                    var item = possum
+                    item.scottNumber = guess
+                    let result = match(item, front: data)
+                    precondition(result.scottNumber == (guess == "793a" ? "793a" : "793"), guess)
+                    precondition(result.scottMatch?.needsPerforationCheck == true)
+                    precondition(result.scottMatch?.candidates.map(\.number) == ["793", "793a"])
+                    precondition(result.scottMatch?.hasDenominationConflict == ["983", "906"].contains(guess))
+                    if guess == "793a" { precondition(result.scottMatch?.recommendedNumber == nil) }
+                }
+            }
+            let crocodile = StampIdentification(isBackOfBook: false, stampCategory: "General Issues",
+                country: "Australia", scottNumber: "985", denomination: "90c", year: "1986",
+                designSubject: "Freshwater Crocodile", format: "Single", perforation: "14.5 x 14",
+                textOnStamp: "Freshwater Crocodile 90c AUSTRALIA")
+            let reptile = match(crocodile, front: try image("394/799"))
+            precondition(reptile.scottNumber == "799" && reptile.scottMatch?.needsPerforationCheck == true)
+            precondition(reptile.scottMatch?.candidates.map(\.number) == ["799", "799a"])
+            print("Perforation family image checks passed")
             var block = StampIdentification(country: "Canada", scottNumber: "1817a",
                 denomination: "46 cents", year: "1999", format: "Block of 4",
                 shortDesc: "Canada 1999 Children's Art block of 4")
@@ -60,10 +583,139 @@ import UIKit
             precondition(match(air, front: centralAfrica).scottNumber == "C3")
             air.textOnStamp += " 50F"
             precondition(match(air, front: brazzaville).scottNumber == "C3")
+            // An unchanged British face value needs a visible territorial overprint.
+            let levant = try image("797/49")
+            var office = StampIdentification(isBackOfBook: false, stampCategory: "General Issues",
+                country: "British Levant", scottNumber: "56", denomination: "3 pence", year: "1921",
+                color: "Violet", designSubject: "King George V", format: "Single", perforation: "15 x 14",
+                variety: "Overprinted LEVANT", textOnStamp: "3 3 POSTAGE REVENUE THREE PENCE LEVANT")
+            precondition(match(office, front: levant).scottNumber == "49")
+            office.textOnStamp = "3 3 POSTAGE REVENUE THREE PENCE"
+            precondition(match(office, front: levant).scottNumber == "56")
+            office.textOnStamp += " LEVANT 10"
+            precondition(match(office, front: levant).scottNumber == "56")
+            office.textOnStamp = "3 3 POSTAGE REVENUE THREE PENCE LEVANT"
+            office.variety = "Possible LEVANT overprint"
+            precondition(match(office, front: levant).scottNumber == "56")
+            office.variety = "Overprinted LEVANT"
+            office.scottNumber = "20" // A competing issue also lists 3 pence.
+            precondition(match(office, front: levant).scottNumber == "20")
+            let eritrea = try image("490/90")
+            var transfer = StampIdentification(isBackOfBook: false, stampCategory: "General Issues",
+                country: "Eritrea", scottNumber: "41", denomination: "5 centesimi", year: "1910",
+                color: "Green", designSubject: "King Victor Emmanuel III", format: "Single", perforation: "14",
+                variety: "ERITREA overprint", textOnStamp: "POSTE ITALIANE 5 CENTESIMI ERITREA")
+            precondition(match(transfer, front: eritrea).scottNumber == "90")
+            transfer.textOnStamp = "POSTE ITALIANE 5 CENTESIMI"
+            precondition(match(transfer, front: eritrea).scottNumber == "41")
+            transfer.textOnStamp += " ERITREA"
+            transfer.scottNumber = "35"
+            precondition(match(transfer, front: eritrea).scottNumber == "35")
+            print("Territorial overprint checks passed")
+            let gumTapping = try image("214/O56")
+            var official = StampIdentification(isBackOfBook: true, stampCategory: "Official",
+                country: "Sudan", scottNumber: "O46", denomination: "6 Piastres", year: "1951",
+                color: "Black and Blue", designSubject: "Gum Tapping", format: "Single", perforation: "13",
+                variety: "S.G. Official Overprint", textOnStamp: "SUDAN / S.G. / GUM TAPPING / 6 PT")
+            precondition(match(official, front: gumTapping).scottNumber == "O56")
+            official.textOnStamp = "SUDAN / S.G. / 6 PT"
+            precondition(match(official, front: gumTapping).scottNumber == "O46")
+            official.textOnStamp = "SUDAN / GUM TAPPING / 6 PT"
+            precondition(match(official, front: gumTapping).scottNumber == "O46")
+            // Same portrait and value, different overprint settings. The Irish
+            // inscription alone cannot turn the other printing into a match.
+            let rival = try image("27/27")
+            let otherSetting = try image("27/48")
+            let ireland = StampIdentification(isBackOfBook: false, stampCategory: "General Issues",
+                country: "Ireland", scottNumber: "3", denomination: "2½d", year: "1922", color: "Blue",
+                designSubject: "King George V", format: "Single", perforation: "15 x 14",
+                variety: "Red overprint", textOnStamp: "Rialtas Sealadaċ na hÉireann 1922 / 2½ TWO PENCE HALFPENNY 2½")
+            precondition(match(ireland, front: rival).scottNumber != "9")
+            precondition(match(ireland, front: otherSetting).scottNumber != "9")
+
             print("Shared airmail overprint checks passed")
             print("Joined block and sheet checks passed")
             return
         }
+        // A literal price must agree with the reported unit and subject.
+        do {
+            let withheld = match(possum)
+            precondition(withheld.scottNumber == nil && withheld.scottMatch?.originalNumber == "983")
+            precondition(withheld.scottMatch?.hasDenominationConflict == true)
+            var edited = withheld
+            edited.scottNumber = "793"
+            let originalConflict = await StampCatalog.suggestions(for: edited)
+            precondition(originalConflict?.hasDenominationConflict == true && edited.scottNumber == "793")
+            edited.textOnStamp = "Australia / Leadbeater's Possum / Endangered Species"
+            let revised = await StampCatalog.suggestions(for: edited)
+            precondition(revised?.originalNumber == "983" && revised?.hasDenominationConflict == false)
+            edited.country = ""
+            let unresolved = await StampCatalog.suggestions(for: edited)
+            precondition(unresolved == nil)
+            precondition(StampCatalog.resolve([possum], front: nil, hasReverse: true)[0].scottNumber == "983")
+            var item = possum
+            for price in ["50c", "50¢", "50 CENTS", "50 c"] {
+                item.textOnStamp = "Australia " + price + " Leadbeater's Possum"
+                precondition(StampCatalog.printedSingleValue(item, face: "50c"), price)
+            }
+            for price in ["1950", "50", "50p", "50 crowns", "$50", "50c?", ".50c", "1.50c", "50½c",
+                          "50/100c", "50c on 33c", "50c+10c", "50c 50c", "150c", "0,50c"] {
+                item.textOnStamp = "Australia " + price + " Leadbeater's Possum"
+                precondition(!StampCatalog.printedSingleValue(item, face: "50c"), price)
+            }
+            item = possum
+            item.variety = "Overprinted in black"
+            precondition(!StampCatalog.printedSingleValue(item, face: "50c"))
+            item = possum
+            item.format = "Block of 4"
+            precondition(!StampCatalog.printedSingleValue(item, face: "50c"))
+            item = possum
+            item.isBackOfBook = true
+            precondition(!StampCatalog.printedSingleValue(item, face: "50c"))
+            item = possum
+            item.scottNumber = "793"
+            precondition(match(item).scottNumber == "793")
+            item.scottNumber = "793a"
+            precondition(match(item).scottNumber == "793a")
+        }
+        // A foreign office requires both the postal authority and the territory.
+        do {
+            var british = StampIdentification(country: "British Levant", denomination: "80pa on 5p",
+                year: "1887", designSubject: "Queen Victoria", textOnStamp: "POSTAGE REVENUE")
+            for name in ["British Levant", "Great Britain (Offices in the Turkish Empire)", "British Post Offices in Turkey"] {
+                british.country = name
+                let result = match(british)
+                precondition(result.country == name && result.scottMatch?.candidates.first?.number == "5")
+            }
+            for name in ["Levant", "Offices in the Turkish Empire", "British and French Offices in Turkey"] {
+                british.country = name
+                precondition(match(british).scottMatch == nil)
+            }
+            var german = StampIdentification(country: "German Offices in the Turkish Empire",
+                denomination: "10pa on 5pf", year: "1900", designSubject: "German stamp surcharged",
+                textOnStamp: "REICHSPOST")
+            precondition(match(german).scottMatch?.candidates.first?.number == "13")
+            german.issuerType = "Occupation Authority"
+            precondition(match(german).scottMatch == nil)
+            german.issuerType = "Foreign Post Office"
+            german.textOnStamp += " CHINA"
+            precondition(match(german).scottMatch == nil)
+            var french = StampIdentification(country: "French Offices in the Ottoman Empire",
+                denomination: "3pia on 75c", year: "1885", designSubject: "Peace and Commerce",
+                textOnStamp: "REPUBLIQUE FRANCAISE")
+            precondition(match(french).scottMatch?.candidates.first?.number == "4")
+            for mark in ["CAVALLE", "DEUTSCHES REICH", "VATHY"] {
+                french.textOnStamp = mark
+                precondition(match(french).scottMatch == nil)
+            }
+            var bosnia = StampIdentification(country: "Yugoslavia (Bosnia and Herzegovina)",
+                denomination: "2h", year: "1918", designSubject: "Bosnian Girl",
+                textOnStamp: "Босна и Херцеговина ДРЖАВА С. Х. С. 1918")
+            precondition(match(bosnia).scottMatch?.candidates.first?.number == "1L17")
+            bosnia.textOnStamp = "BOSNIEN-HERZEGOWINA"
+            precondition(match(bosnia).scottMatch == nil)
+        }
+
         // This issuing authority was added in the 2027 catalog.
         let countries = StampCatalog.countryNames()!
         precondition(countries.contains("Viet Cong") && Set(countries).count == countries.count)
@@ -206,6 +858,106 @@ import UIKit
             let stamp = StampIdentification(country: country, denomination: amount, year: year, designSubject: design)
             return match(stamp).scottMatch?.candidates.map(\.number) ?? []
         }
+        // A state overprint may retain the name of a different base issue.
+        do {
+            var state = StampIdentification(country: "Pahang", denomination: "4 cents on 8 cents",
+                year: "1899", designSubject: "Tiger head", textOnStamp: "PERAK Pahang Four cents")
+            for alias in ["Pahang", "Malaya - Pahang", "Pahang (British Malaya)"] {
+                state.country = alias
+                let resolved = match(state)
+                precondition(resolved.country == alias && resolved.scottMatch?.candidates.contains { $0.number == "25" } == true)
+            }
+            for ambiguous in ["Malaya", "Pahang Expedition", "Pahang and Perak"] {
+                state.country = ambiguous
+                precondition(match(state).scottMatch == nil)
+            }
+            state.country = "Pahang"
+            state.textOnStamp = "PERAK FEDERATED MALAY STATES"
+            precondition(match(state).scottMatch == nil)
+            for alias in ["Perak", "Perak (Malaya)", "Malay States - Perak"] {
+                precondition(choices(alias, "4 cents", "1935", "Sultan Iskandar").contains("71"))
+            }
+            let title = "Holy Family by Rubens"
+            precondition(choices("Central African Empire", "60 francs", "1978", title).contains("318"))
+            precondition(choices("Central African Empire", "60 francs", "1974", title).isEmpty)
+            var air = StampIdentification(country: "Empire Centrafricain", denomination: "500 F", year: "1974",
+                designSubject: "Overprinted EMPIRE CENTRAFRICAIN", textOnStamp: "EMPIRE CENTRAFRICAIN 1974")
+            precondition(match(air).scottMatch?.candidates.contains { $0.number == "C159" } == true)
+            air.textOnStamp = "BRITISH CENTRAL AFRICA"
+            air.year = "1977"
+            precondition(match(air).scottMatch == nil)
+            var provisional = StampIdentification(country: "Yugoslavia (Croatia-Slavonia)", year: "1918",
+                textOnStamp: "MAGYAR KIR. POSTA HRVATSKA S H S")
+            precondition(StampCatalog.croatiaSlavonia(provisional))
+            provisional.country = "Croatia"
+            precondition(!StampCatalog.croatiaSlavonia(provisional))
+            provisional.country = "Croatia-Slavonia"
+            provisional.textOnStamp = "MAGYAR KIR. POSTA"
+            precondition(!StampCatalog.croatiaSlavonia(provisional))
+        }
+
+        // Local provisional and service stamps must show the relevant inscription.
+        do {
+            typealias Service = StampVisualMatcher.Service
+            var marked = StampIdentification(isBackOfBook: true, stampCategory: "Occupation", country: "Hungary",
+                scottNumber: "1N16", year: "1919", variety: "Occupation française overprint in red",
+                textOnStamp: "40 FILLÉR 40 MAGYAR KIR POSTA Occupation française")
+            precondition(Service.recognized(marked) == .frenchOccupation)
+            precondition(!Service.frenchOccupation.accepts("1NJ9") && !Service.frenchOccupation.acceptsBase("1N9a"))
+            marked.textOnStamp = "40 FILLÉR 40 MAGYAR KIR POSTA"
+            precondition(Service.recognized(marked) == nil)
+            marked = StampIdentification(isBackOfBook: true, stampCategory: "Postage Due", country: "Croatia-Slavonia",
+                scottNumber: "1LJ1", year: "1918", variety: "Blue overprint", textOnStamp: "MAGYAR HRVATSKA SHS")
+            precondition(Service.recognized(marked) == .croatianDue && !Service.croatianDue.accepts("1LJ1"))
+            marked.scottNumber = "1LJ1a"
+            precondition(Service.recognized(marked) == nil)
+            marked = StampIdentification(isBackOfBook: true, stampCategory: "Official", country: "Sudan",
+                scottNumber: "O9", variety: "O.S.G.S. Overprint", textOnStamp: "SUDAN POSTAGE O.S.G.S.")
+            precondition(Service.recognized(marked) == .official)
+            marked.textOnStamp = "SUDAN POSTAGE S.G."
+            precondition(Service.recognized(marked) == nil)
+            marked = StampIdentification(isBackOfBook: false, stampCategory: "General Issues", country: "Turkey",
+                scottNumber: "135", year: "1908", designSubject: "Imperial Tughra", variety: "Black Ottoman overprint")
+            precondition(Service.reviewNewspapers(marked, issuer: "Turkey", year: 1908))
+            precondition(!Service.reviewNewspapers(marked, issuer: "Turkey", year: 1990))
+            precondition(!Service.reviewNewspapers(marked, issuer: "Egypt", year: 1908))
+            marked.variety = "Possible Ottoman overprint"
+            precondition(!Service.reviewNewspapers(marked, issuer: "Turkey", year: 1908))
+        }
+        do {
+            var surcharge = StampIdentification(isBackOfBook: false, stampCategory: "General Issues", country: "Denmark",
+                scottNumber: "64", denomination: "15 øre on 24 øre", year: "1904", designSubject: "Coat of Arms",
+                format: "Single", perforation: "12.75", variety: "15 øre surcharge on 24 øre",
+                textOnStamp: "DANMARK 24 POSTFRIM. 24 ØRE 15 15 ØRE")
+            precondition(match(surcharge).scottNumber == "56")
+            surcharge.textOnStamp += " 10 ØRE"
+            precondition(match(surcharge).scottNumber == "64")
+            surcharge.textOnStamp = "DANMARK 24 ØRE 15 ØRE"
+            surcharge.variety = "24 øre on 15 øre surcharge"
+            precondition(match(surcharge).scottNumber == "64")
+            for conflict in ["15d surcharge on 24d", ".15 øre surcharge on .24 øre", "Inverted 15 øre surcharge on 24 øre"] {
+                surcharge.variety = conflict
+                precondition(match(surcharge).scottNumber == "64")
+            }
+            var donation = StampIdentification(isBackOfBook: true, stampCategory: "Semi-Postal", country: "Laos",
+                scottNumber: "B2", denomination: "10 + 1 kip", year: "1960", designSubject: "World Refugee Year",
+                format: "Single", variety: "World Refugee Year overprint",
+                textOnStamp: "ROYAUME DU LAOS + 1K POSTES 10 K ANNEE MONDIALE DU REFUGIE 1959-1960")
+            precondition(match(donation).scottNumber == "B5")
+            for invalid in ["+ 1K POSTES 10 K", "+10K 1K", "+1K 10K 3K", "+1K 10K 1959-1960"] {
+                donation.textOnStamp = "ROYAUME DU LAOS " + invalid
+                precondition(match(donation).scottNumber == "B2")
+            }
+            donation.textOnStamp = "ROYAUME DU LAOS +1K 10K ໑໐+2K ANNEE MONDIALE DU REFUGIE 1959-1960"
+            precondition(match(donation).scottNumber == "B2")
+            let legend = ".25 SRI LANKA 1978-02-04 .15"
+            precondition(StampVisualMatcher.decimalSurcharge("25c on 15c", legend: legend, year: 1979))
+            for invalid in [legend + " .05", ".15 .25", ".25 .15?", "25 .15", ".25 1980-02-04 .15", "1.25 .15"] {
+                precondition(!StampVisualMatcher.decimalSurcharge("25c on 15c", legend: invalid, year: 1979))
+            }
+            precondition(!StampVisualMatcher.decimalSurcharge("25k on 15k", legend: legend, year: 1979))
+        }
+
         let soccer = "Soccer and gold medal of First African Games"
         for name in ["Republic of the Congo", "Congo-Brazzaville", "République du Congo"] {
             precondition(choices(name, "15fr", "1966", soccer).contains("148"))
@@ -298,6 +1050,222 @@ import UIKit
         func price(_ issuer: String, _ value: String) -> String {
             StampCatalog.denomination(value, issuer: issuer, oldPence: issuer == "Bermuda")
         }
+        // Empty historical headings can be recovered from a catalog set when
+        // both dates, the price and the overprint agree with the printed legend.
+        do {
+            let item = StampIdentification(isBackOfBook: false, stampCategory: "Commemorative", country: "Hejaz",
+                scottNumber: "42", denomination: "1/8 Piastre", year: "1924", format: "Single",
+                variety: "Gold Caliphate Overprint", textOnStamp: "بريد الحكومة العربية الهاشمية ١/٨ ثمن قرش تذكار إعلان شعبان ١٣٤٢")
+            let recovered = match(item)
+            precondition(recovered.country == "Hejaz" && recovered.scottNumber == "L42")
+            precondition(recovered.scottMatch?.originalNumber == "42")
+            var other = item
+            other.country = "Kingdom of Hejaz"
+            other.scottNumber = "43"
+            other.denomination = "½ Piastre"
+            other.textOnStamp = item.textOnStamp.replacingOccurrences(of: "١/٨ ثمن", with: "١/٢ نصف")
+            precondition(match(other).scottNumber == "L43")
+            for estimate in ["L42a", "42a", "LJ42", "43", "99"] {
+                other = item
+                other.scottNumber = estimate
+                precondition(match(other).scottNumber == estimate)
+            }
+            other = item
+            other.year = "1922"
+            precondition(match(other).scottNumber == "42")
+            other = item
+            other.textOnStamp = item.textOnStamp.replacingOccurrences(of: "١٣٤٢", with: "١٣٤٠")
+            precondition(match(other).scottNumber == "42")
+            other = item
+            other.textOnStamp = item.textOnStamp.replacingOccurrences(of: "١/٨ ثمن", with: "١/٢ نصف")
+            precondition(match(other).scottNumber == "42")
+            other = item
+            other.variety = "Possible inverted Gold Caliphate overprint"
+            precondition(match(other).scottNumber == "42")
+            other = item
+            other.format = "Pair"
+            precondition(match(other).scottNumber == "42")
+
+            var office = StampIdentification(isBackOfBook: false, stampCategory: "Offices Abroad",
+                country: "German Post Offices in China", denomination: "3 pfennig", year: "1901",
+                designSubject: "Horizontally overprinted in black", format: "Single", textOnStamp: "REICHSPOST CHINA")
+            precondition(match(office).scottMatch?.candidates.contains { $0.number == "24" } == true)
+            office.textOnStamp = "DEUTSCHES REICH"
+            precondition(match(office).scottMatch == nil)
+
+            var due = StampIdentification(isBackOfBook: true, stampCategory: "Occupation",
+                country: "Serbia (German Occupation)", scottNumber: "2NJ11", year: "1941",
+                variety: "Black diagonal SERBIEN overprint", textOnStamp: "PORTO 20 DIN JUGOSLAVIJA SERBIEN")
+            precondition(StampCatalog.serbianOccupationDue(due))
+            due.stampCategory = "Postage Due"
+            due.country = "Serbia"
+            precondition(StampCatalog.serbianOccupationDue(due))
+            due.scottNumber = "2N11"
+            precondition(!StampCatalog.serbianOccupationDue(due))
+            due.scottNumber = "2NJ11"
+            due.textOnStamp = "PORTO 20 DIN JUGOSLAVIJA"
+            precondition(!StampCatalog.serbianOccupationDue(due))
+            due = StampIdentification(country: "Yugoslavia (Croatia)", year: "1918",
+                textOnStamp: "HRVATSKA 12 S H S MAGYAR KIR. POSTA FILLER")
+            precondition(StampCatalog.croatiaSlavonia(due))
+            due.year = "1941"
+            precondition(!StampCatalog.croatiaSlavonia(due))
+        }
+
+        // Only collapse unambiguous comma groups with a local currency.
+        for (issuer, reading, expected) in [
+            ("Bolivia", "5,000 Bolivianos (surcharged on 5 Bolivianos)", "5000b on 5b"),
+            ("Bolivia", "60 centavos on 1,400,000 Bs.", "60c on 1400000b"),
+            ("Bolivia", "10,000b", "10000b"),
+            ("Bolivia", "5,50 Bolivianos", "5.5b"),
+            ("Colombia", "2,000 pesos", "2000p"),
+            ("Turkey", "125,000 lira", "125000l"),
+            ("Yugoslavia", "400,000,000 dinara", "400000000d"),
+            ("Denmark", "10 + 5 øre", "10o+5o"),
+            ("Denmark", "10o + 5o", "10o+5o"),
+            ("Sweden", "10 + 5 öre", "10o+5o"),
+            ("Norway", "1 kr + 25 øre", "1k+25o")
+        ] {
+            precondition(price(issuer, reading) == expected, reading)
+        }
+        for value in ["5,000", "5,000 francs", "5,000b + 1b", "5,000b on 5b", "05,000b", "5,0,00b", "5,0000b"] {
+            precondition(price("Bolivia", value) != "5000b", value)
+        }
+        precondition(price("Bolivia", "5.000 Bolivianos") != "5b")
+        precondition(price("Bolivia", "5,000b on 5b") != price("Bolivia", "5b on 5,000b"))
+        for value in ["10 øre", "15 øre", "5 + 10 øre", "10 on 5 øre", "10 + 5 kroner", "10 + 5 + 3 øre"] {
+            precondition(price("Denmark", value) != "10o+5o", value)
+        }
+        for value in ["¹/₈pi", "1/8 Piastre", "⅛ pi", "١/٨ قرش", "1⁄8 piaster"] {
+            precondition(price("Saudi Arabia", value) == "0.125pi", value)
+        }
+        precondition(price("Saudi Arabia", "1 1/8 piastres") == "1.125pi")
+        precondition(price("Saudi Arabia", "⅛pi on ½pi") == "0.125pi on 0.5pi")
+        for value in ["1/80 pi", "11/8 pi", "¼pi", "1/8g", "1/8pi on 1/2pi"] {
+            precondition(price("Saudi Arabia", value) != "0.125pi", value)
+        }
+        precondition(StampCatalog.gauge("12 3/4") == 12.75...12.75)
+        precondition(StampCatalog.gauge("11 1/4 x 14 1/2") == 11.25...14.5)
+        do {
+            var francs = StampIdentification(country: "Monaco", denomination: "2.25 francs",
+                variety: "Black surcharge POSTES 2f25 on 2 Francs", textOnStamp: "POSTES 2f25 / 2 Fcs")
+            precondition(StampVisualMatcher.printedFrancPair("2.25fr", stamp: francs) == "2.25fr on 2fr")
+            for legend in ["2f25", "POSTES 2f25 / 3 Fc", "2 FCS 2f15", "2 FCS 2f25 1950", "2 FCS 2f25?"] {
+                francs.textOnStamp = legend
+                precondition(StampVisualMatcher.printedFrancPair("2.25fr", stamp: francs) == nil)
+            }
+            var thousands = StampIdentification(country: "Bolivia", denomination: "4,000 Bolivianos on 4 Bolivianos",
+                variety: "Black surcharge Bs. 4.000.- on 4 Bs.", textOnStamp: "Bs. 4.000.- CORREOS DE BOLIVIA 4 Bs.")
+            precondition(StampVisualMatcher.repeatedThousands("4000b on 4b", stamp: thousands))
+            for legend in ["4.000 / 4", "Bs. 4.00 / 4 Bs.", "Bs. 4.000 / 5 Bs.", "Bs. 4.000 / 4 Bs. 10"] {
+                thousands.textOnStamp = legend
+                precondition(!StampVisualMatcher.repeatedThousands("4000b on 4b", stamp: thousands))
+            }
+        }
+        do {
+            let label = "Red Cross overprinted \"VIII VUETA/CICLISTICA\""
+            var race = StampIdentification(country: "Guatemala",
+                variety: "Green overprint 'VIII VUELTA CICLISTICA'",
+                textOnStamp: "GUATEMALA AEREO VIII VUELTA CICLISTICA 1 CT")
+            precondition(StampVisualMatcher.confirmsInscription(label, stamp: race))
+            precondition(!StampVisualMatcher.confirmsInscription("Red Cross overprinted VII VUETA/CICLISTICA", stamp: race))
+            precondition(!StampVisualMatcher.confirmsInscription("Red Cross overprinted VIII VUETA/CICISTICA", stamp: race))
+            precondition(!StampVisualMatcher.confirmsInscription("Overprinted VIII VUELTA", stamp: race))
+            race.textOnStamp = "GUATEMALA AEREO 1 CT"
+            precondition(!StampVisualMatcher.confirmsInscription(label, stamp: race))
+            precondition(StampCatalog.denomination("1 Frank", issuer: "Albania", oldPence: false) == "1f")
+
+            var soles = StampIdentification(country: "Peru", denomination: "50.00 Soles on 2.60 Soles",
+                variety: "50.00 red surcharge on 2.60 Soles", textOnStamp: "PERU AEREO 50.00 LIMA-1935 S/2.60")
+            precondition(StampVisualMatcher.decimalPricePair("50s on 2.6s", stamp: soles, issued: 1976))
+            for other in ["50.00 S/2.06", "50.00 $2.60", "50.00 LIMA-1980 S/2.60", "50.00 S/2.60 5.00",
+                          "50.0 S/2.60", "2.60 S/50.00", "50.00 S/2.600"] {
+                soles.textOnStamp = other
+                precondition(!StampVisualMatcher.decimalPricePair("50s on 2.6s", stamp: soles, issued: 1976))
+            }
+            var pence = StampIdentification(country: "St. Vincent", denomination: "3 pence on 1 penny",
+                variety: "Black THREE PENCE surcharge on 1d", textOnStamp: "ST VINCENT ONE PENNY THREE PENCE")
+            precondition(StampVisualMatcher.writtenPencePair("3p on 1p", stamp: pence))
+            pence.textOnStamp = "ST VINCENT FOUR PENCE THREE PENCE"
+            precondition(!StampVisualMatcher.writtenPencePair("3p on 1p", stamp: pence))
+            pence.textOnStamp = "ST VINCENT THREE PENCE"
+            pence.variety = "Black THREE PENCE surcharge on 4d"
+            precondition(!StampVisualMatcher.writtenPencePair("3p on 1p", stamp: pence))
+        }
+        precondition(StampVisualMatcher.printedSurcharge("5000b on 5b", legend: "Bs. 5.000.- / CORREOS / 5 Bs."))
+        for legend in ["Bs. 5.00.- 5 Bs.", "5 Bs.", "5.000 / 50", "5.000 / 5?", "5.000 / 5 / 2", "5 / 5.000"] {
+            precondition(!StampVisualMatcher.printedSurcharge("5000b on 5b", legend: legend))
+        }
+        precondition(StampVisualMatcher.printedSurcharge("4b on 1b", legend: "1842 – 1942 / 1,00 / Bs. 4,00", endingIn: 1942))
+        for legend in ["1842-1943 1,00 4,00", "1842-1942 4,00 1,00", "1842-1942 1,00 4,50", "1842-1942 1,00 4,00 2,00"] {
+            precondition(!StampVisualMatcher.printedSurcharge("4b on 1b", legend: legend, endingIn: 1942))
+        }
+        // Keep the old and new values in order, including signs and mixed fractions.
+        for (issuer, reading, catalog) in [
+            ("Portugal", "80 Réis (on 150 Réis)", "80 on 150r"),
+            ("Portugal", "15r on 5r", "15 on 5r"),
+            ("Malaya - Perak", "3 cents on $1", "3c on $1"),
+            ("Malaya - Perak", "3 cents (surcharged on 1 dollar)", "3c on $1"),
+            ("Malaya - Johore", "50 cents on 5 dollars", "50c on $5"),
+            ("Yugoslavia", "10 Kruna on 2 Heller", "10k on 2h"),
+            ("French Offices in Turkey", "3 piastres on 75 centimes", "3pia on 75c"),
+            ("German Offices in Turkey", "10 Para (on 5 Pfennig)", "10pa on 5pf"),
+            ("German Offices in Turkey", "1 1/2 Piaster on 30 Pfennig", "1-1/2pi on 30pf"),
+            ("German Offices in Turkey", "1¼ Piastres on 25 Pfennige", "1-1/4pi on 25pf")
+        ] {
+            let normalized = StampCatalog.catalogDenomination(catalog, issuer: issuer, oldPence: false)
+            precondition(price(issuer, reading) == normalized && normalized.contains(" on "), reading)
+        }
+        for (issuer, reading, catalog) in [
+            ("Portugal", "80 on 150r", "80 on 150r"), // The missing unit is supplied only for the catalog.
+            ("Portugal", "80 centavos on 150r", "80 on 150r"),
+            ("Portugal", "80r on 150 escudos", "80 on 150e"),
+            ("Brazil", "80r on 150r", "80 on 150r"),
+            ("Malaya - Perak", "3 cents on 1 cent", "3c on $1"),
+            ("Malaya - Perak", "3 cents on $10", "3c on $1"),
+            ("Malaya - Perak", "3 cents", "3c on $1"),
+            ("Malaya - Perak", "3 cents on $1 on $2", "3c on $1"),
+            ("German Offices in Turkey", "11/2 piastres on 30pf", "1-1/2pi on 30pf"),
+            ("German Offices in Turkey", "1½ piastres on 30 marks", "1-1/2pi on 30pf")
+        ] {
+            precondition(price(issuer, reading) != StampCatalog.catalogDenomination(catalog, issuer: issuer, oldPence: false), reading)
+        }
+
+        for stampPrice in ["2½", "2 1/2"] {
+            let legend = "1922 / \(stampPrice) TWO PENCE HALFPENNY \(stampPrice)"
+            precondition(StampVisualMatcher.datedHalfpence("2.5d", legend: legend, year: 1922))
+            precondition(!StampVisualMatcher.datedHalfpence("2.5d", legend: legend, year: 1923))
+            precondition(!StampVisualMatcher.datedHalfpence("2.5d", legend: legend + " 3", year: 1922))
+            precondition(!StampVisualMatcher.datedHalfpence("2.5c", legend: legend, year: 1922))
+            precondition(!StampVisualMatcher.datedHalfpence("1.5d", legend: legend, year: 1922))
+        }
+        for malformed in ["1922 1/2 HALFPENNY 2 1/2", "2 1/21922 HALFPENNY 2 1/2",
+                          "1922 12½ HALFPENNY 2½", "2 1922 1/2 HALFPENNY 2½"] {
+            precondition(!StampVisualMatcher.datedHalfpence("2.5d", legend: malformed, year: 1922))
+        }
+
+        // Surtaxes retain both prices, the currency and their order.
+        for reading in ["10 + 1 Kip", "10 kips + 1 kip", "10k+1k", "10 ກີບ + 1 ກີບ"] {
+            precondition(price("Laos", reading) == "10k+1k", reading)
+        }
+        for reading in ["10 Kip", "11 Kip", "10 Kip on 1 Kip", "10+1 piastres", "1+10 Kip", "10+1+1 Kip"] {
+            precondition(price("Laos", reading) != "10k+1k", reading)
+        }
+        precondition(price("Thailand", "10+1 Kip") != "10k+1k")
+        precondition(price("Iran (Persia until 1935)", "13 Chahis") == "13c")
+        precondition(price("Iran (Persia until 1935)", "6 Chahis on 5s") == "6c on 5s")
+        precondition(price("Iran (Persia until 1935)", "6 Chahis on 5s") != "6c on 5c")
+        precondition(price("Germany", "2 1/2 Groschen") == "2.5gr")
+        precondition(price("Germany", "2½gr on 2½gr") == "2.5gr on 2.5gr")
+        precondition(price("Austria", "30 + 20 Groschen") == "30g+20g")
+        precondition(price("Austria", "30g + 20g") == "30g+20g")
+        precondition(price("Germany", "30 + 20 Groschen") != "30g+20g")
+        precondition(price("Austria", "30 + 20 + 10 Groschen") != "30g+20g")
+        precondition(price("Austria", "2½ Groschen") == "2.5g")
+        precondition(price("Germany", "9 Kreuzer") == "9kr")
+        precondition(price("Yugoslavia", "1 Fillér") == "1f")
+        precondition(price("Serbia", "1 Fillér") != "1f")
+
         // Repair a mistyped separator only in the catalog and only between complete amounts.
         for separator in ["of", "om", "ib", "0n", "in"] {
             let pair = "1m " + separator + " 3m"
@@ -382,6 +1350,18 @@ import UIKit
         }
         do {
             typealias Visual = StampVisualMatcher
+            let anniversary = "REPUBLIK 30g ÖSTERREICH 26. JUNI 1945 26. JUNI 1946 + 20 g"
+            precondition(Visual.datedSupplement("30g+20g", legend: anniversary, year: 1946))
+            for bad in ["30g 26 JUNI 1945 26 JULI 1946 + 20g", "30g 26 JUNI 1945 2 JUNI 1946 + 20g",
+                        "30g 26 JUNI 1945 26 JUNI 1946 + 2 0g", "30g 26 JUNI 1944 26 JUNI 1946 + 20g",
+                        "20g 26 JUNI 1945 26 JUNI 1946 + 30g", anniversary + "?", anniversary + " + 1g"] {
+                precondition(!Visual.datedSupplement("30g+20g", legend: bad, year: 1946), bad)
+            }
+            precondition(Visual.confirmsShillings("1sh", legend: "1s. ONE SHILLING OFFICIAL."))
+            for bad in ["1s", "1d ONE SHILLING", "1s TWO SHILLINGS", "1s ONE SHILLING 2s",
+                        "1s ONE SHILLING?", "1s ONE SHILLING TWO SHILLINGS"] {
+                precondition(!Visual.confirmsShillings("1sh", legend: bad), bad)
+            }
             precondition(Visual.priceNumerals("2pa on 10pa", in: "١٠ / 10 PARAS / ٢ پاره"))
             precondition(Visual.priceNumerals("80c", in: "OBOCK 1893-94 POSTES 80c", before: 1943))
             precondition(!Visual.priceNumerals("80c", in: "OBOCK 1893-96 POSTES 80c", before: 1943))
@@ -389,6 +1369,28 @@ import UIKit
             precondition(!Visual.priceNumerals("30c on 30c", in: "30 centesimi"))
             for bad in ["10 20", "10 + 2", "2.10", "2/10", "٢ ١٠ ٧", "2? 10", "12 10", "1910 2"] {
                 precondition(!Visual.priceNumerals("2pa on 10pa", in: bad), bad)
+            }
+            precondition(StampCatalog.denomination("1 qind on 2 qind", issuer: "Albania", oldPence: false) == "1q on 2q")
+            precondition(StampCatalog.denomination("15 Marka on 5 Marka", issuer: "Estonia", oldPence: false) == "15m on 5m")
+            precondition(Visual.priceNumerals("27o on 68o", in: "68 POSTFRIM. ØRE 27 ØRE DANMARK"))
+            precondition(!Visual.priceNumerals("27o on 68o", in: "38 POSTFRIM. ØRE 27 ØRE DANMARK"))
+            precondition(Visual.permitsDarkSurcharge("5 aurar black surcharge on 35 aurar carmine red"))
+            precondition(Visual.permitsDarkSurcharge("5 aurar surcharge on 35 aurar"))
+            precondition(!Visual.permitsDarkSurcharge("5 aurar red surcharge on 35 aurar black"))
+            precondition(!Visual.permitsDarkSurcharge("black and red surcharge on 35 aurar"))
+            precondition(!Visual.permitsDarkSurcharge("black surcharge on 35 aurar with red bars"))
+            precondition(SurchargePrint.darkType(Data()) == nil)
+            let unverified = StampIdentification(isBackOfBook: true, stampCategory: "Official",
+                country: "Nicaragua", scottNumber: "109", denomination: "5 pesos", year: "1898",
+                color: "Rose Red", designSubject: "Coat of Arms of Nicaragua", format: "Single",
+                perforation: "12", variety: "Blue oval FRANQUEO OFICIAL handstamp",
+                textOnStamp: "5 1898 ESTADO DE NICARAGUA CINCO PESOS FRANQUEO OFICIAL")
+            var general = unverified
+            general.isBackOfBook = false
+            general.stampCategory = "General Issues"
+            for probe in [unverified, general] {
+                let warning = match(probe)
+                precondition(warning.fieldRows.compactMap(\.confidence).first?.reason == .uncertainMarking)
             }
             var row = [UInt8](repeating: 0, count: SurchargePrint.byteCount)
             row[0] = SurchargePrint.Kind.overprint.rawValue
@@ -1043,8 +2045,48 @@ import UIKit
         precondition(StampVisualIndex(index: visualFile, catalog: frontURL) == nil)
         precondition(StampVisualIndex(index: frontURL, catalog: databaseFile) == nil)
         precondition(StampVisualIndex.bundled == nil)
+        precondition(StampVisualMatcher.Search(front: Data([1, 2, 3])) == nil)
 
         // Test the visual decision independently of Vision and the catalog photographs.
+        // The two comparisons may prefer different gauges, but both must
+        // clearly favor the same design over every unrelated photograph.
+        do {
+            typealias Visual = StampVisualMatcher
+            func picture(_ key: UInt32, _ number: String, _ perf: String, _ vision: Int, _ lines: Int,
+                         title: String = "Leadbeater's opossum", variety: String = "") -> Visual.Score {
+                let item = ScottMatch.Candidate(number: number, description: title, year: "1982",
+                                                denomination: "50c", perforation: perf)
+                return .init(entry: .init(key: key, candidate: item, year: 1982, variety: variety),
+                             vision: vision, lines: lines)
+            }
+            let base = picture(1, "42", "12", 72, 87)
+            let sibling = picture(2, "42a", "14", 76, 73)
+            let other = picture(3, "43", "12", 125, 165)
+            func grouped(_ rows: [Visual.Score], _ incompatible: UInt32? = nil) -> ScottMatch? {
+                Visual.perforationFamily(rows, entries: rows.map(\.entry), stamp: possum, text: nil, conflictingOriginal: true) {
+                    $0.key == incompatible
+                }
+            }
+            precondition(grouped([sibling, other, base])?.recommendedNumber == "42")
+            let unpictured = picture(4, "44", "13", 0, 0).entry
+            let pool = [sibling.entry, other.entry, base.entry, unpictured]
+            precondition(Visual.perforationFamily([sibling, other, base], entries: pool, stamp: possum,
+                text: nil, conflictingOriginal: true, incompatible: { _ in false }) == nil)
+            precondition(grouped([base, sibling]) == nil)
+            precondition(grouped([other, sibling]) == nil)
+            precondition(grouped([base, sibling, other], 2) == nil)
+            precondition(grouped([base, sibling, picture(3, "43", "12", 74, 120)]) == nil)
+            precondition(grouped([base, sibling, picture(3, "43", "12", 128, 70)]) == nil)
+            precondition(grouped([base, other, picture(2, "420a", "14", 76, 73)]) == nil)
+            precondition(grouped([base, other, picture(2, "42a", "12", 76, 73)]) == nil)
+            precondition(grouped([base, other, picture(2, "42a", "14", 76, 73, title: "Other design")]) == nil)
+            precondition(grouped([base, other, picture(2, "42a", "14", 76, 73, variety: "Ovpt.")]) == nil)
+            let coded = picture(1, "42", "12", 72, 87, variety: "A123b")
+            precondition(grouped([coded, sibling, other])?.recommendedNumber == "42")
+            for code in ["A124b", "A123b overprinted", "Type II", "Souvenir Sheet", "Inverted"] {
+                precondition(grouped([coded, other, picture(2, "42a", "14", 76, 73, variety: code)]) == nil)
+            }
+        }
         func score(_ id: UInt32, _ year: Int, _ vision: Int, _ lines: Int) -> StampVisualMatcher.Score {
             let stamp = ScottMatch.Candidate(number: String(id), description: "", year: String(year),
                                               denomination: "10", perforation: "")

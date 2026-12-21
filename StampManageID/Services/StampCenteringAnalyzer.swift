@@ -975,9 +975,16 @@ enum StampCenteringAnalyzer {
     }
 
     private struct Silhouette {
+        let width: Int
+        let height: Int
         let mask: [Bool]
         let outline: [CGPoint]
         let area: Int
+
+        func contains(_ point: CGPoint) -> Bool {
+            point.x >= 0 && point.y >= 0 && point.x < CGFloat(width) && point.y < CGFloat(height)
+                && mask[Int(point.y) * width + Int(point.x)]
+        }
     }
 
     private static func estimateBorderBackground(in pixels: Pixels) -> (color: RGB, isLight: Bool) {
@@ -1021,7 +1028,7 @@ enum StampCenteringAnalyzer {
         return medianSpread < 0.011 ? .imperforate : .perforated
     }
 
-    private static func silhouette(for pixels: Pixels, isLightBackground: Bool) throws -> Silhouette {
+    private static func silhouette(for pixels: Pixels, isLightBackground: Bool, maximumSecondAreaRatio: Double = 0.48) throws -> Silhouette {
         let (width, height) = (pixels.width, pixels.height)
         let pixelCount = width * height
         let interval = max(1, max(width, height) / 180)
@@ -1150,7 +1157,7 @@ enum StampCenteringAnalyzer {
             }
         }
         guard Double(largestArea) >= max(250, Double(pixelCount) * 0.018) else { throw Issue.unclearStampOutline }
-        guard Double(secondArea) <= Double(largestArea) * 0.48 else { throw Issue.multipleStamps }
+        guard Double(secondArea) <= Double(largestArea) * maximumSecondAreaRatio else { throw Issue.multipleStamps }
 
         var outline: [CGPoint] = []
         for y in 0..<height {
@@ -1170,7 +1177,7 @@ enum StampCenteringAnalyzer {
             outline.append(CGPoint(x: CGFloat(first) + 0.5, y: CGFloat(y) + 0.5))
             outline.append(CGPoint(x: CGFloat(last) + 0.5, y: CGFloat(y) + 0.5))
         }
-        return Silhouette(mask: foreground, outline: outline, area: largestArea)
+        return Silhouette(width: width, height: height, mask: foreground, outline: outline, area: largestArea)
     }
 
     fileprivate struct Rotation: Sendable {
@@ -1340,12 +1347,7 @@ enum StampCenteringAnalyzer {
         }
     }
 
-    private struct Quad {
-        let topLeft: CGPoint
-        let topRight: CGPoint
-        let bottomLeft: CGPoint
-        let bottomRight: CGPoint
-    }
+    private typealias Quad = StampImageSegmenter.StampQuad
 
     private struct RegistrationResult {
         let geometry: Geometry
@@ -1392,8 +1394,54 @@ enum StampCenteringAnalyzer {
         return RGB.median(of: Array(darkSlice))
     }
 
+    /// Use the same tooth-tip measurements as the centering tool, without its
+    /// estimated fallback. An automatic crop must account for the entire outline.
+    static func singleStampOutline(in image: CGImage) -> StampImageSegmenter.StampQuad? {
+        let scale = min(1, 960 / CGFloat(max(image.width, image.height)))
+        let size = CGSize(width: (CGFloat(image.width) * scale).rounded(),
+                          height: (CGFloat(image.height) * scale).rounded())
+        guard min(size.width, size.height) >= 64, !Task.isCancelled else { return nil }
+        let sample = render(size: size) { _ in
+            UIImage(cgImage: image).draw(in: CGRect(origin: .zero, size: size))
+        }
+        guard let pixels = try? Pixels(sample) else { return nil }
+        let background = estimateBorderBackground(in: pixels)
+        guard let subject = try? silhouette(for: pixels, isLightBackground: background.isLight, maximumSecondAreaRatio: 0.10),
+              let fit = try? register(subject, allowLooseSkew: false),
+              let quad = fit.sourceQuad else { return nil }
+        let geometry = fit.geometry
+        let bounds = geometry.bounds
+        let area = bounds.width * bounds.height
+        let coverage = area / (size.width * size.height)
+        guard min(bounds.width, bounds.height) >= 60,
+              (0.32...3.1).contains(bounds.width / bounds.height),
+              coverage >= 0.06, CGFloat(subject.area) >= area * 0.70,
+              fit.maxSkew < 0.07,
+              quad.padded(by: 0.025).contains(subject.outline) else { return nil }
+        // Avoid resampling a stamp that is already straight and tightly framed.
+        if coverage > 0.75, abs(geometry.rotation.angle) < 0.01, fit.maxSkew < 0.01 { return nil }
+
+        if background.isLight {
+            let upright = render(size: geometry.imageSize) { context in
+                context.translateBy(x: -geometry.origin.x, y: -geometry.origin.y)
+                context.rotate(by: -geometry.rotation.angle)
+                sample.draw(at: .zero)
+            }
+            guard let aligned = try? Pixels(upright),
+                  !perimeterLooksLikeInk(in: aligned, geometry: geometry, background: background.color,
+                                         requirePaperContrast: true) else { return nil }
+        }
+        let full = CGAffineTransform(scaleX: CGFloat(image.width) / size.width, y: CGFloat(image.height) / size.height)
+        return Quad(topLeft: quad.topLeft.applying(full), topRight: quad.topRight.applying(full),
+                    bottomRight: quad.bottomRight.applying(full), bottomLeft: quad.bottomLeft.applying(full))
+    }
+
     private static func register(_ pixels: Pixels, isLightBackground: Bool, allowLooseSkew: Bool) throws -> RegistrationResult {
         let subject = try silhouette(for: pixels, isLightBackground: isLightBackground)
+        return try register(subject, allowLooseSkew: allowLooseSkew)
+    }
+
+    private static func register(_ subject: Silhouette, allowLooseSkew: Bool) throws -> RegistrationResult {
         var best = Rotation(degrees: 0, outline: subject.outline)
 
         func search(from start: CGFloat, to end: CGFloat, step: CGFloat) {
@@ -1422,8 +1470,7 @@ enum StampCenteringAnalyzer {
                 for depth in -2..<depthLimit {
                     let point = side.point(on: bounds, position: CGFloat(position) + 0.5, depth: CGFloat(depth) + 0.5)
                     let source = best.sourcePoint(point, origin: origin)
-                    if source.x >= 0, source.y >= 0, source.x < CGFloat(pixels.width), source.y < CGFloat(pixels.height),
-                       subject.mask[Int(source.y) * pixels.width + Int(source.x)] {
+                    if subject.contains(source) {
                         return depth
                     }
                 }
@@ -1503,8 +1550,8 @@ enum StampCenteringAnalyzer {
             sourceQuad = Quad(
                 topLeft: best.sourcePoint(tl, origin: origin),
                 topRight: best.sourcePoint(tr, origin: origin),
-                bottomLeft: best.sourcePoint(bl, origin: origin),
-                bottomRight: best.sourcePoint(br, origin: origin)
+                bottomRight: best.sourcePoint(br, origin: origin),
+                bottomLeft: best.sourcePoint(bl, origin: origin)
             )
         }
 
@@ -2011,7 +2058,8 @@ enum StampCenteringAnalyzer {
         )
     }
 
-    private static func perimeterLooksLikeInk(in image: Pixels, geometry: Geometry, background: RGB) -> Bool {
+    private static func perimeterLooksLikeInk(in image: Pixels, geometry: Geometry, background: RGB,
+                                              requirePaperContrast: Bool = false) -> Bool {
         let bounds = geometry.bounds
         let profiles = geometry.profiles
         let minDim = min(geometry.frame.width, geometry.frame.height)
@@ -2028,10 +2076,14 @@ enum StampCenteringAnalyzer {
                 }
             }
         }
-        guard !rimSamples.isEmpty else { return false }
+        guard !rimSamples.isEmpty else { return requirePaperContrast }
         let sortedByBrightness = rimSamples.sorted { $0.brightness < $1.brightness }
         let brightBand = Array(sortedByBrightness.suffix(max(4, sortedByBrightness.count * 35 / 100)))
         let rimPaper = RGB.median(of: brightBand)
+        // A thin printed rectangle on a white page can enclose the same white
+        // as the background. Don't use that line as an automatic paper cut.
+        if requirePaperContrast, rimPaper.distance(to: background) <= 8,
+           inferStampFormat(from: geometry) == .imperforate { return true }
         // Real unprinted stamp paper is light/neutral; if even the brightest 35% of the detected rim
         // is dark or strongly colored relative to the light background, flood-fill locked onto ink.
         return rimPaper.brightness < 165 || rimPaper.distance(to: background) > 72

@@ -46,7 +46,6 @@ struct WorldMapView: View {
                 breakdownSection(currentSnapshot)
             }
             .padding(16)
-            .padding(.bottom, showsDoneButton ? 20 : 120)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("Stamps Around the World")

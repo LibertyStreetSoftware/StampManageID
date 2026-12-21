@@ -4,6 +4,8 @@ import SwiftUI
 struct SavedListView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var searchText = ""
     @State private var grouping: StampGrouping = .country
     @State private var selectedCountry: String?
@@ -13,7 +15,8 @@ struct SavedListView: View {
     @State private var isSelecting = false
     @State private var selectedRecordIDs: Set<Int> = []
     @State private var isShowingDeleteConfirmation = false
-    @State private var multiSharePayload: MultiStampSharePayload?
+    @State private var multiSharePayload: BrowseSelection?
+    @State private var cropSelection: BrowseSelection?
     @State private var isShowingAbout = false
     @State private var isShowingSettings = false
     @State private var isShowingCollectorTools = false
@@ -26,8 +29,7 @@ struct SavedListView: View {
     @State private var collectionPendingDeletion: StampCollection?
     @State private var newCollectionName = ""
     @State private var selectedRecordID: StampRecord.ID?
-    @State private var columnVisibility: NavigationSplitViewVisibility = .all
-    @State private var compactColumn: NavigationSplitViewColumn = .sidebar
+    @State private var navigation = StampSplitNavigation()
     @State private var lastHandledSavedStampRequestID: Int?
     @State private var lastHandledBrowseTopicRequestID: UUID?
     @State private var lastHandledBrowseCountryRequestID: UUID?
@@ -154,31 +156,31 @@ struct SavedListView: View {
         return dictionary.keys.sorted().map { ($0, dictionary[$0] ?? []) }
     }
 
-    private var displayedRecords: [StampRecord] {
-        groupedRecords.flatMap(\.1)
-    }
-
     private var usesSidebarLayout: Bool { horizontalSizeClass == .regular }
+    private var scrollsHeader: Bool { verticalSizeClass == .compact || dynamicTypeSize.isAccessibilitySize }
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility, preferredCompactColumn: $compactColumn) {
-            stampList
-                .navigationSplitViewColumnWidth(min: 254, ideal: 285, max: 350)
+        let groups = groupedRecords
+        NavigationSplitView(columnVisibility: $navigation.visibility, preferredCompactColumn: $navigation.compactColumn) {
+            stampList(groups)
+                // Leave the maximum flexible so the system can align the divider with the fold.
+                .navigationSplitViewColumnWidth(min: 254, ideal: 305, max: .infinity)
         } detail: {
             if let selectedRecordID,
                let record = appState.savedStamps.first(where: { $0.id == selectedRecordID }) {
                 StampDetailView(
                     record: record,
-                    parentRecords: displayedRecords,
+                    parentRecords: groups.flatMap(\.1),
                     onSelectRecord: showRecord,
                     onCloseDetail: closeDetail
                 )
                 .id(record.id)
+                .stampDetailNavigation($navigation, compact: !usesSidebarLayout, title: "Browse")
             } else {
                 ContentUnavailableView("Select a Stamp", systemImage: "rectangle.stack")
             }
         }
-        .navigationSplitViewStyle(.balanced)
+        .stampSplitNavigation($navigation)
         .onAppear {
             appState.refreshSavedStamps()
             handleSavedStampNavigationRequest(appState.savedStampNavigationRequestID)
@@ -203,79 +205,30 @@ struct SavedListView: View {
         }
     }
 
-    private var stampList: some View {
-        NavigationStack {
+    private func stampList(_ groups: [(String, [StampRecord])]) -> some View {
+        // Use the same filtered groups as the list, including rows below the viewport.
+        let matchingIDs = Set(groups.lazy.flatMap(\.1).map(\.id))
+        return ScrollViewReader { proxy in
             ZStack {
                 Color.black.ignoresSafeArea()
 
-                VStack(spacing: 16) {
-                    topBar
-
-                    HStack {
-                        Image(systemName: "magnifyingglass")
-                            .foregroundStyle(.white.opacity(0.65))
-                        TextField(
-                            "Search stamps",
-                            text: $searchText,
-                            prompt: Text("Search stamps").foregroundStyle(.white.opacity(0.65))
-                        )
-                        .foregroundStyle(.white)
-                        .textInputAutocapitalization(.never)
-
-                        if !searchText.isEmpty {
-                            Button {
-                                searchText = ""
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .foregroundStyle(.white.opacity(0.65))
-                            }
-                            .buttonStyle(.plain)
+                VStack(spacing: 0) {
+                    if !scrollsHeader { browseHeader(matchingIDs: matchingIDs) }
+                    ScrollView {
+                        if scrollsHeader { browseHeader(matchingIDs: matchingIDs) }
+                        if groups.isEmpty {
+                            emptyState
+                        } else {
+                            recordGroups(groups)
                         }
                     }
-                    .font(usesSidebarLayout ? .body : .title2)
-                    .padding(.horizontal, 18)
-                    .frame(height: usesSidebarLayout ? 46 : 62)
-                    .background(Color.stampPanel)
-                    .clipShape(Capsule())
-                    .padding(.horizontal, sidebarPadding)
-
-                    groupingControl
-
-                    if groupedRecords.isEmpty {
-                        emptyState
-                    } else {
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 12) {
-                                ForEach(groupedRecords, id: \.0) { title, records in
-                                    VStack(alignment: .leading, spacing: 8) {
-                                        Text(groupHeaderTitle(title))
-                                            .font(.headline)
-                                            .foregroundStyle(.white.opacity(0.8))
-                                            .padding(.horizontal, 6)
-
-                                        VStack(spacing: 0) {
-                                            ForEach(records) { record in
-                                                recordRow(record)
-
-                                                if record.id != records.last?.id {
-                                                    Divider()
-                                                        .background(.white.opacity(0.18))
-                                                        .padding(.leading, usesSidebarLayout ? 80 : 116)
-                                                }
-                                            }
-                                        }
-                                        .padding(.vertical, 6)
-                                        .background(Color.stampPanel)
-                                        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-                                    }
-                                }
-                            }
-                            .padding(.horizontal, sidebarPadding)
-                            .padding(.top, 8)
-                            .padding(.bottom, 156)
-                        }
+                    .scrollDismissesKeyboard(.interactively)
+                    .onChange(of: selectedRecordID) { _, id in
+                        if usesSidebarLayout, let id { proxy.scrollTo(id) }
                     }
-
+                    .onChange(of: horizontalSizeClass, initial: true) { _, _ in
+                        if let selectedRecordID { proxy.scrollTo(selectedRecordID) }
+                    }
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
@@ -348,6 +301,10 @@ struct SavedListView: View {
             .sheet(item: $multiSharePayload) { payload in
                 StampInfographicView(records: payload.records)
             }
+            .sheet(item: $cropSelection) { selection in
+                BatchStampCropView(records: selection.records, collectionID: selection.collectionID,
+                                   onSaved: endSelecting)
+            }
             .sheet(isPresented: $isShowingCollectorTools, onDismiss: startSeparatorBatch) {
                 NavigationStack {
                     CollectorToolsView { images in
@@ -379,6 +336,106 @@ struct SavedListView: View {
                 }
             }
             .subscriptionPaywall(isPresented: $isShowingPaywall)
+        }
+    }
+
+    private func browseHeader(matchingIDs: Set<StampRecord.ID>) -> some View {
+        VStack(spacing: 12) {
+            topBar(matchingIDs: matchingIDs)
+            HStack {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.white.opacity(0.65))
+                TextField(
+                    "Search stamps",
+                    text: $searchText,
+                    prompt: Text("Search stamps").foregroundStyle(.white.opacity(0.65))
+                )
+                .foregroundStyle(.white)
+                .textInputAutocapitalization(.never)
+
+                if !searchText.isEmpty {
+                    Button { searchText = "" } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.white.opacity(0.65))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear")
+                }
+            }
+            .font(.body)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .frame(minHeight: 44)
+            .background(Color.stampPanel, in: Capsule())
+            .padding(.horizontal, sidebarPadding)
+
+            groupingControl
+        }
+    }
+
+    private func recordGroups(_ groups: [(String, [StampRecord])]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(groups, id: \.0) { title, records in
+                VStack(alignment: .leading, spacing: 8) {
+                    groupHeader(title, records: records)
+                        .padding(.horizontal, 6)
+
+                    VStack(spacing: 0) {
+                        ForEach(records) { record in
+                            recordRow(record)
+                                .id(record.id)
+                            if record.id != records.last?.id {
+                                Divider()
+                                    .background(.white.opacity(0.18))
+                                    .padding(.leading, usesSidebarLayout ? 80 : 116)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 6)
+                    .background(Color.stampPanel)
+                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                }
+            }
+        }
+        .padding(.horizontal, sidebarPadding)
+        .padding(.vertical, 16)
+    }
+
+    @ViewBuilder
+    private func groupHeader(_ title: String, records: [StampRecord]) -> some View {
+        let name = groupHeaderTitle(title)
+        let heading = Text(name)
+            .font(.headline)
+            .foregroundStyle(.white.opacity(0.8))
+            .accessibilityAddTraits(.isHeader)
+
+        if grouping == .country, !records.isEmpty {
+            let action = countryIsSelected(records) ? String(localized: "Deselect All") : String(localized: "Select All")
+            let button = Button {
+                toggleCountrySelection(records)
+            } label: {
+                Text(action)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.stampTeal)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(action), \(name)")
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    heading.fixedSize(horizontal: true, vertical: false)
+                    Spacer(minLength: 0)
+                    button.fixedSize(horizontal: true, vertical: false)
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    heading
+                    button
+                }
+            }
+        } else {
+            heading
         }
     }
 
@@ -674,9 +731,27 @@ struct SavedListView: View {
         }
     }
 
-    private func beginSelecting() {
+    private func countryIsSelected(_ records: [StampRecord]) -> Bool {
+        isSelecting && !records.isEmpty && records.allSatisfy { selectedRecordIDs.contains($0.id) }
+    }
+
+    // A country heading changes only that section, including any offscreen matches.
+    private func toggleCountrySelection(_ records: [StampRecord]) {
+        guard !records.isEmpty else { return }
+        let ids = records.lazy.map(\.id)
+        if !isSelecting {
+            beginSelecting(Set(ids))
+        } else if countryIsSelected(records) {
+            selectedRecordIDs.subtract(ids)
+        } else {
+            selectedRecordIDs.formUnion(ids)
+        }
+    }
+
+    private func beginSelecting(_ ids: Set<StampRecord.ID> = []) {
         isSelecting = true
-        selectedRecordIDs.removeAll()
+        // The toolbar's Select All starts a fresh selection for the current filters.
+        selectedRecordIDs = ids
     }
 
     private func endSelecting() {
@@ -689,15 +764,18 @@ struct SavedListView: View {
         isShowingDeleteConfirmation = true
     }
 
-    private func openShareSelectedStampsImage() {
-        let records = InfographicStamp.selection(selectedRecordIDs, displayed: displayedRecords, all: appState.savedStamps)
-        guard !records.isEmpty else { return }
-        multiSharePayload = MultiStampSharePayload(records: records)
+    private var browseSelection: BrowseSelection? {
+        // Preserve the checkmarks that are currently hidden by a search or filter.
+        let records = InfographicStamp.selection(selectedRecordIDs, displayed: groupedRecords.flatMap(\.1),
+                                                 all: appState.savedStamps)
+        guard !records.isEmpty else { return nil }
+        return BrowseSelection(records: records, collectionID: appState.selectedCollectionID)
     }
 
-    private struct MultiStampSharePayload: Identifiable {
+    private struct BrowseSelection: Identifiable {
         let id = UUID()
         let records: [StampRecord]
+        let collectionID: Int?
     }
 
     private func deleteSelectedRecords() {
@@ -821,39 +899,38 @@ struct SavedListView: View {
 
     private func showRecord(_ id: StampRecord.ID) {
         selectedRecordID = id
-        compactColumn = .detail
+        navigation.showDetail()
     }
 
     private func closeDetail() {
         selectedRecordID = nil
-        compactColumn = .sidebar
+        navigation.showSidebar()
     }
 
-    private var topBar: some View {
-        Group {
-            if usesSidebarLayout {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        leadingToolbarItem
-                        Spacer()
-                        trailingToolbarItems
-                    }
-                    topBarTitle(alignment: .leading)
-                }
-            } else {
-                HStack(spacing: 14) {
+    private func topBar(matchingIDs: Set<StampRecord.ID>) -> some View {
+        let title = topBarTitle(matchingIDs: matchingIDs)
+        let actions = trailingToolbarItems(matchingIDs: matchingIDs)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                leadingToolbarItem
+                title
+                    .fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 0)
+                actions
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
                     leadingToolbarItem
-                    topBarTitle(alignment: .center)
-                    trailingToolbarItems
+                    Spacer()
+                    actions
                 }
+                title
             }
         }
-        .font(.system(size: 28, weight: .semibold))
+        .font(.title2.weight(.semibold))
         .foregroundStyle(.white)
-        .padding(.leading, sidebarPadding)
-        .padding(.trailing, 14)
-        .padding(.top, usesSidebarLayout ? 12 : 18)
-        .padding(.bottom, 14)
+        .padding(.horizontal, sidebarPadding)
+        .padding(.vertical, 10)
         .background(Color(red: 0.18, green: 0.39, blue: 0.50))
     }
 
@@ -912,11 +989,26 @@ struct SavedListView: View {
         }
     }
 
-    private func topBarTitle(alignment: Alignment) -> some View {
-        VStack(alignment: alignment.horizontal, spacing: 2) {
-            titleView
-
-            if !isSelecting {
+    private func topBarTitle(matchingIDs: Set<StampRecord.ID>) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if isSelecting {
+                let allSelected = !matchingIDs.isEmpty && selectedRecordIDs == matchingIDs
+                Button {
+                    beginSelecting(allSelected ? [] : matchingIDs)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(allSelected ? LocalizedStringKey("Deselect All") : LocalizedStringKey("Select All"))
+                            .font(.headline)
+                        Text("\(selectedRecordIDs.count) Selected")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.85))
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .disabled(matchingIDs.isEmpty)
+            } else {
+                titleView
                 Text(collectionSummaryText)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.white.opacity(0.85))
@@ -924,15 +1016,24 @@ struct SavedListView: View {
                     .minimumScaleFactor(0.75)
             }
         }
-        .frame(maxWidth: .infinity, alignment: alignment)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
-    private var trailingToolbarItems: some View {
+    private func trailingToolbarItems(matchingIDs: Set<StampRecord.ID>) -> some View {
         if isSelecting {
             HStack(spacing: 6) {
                 Button {
-                    openShareSelectedStampsImage()
+                    cropSelection = browseSelection
+                } label: {
+                    Label("Straighten and Crop", systemImage: "wand.and.stars")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .help("Straighten and Crop")
+
+                Button {
+                    multiSharePayload = browseSelection
                 } label: {
                     Label("Create Infographic", systemImage: "photo.on.rectangle")
                         .frame(width: 44, height: 44)
@@ -960,6 +1061,13 @@ struct SavedListView: View {
                     }
 
                     Button {
+                        beginSelecting(matchingIDs)
+                    } label: {
+                        Label("Select All", systemImage: "checkmark.circle.fill")
+                    }
+                    .disabled(matchingIDs.isEmpty)
+
+                    Button {
                         isShowingCenteringTool = true
                     } label: {
                         Label("Measure Centering", systemImage: "viewfinder")
@@ -984,25 +1092,24 @@ struct SavedListView: View {
                 }
                 .buttonStyle(.plain)
 
-                NavigationLink {
-                    ScanView()
+                Button {
+                    if appState.isIdentificationAccessAllowed {
+                        appState.selectedTab = .identification
+                    } else {
+                        isShowingPaywall = true
+                    }
                 } label: {
                     glassToolbarIcon("plus")
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Identify")
             }
         }
     }
 
     @ViewBuilder
     private var titleView: some View {
-        if isSelecting {
-            Text("\(selectedRecordIDs.count) Selected")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-        } else if appState.hasMultipleStampCollections {
+        if appState.hasMultipleStampCollections {
             Menu {
                 ForEach(appState.stampCollections) { collection in
                     Button {
@@ -1029,7 +1136,7 @@ struct SavedListView: View {
                     Image(systemName: "chevron.down")
                         .font(.system(size: 12, weight: .bold))
                 }
-                .font(.system(size: 24, weight: .bold))
+                .font(usesSidebarLayout ? .headline : .title2.bold())
                 .foregroundStyle(.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
@@ -1037,7 +1144,7 @@ struct SavedListView: View {
             .buttonStyle(.plain)
         } else {
             Text("StampManage ID")
-                .font(.system(size: 24, weight: .bold))
+                .font(usesSidebarLayout ? .headline : .title2.bold())
                 .foregroundStyle(.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
@@ -1049,9 +1156,9 @@ struct SavedListView: View {
         Image("AppIconPreview")
             .resizable()
             .scaledToFill()
-            .frame(width: 38, height: 38)
+            .frame(width: 36, height: 36)
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .padding(6)
+            .padding(4)
             .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -1065,7 +1172,7 @@ struct SavedListView: View {
     private func glassToolbarIcon(_ systemName: String) -> some View {
         let icon = Image(systemName: systemName)
             .font(.system(size: 22, weight: .semibold))
-            .frame(width: 48, height: 48)
+            .frame(width: 44, height: 44)
 
         if #available(iOS 26.0, *) {
             icon
@@ -1110,6 +1217,243 @@ struct SavedListView: View {
         .foregroundStyle(.white)
         .padding(28)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct BatchStampCropView: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.dismiss) private var dismiss
+    let records: [StampRecord]
+    let collectionID: Int?
+    let onSaved: () -> Void
+
+    private enum Sides { case front, back, both }
+    private enum Phase { case preparing, review, saving, finished }
+
+    private struct Photo: Identifiable {
+        let id = UUID()
+        let record: StampRecord
+        let back: Bool
+        let source: URL?
+        var crop: SavedStampCrop?
+        var error: String?
+        var saved = false
+    }
+
+    @State private var sides = Sides.front
+    @State private var phase = Phase.preparing
+    @State private var photos: [Photo] = []
+    @State private var excluded: Set<URL> = []
+    @State private var completed = 0
+    @State private var total = 0
+
+    private func included(_ photo: Photo) -> Bool {
+        guard let source = photo.source, photo.crop != nil else { return false }
+        return !excluded.contains(source)
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if phase != .finished && phase != .saving && records.contains(where: { !$0.reverseImagePath.isEmpty }) {
+                    Picker("Stamp Side", selection: $sides) {
+                        Text("Front").tag(Sides.front)
+                        Text("Back").tag(Sides.back)
+                        Text("Front and Back").tag(Sides.both)
+                    }
+                    .pickerStyle(.segmented)
+                }
+                if phase == .preparing || phase == .saving {
+                    ProgressView(value: Double(completed), total: Double(max(1, total))) {
+                        if phase == .preparing {
+                            Text("Preparing previews…")
+                        } else {
+                            Text("Saving photos…")
+                        }
+                    } currentValueLabel: {
+                        Text("\(completed) / \(total)")
+                            .monospacedDigit()
+                    }
+                } else {
+                    if phase == .finished {
+                        let saved = photos.count(where: \.saved)
+                        let failed = photos.count(where: { $0.error != nil })
+                        Section {
+                            LabeledContent("Saved", value: saved.formatted())
+                            LabeledContent("Unchanged", value: (photos.count - saved - failed).formatted())
+                            if failed > 0 { LabeledContent("Failed", value: failed.formatted()) }
+                        }
+                    } else if photos.contains(where: { $0.crop != nil }) {
+                        Text("Tap a preview to include or exclude it. Saving replaces the checked photos in your collection.")
+                            .font(.subheadline)
+                    } else {
+                        Text("No changes to save. Photos stay unchanged if they’re already framed or the stamp edges are unclear.")
+                            .font(.subheadline)
+                    }
+                    ForEach(photos) { photo in
+                        photoRow(photo)
+                    }
+                }
+            }
+            .navigationTitle("Straighten and Crop")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if phase == .finished {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                    }
+                } else if phase != .saving {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { dismiss() }
+                    }
+                    if phase == .review {
+                        ToolbarItem(placement: .confirmationAction) {
+                            let count = photos.count(where: included)
+                            Button("Save (\(count))") { phase = .saving }
+                                .disabled(count == 0)
+                        }
+                    }
+                }
+            }
+        }
+        .interactiveDismissDisabled(phase == .saving)
+        .task(id: sides) { await prepare(sides) }
+        .task(id: phase == .saving) {
+            if phase == .saving { await save() }
+        }
+    }
+
+    @ViewBuilder
+    private func photoRow(_ photo: Photo) -> some View {
+        let title = photo.record.identification.rowTitle
+        let side: LocalizedStringKey = photo.back ? "Back" : "Front"
+        if phase == .review, let crop = photo.crop, let source = photo.source {
+            let checked = included(photo)
+            Button {
+                if checked { excluded.insert(source) } else { excluded.remove(source) }
+            } label: {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Image(systemName: checked ? "checkmark.circle.fill" : "circle")
+                            .font(.title2)
+                            .foregroundStyle(checked ? Color.stampTeal : .secondary)
+                        Text(title).font(.headline)
+                        Spacer()
+                        Text(side).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    HStack(spacing: 12) {
+                        CropThumbnail(url: source)
+                        Image(systemName: "arrow.right").foregroundStyle(.secondary)
+                        CropThumbnail(url: crop.previewURL)
+                    }
+                    .opacity(checked ? 1 : 0.55)
+                    .accessibilityHidden(true)
+                }
+                .contentShape(Rectangle())
+                .padding(.vertical, 4)
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(checked ? .isSelected : [])
+        } else {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.headline)
+                HStack {
+                    Text(side)
+                    if let error = photo.error {
+                        Label(error, systemImage: "exclamationmark.triangle")
+                    } else if photo.saved {
+                        Label("Saved", systemImage: "checkmark.circle")
+                    } else if photo.source == nil {
+                        Text("No photo")
+                    } else {
+                        Text("Unchanged")
+                    }
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    // Keep only the staged file references. Load thumbnails for visible rows.
+    private struct CropThumbnail: View {
+        let url: URL
+
+        var body: some View {
+            Group {
+                if let image = ImageStorage.previewImage(from: url, maxDimension: 320) {
+                    Image(uiImage: image).resizable().scaledToFit()
+                } else {
+                    Image(systemName: "photo")
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 112)
+            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8))
+        }
+    }
+
+    private func prepare(_ scope: Sides) async {
+        guard phase != .saving, phase != .finished else { return }
+        phase = .preparing
+        photos = []
+        var pending: [Photo] = []
+        for record in records {
+            if scope != .back {
+                pending.append(Photo(record: record, back: false, source: ImageStorage.url(for: record.obverseImagePath)))
+            }
+            if scope == .back || (scope == .both && !record.reverseImagePath.isEmpty) {
+                pending.append(Photo(record: record, back: true, source: ImageStorage.url(for: record.reverseImagePath)))
+            }
+        }
+        completed = 0
+        total = pending.count
+        for index in pending.indices {
+            guard !Task.isCancelled else { return }
+            if let source = pending[index].source {
+                do {
+                    pending[index].crop = try await SavedStampCrop.prepare(at: source)
+                } catch {
+                    pending[index].error = error.localizedDescription
+                }
+            }
+            guard !Task.isCancelled else { return }
+            completed += 1
+        }
+        photos = pending
+        phase = .review
+    }
+
+    private func save() async {
+        let indices = photos.indices.filter { included(photos[$0]) }
+        total = indices.count
+        completed = 0
+        let positions = Dictionary(uniqueKeysWithValues: appState.savedStamps.enumerated().map { ($0.element.id, $0.offset) })
+        for index in indices {
+            guard !Task.isCancelled else { break }
+            let photo = photos[index]
+            do {
+                // The collection can refresh while a previous photo is being written.
+                let current = appState.savedStamps
+                let record = positions[photo.record.id].flatMap {
+                    current.indices.contains($0) && current[$0].id == photo.record.id ? current[$0] : nil
+                } ?? current.first { $0.id == photo.record.id }
+                guard appState.selectedCollectionID == collectionID,
+                      let record, record.recordGUID == photo.record.recordGUID,
+                      ImageStorage.url(for: photo.back ? record.reverseImagePath : record.obverseImagePath) == photo.source,
+                      let crop = photo.crop else { throw CocoaError(.fileNoSuchFile) }
+                try await crop.save()
+                photos[index].saved = true
+            } catch {
+                photos[index].error = error.localizedDescription
+            }
+            completed += 1
+        }
+        if photos.contains(where: \.saved) {
+            appState.refreshSavedStamps()
+            onSaved()
+        }
+        phase = .finished
     }
 }
 
@@ -1170,7 +1514,7 @@ private struct SavedStampRow: View {
     }
 }
 
-private struct AboutView: View {
+struct AboutView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var selectedAboutURL: AboutURL?

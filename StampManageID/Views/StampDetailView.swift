@@ -6,6 +6,7 @@ import UIKit
 struct StampDetailView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AppStorage("saveCameraCapturesToPhotoLibrary") private var saveCameraCapturesToPhotoLibrary = false
 
     let parentRecords: [StampRecord]
@@ -65,137 +66,128 @@ struct StampDetailView: View {
 
     var body: some View {
         let frontImage = obverseImage
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                let backImage = reverseImage
-                HStack(spacing: 14) {
-                    detailImageButton(title: "Obverse", image: frontImage, path: record.obverseImagePath)
-                    if backImage != nil {
-                        detailImageButton(title: "Reverse", image: backImage, path: record.reverseImagePath)
-                    }
+        let backImage = reverseImage
+        StampPanelLayout(splitsWhenFlat: false, spacing: 14) { split in
+            if !split { stampHeading }
+            HStack(alignment: .top, spacing: 12) {
+                detailImageButton(title: "Obverse", image: frontImage, path: record.obverseImagePath, fillsPanel: split)
+                if let backImage {
+                    detailImageButton(title: "Reverse", image: backImage, path: record.reverseImagePath, fillsPanel: split)
                 }
+            }
+        } controls: { split in
+            if split { stampHeading }
+            let toolCount = dynamicTypeSize.isAccessibilitySize ? 1 : (frontImage == nil ? 2 : 3)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: toolCount)) {
+                detailQuickActionButtons(hasFrontImage: frontImage != nil)
+            }
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        detailQuickActionButtons(hasFrontImage: frontImage != nil, hasBackImage: backImage != nil)
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(record.identification.displayTitle)
-                        .font(.title2.bold())
-                    Text(detailSubtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-
-                VStack(spacing: 0) {
-                    ForEach(Array(keyFactRows.enumerated()), id: \.element.id) { index, row in
-                        if row.label == "Country" {
-                            countryDropdownRow
-                        } else {
-                            FieldValueView(row: row)
-                        }
-
-                        if index < keyFactRows.count - 1 {
-                            Divider()
-                        }
-                    }
-                }
-                .padding(.horizontal)
-                .background(Color(.secondarySystemGroupedBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-
-                if record.identification.rarity > 0 {
-                    RarityScaleView(value: record.identification.rarity)
-                        .padding(.horizontal)
-                        .background(Color(.secondarySystemGroupedBackground))
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                }
-
-                VStack(spacing: 0) {
-                    ForEach(Array(remainingDetailRows.enumerated()), id: \.element.id) { index, row in
+            let factColumns = dynamicTypeSize.isAccessibilitySize ? 1 : 2
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .topLeading), count: factColumns), spacing: 0) {
+                ForEach(keyFactRows, id: \.label) { row in
+                    if row.label == "Country" {
+                        countryDropdownRow
+                    } else if row.confidence != nil {
+                        SavedScottField(record: record, row: row)
+                            .id([record.identification.id, imageRefreshID])
+                    } else {
                         FieldValueView(row: row)
-                        if index < remainingDetailRows.count - 1 {
-                            Divider()
-                        }
                     }
                 }
-                .padding(.horizontal)
-                .background(Color(.secondarySystemGroupedBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 4)
+            .background(Color(.secondarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
-                if !record.identification.historicalNotes.isEmpty {
-                    FieldValueView(row: StampFieldRow(label: "Historical Notes", value: record.identification.localizedValue(for: "historical_notes", fallback: record.identification.historicalNotes)))
-                        .padding(.horizontal)
-                        .background(Color(.secondarySystemGroupedBackground))
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                }
-
-                if !record.identification.interestingFacts.isEmpty {
-                    FieldValueView(row: StampFieldRow(label: "Interesting Facts", value: record.identification.localizedValue(for: "interesting_facts", fallback: record.identification.interestingFacts)))
-                        .padding(.horizontal)
-                        .background(Color(.secondarySystemGroupedBackground))
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                }
-
-                if !record.identification.personalNotes.isEmpty {
-                    FieldValueView(row: StampFieldRow(label: "Personal Notes", value: record.identification.personalNotes))
-                        .padding(.horizontal)
-                        .background(Color(.secondarySystemGroupedBackground))
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                }
-
-                if !topics.isEmpty {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Topics")
-                            .font(.headline)
-
-                        LazyVGrid(
-                            columns: [GridItem(.adaptive(minimum: 120), spacing: 8, alignment: .leading)],
-                            alignment: .leading,
-                            spacing: 8
-                        ) {
-                            ForEach(topics, id: \.self) { topic in
-                                TopicChip(
-                                    topic: topic,
-                                    showsDeleteButton: topicPendingDeletion == topic,
-                                    onTap: {
-                                        showTopicInBrowse(topic)
-                                    },
-                                    onLongPress: {
-                                        topicPendingDeletion = topic
-                                    },
-                                    onDelete: {
-                                        deleteTopic(topic)
-                                    }
-                                )
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding()
-                    .background(Color(.secondarySystemGroupedBackground))
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                }
-
-                albumSection
-
-                StampIdentifierView(value: stampIdentifier)
+            if record.identification.rarity > 0 {
+                RarityScaleView(value: record.identification.rarity)
                     .padding(.horizontal)
                     .background(Color(.secondarySystemGroupedBackground))
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }
 
-                VStack(spacing: 0) {
-                    TimestampFieldView(label: "Date Created", value: formattedTimestamp(record.createdAt))
-                    Divider()
-                    TimestampFieldView(label: "Date Modified", value: formattedTimestamp(record.updatedAt))
+            VStack(spacing: 0) {
+                ForEach(Array(remainingDetailRows.enumerated()), id: \.element.id) { index, row in
+                    FieldValueView(row: row)
+                    if index < remainingDetailRows.count - 1 {
+                        Divider()
+                    }
                 }
-                .padding(.horizontal)
+            }
+            .padding(.horizontal)
+            .background(Color(.secondarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+
+            if !record.identification.historicalNotes.isEmpty {
+                FieldValueView(row: StampFieldRow(label: "Historical Notes", value: record.identification.localizedValue(for: "historical_notes", fallback: record.identification.historicalNotes)))
+                    .padding(.horizontal)
+                    .background(Color(.secondarySystemGroupedBackground))
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }
+
+            if !record.identification.interestingFacts.isEmpty {
+                FieldValueView(row: StampFieldRow(label: "Interesting Facts", value: record.identification.localizedValue(for: "interesting_facts", fallback: record.identification.interestingFacts)))
+                    .padding(.horizontal)
+                    .background(Color(.secondarySystemGroupedBackground))
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }
+
+            if !record.identification.personalNotes.isEmpty {
+                FieldValueView(row: StampFieldRow(label: "Personal Notes", value: record.identification.personalNotes))
+                    .padding(.horizontal)
+                    .background(Color(.secondarySystemGroupedBackground))
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }
+
+            if !topics.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Topics")
+                        .font(.headline)
+
+                    LazyVGrid(
+                        columns: [GridItem(.adaptive(minimum: 120), spacing: 8, alignment: .leading)],
+                        alignment: .leading,
+                        spacing: 8
+                    ) {
+                        ForEach(topics, id: \.self) { topic in
+                            TopicChip(
+                                topic: topic,
+                                showsDeleteButton: topicPendingDeletion == topic,
+                                onTap: {
+                                    showTopicInBrowse(topic)
+                                },
+                                onLongPress: {
+                                    topicPendingDeletion = topic
+                                },
+                                onDelete: {
+                                    deleteTopic(topic)
+                                }
+                            )
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
                 .background(Color(.secondarySystemGroupedBackground))
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             }
-            .padding(20)
+
+            albumSection
+
+            StampIdentifierView(value: stampIdentifier)
+                .padding(.horizontal)
+                .background(Color(.secondarySystemGroupedBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+
+            VStack(spacing: 0) {
+                TimestampFieldView(label: "Date Created", value: formattedTimestamp(record.createdAt))
+                Divider()
+                TimestampFieldView(label: "Date Modified", value: formattedTimestamp(record.updatedAt))
+            }
+            .padding(.horizontal)
+            .background(Color(.secondarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .background(Color(.systemGroupedBackground))
         .simultaneousGesture(detailSwipeGesture)
@@ -203,10 +195,17 @@ struct StampDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button {
+                Button("Edit", systemImage: "pencil") {
                     isShowingEditSheet = true
-                } label: {
-                    Text("Edit")
+                }
+                if hasPreviousRecord {
+                    Button("Previous stamp", systemImage: "chevron.up", action: showPreviousRecord)
+                }
+                if hasNextRecord {
+                    Button("Next stamp", systemImage: "chevron.down", action: showNextRecord)
+                }
+                if backImage == nil {
+                    addBackPhotoMenu
                 }
 
                 Menu {
@@ -333,16 +332,14 @@ struct StampDetailView: View {
         .fullScreenCover(item: $cropEditorTarget) { target in
             StampImageCropView(
                 image: target.image,
+                automaticallyStraighten: target.automaticallyStraighten,
                 onCancel: {
                     cropEditorTarget = nil
                 },
                 onDone: { croppedImage in
-                    saveCroppedImage(croppedImage, to: target.path)
+                    try saveCroppedImage(croppedImage, for: target)
                 }
             )
-        }
-        .overlay {
-            detailNavigationOverlay
         }
         .overlay {
             imageActionOverlay
@@ -432,50 +429,6 @@ struct StampDetailView: View {
             }
     }
 
-    private var detailNavigationOverlay: some View {
-        HStack {
-            if hasPreviousRecord {
-                detailNavigationButton(systemImage: "chevron.left", accessibilityLabel: "Previous stamp") {
-                    showPreviousRecord()
-                }
-            } else {
-                Spacer()
-                    .frame(width: 47)
-            }
-
-            Spacer()
-
-            if hasNextRecord {
-                detailNavigationButton(systemImage: "chevron.right", accessibilityLabel: "Next stamp") {
-                    showNextRecord()
-                }
-            } else {
-                Spacer()
-                    .frame(width: 47)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(.horizontal, 12)
-        .allowsHitTesting(imageActionMenuTarget == nil)
-    }
-
-    private func detailNavigationButton(systemImage: String, accessibilityLabel: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 25, weight: .bold))
-                .foregroundStyle(Color.primary.opacity(0.62))
-                .frame(width: 47, height: 58)
-                .background(Color(.systemBackground).opacity(0.24), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(Color.primary.opacity(0.12), lineWidth: 1)
-                }
-                .shadow(color: .black.opacity(0.10), radius: 6, y: 2)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(accessibilityLabel)
-    }
-
     @ViewBuilder
     private var imageActionOverlay: some View {
         if let target = imageActionMenuTarget {
@@ -494,25 +447,9 @@ struct StampDetailView: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, 8)
 
-                        VStack(spacing: 12) {
-                            imageActionButton(title: "Rotate Left", systemImage: "rotate.left") {
-                                applySelectedImageEdit(StampImageEditor.rotateLeft)
-                            }
-
-                            imageActionButton(title: "Rotate Right", systemImage: "rotate.right") {
-                                applySelectedImageEdit(StampImageEditor.rotateRight)
-                            }
-
-                            imageActionButton(title: "Crop", systemImage: "crop") {
-                                openCropEditor()
-                            }
-
-                            if target.path == record.obverseImagePath {
-                                imageActionButton(title: "Grade Centering", systemImage: "viewfinder") {
-                                    imageActionMenuTarget = nil
-                                    isShowingCenteringAnalyzer = true
-                                }
-                            }
+                        ViewThatFits(in: .vertical) {
+                            imageActions(for: target).fixedSize(horizontal: false, vertical: true)
+                            ScrollView { imageActions(for: target) }
                         }
                     }
                     .padding(24)
@@ -529,7 +466,30 @@ struct StampDetailView: View {
         }
     }
 
-    private func imageActionButton(title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+    private func imageActions(for target: StampImageActionTarget) -> some View {
+        VStack(spacing: 12) {
+            imageActionButton(title: "Rotate Left", systemImage: "rotate.left") {
+                applySelectedImageEdit(StampImageEditor.rotateLeft)
+            }
+            imageActionButton(title: "Rotate Right", systemImage: "rotate.right") {
+                applySelectedImageEdit(StampImageEditor.rotateRight)
+            }
+            imageActionButton(title: "Straighten and Crop", systemImage: "wand.and.stars") {
+                openCropEditor(automaticallyStraighten: true)
+            }
+            imageActionButton(title: "Crop", systemImage: "crop") {
+                openCropEditor()
+            }
+            if target.path == record.obverseImagePath {
+                imageActionButton(title: "Grade Centering", systemImage: "viewfinder") {
+                    imageActionMenuTarget = nil
+                    isShowingCenteringAnalyzer = true
+                }
+            }
+        }
+    }
+
+    private func imageActionButton(title: LocalizedStringKey, systemImage: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 14) {
                 Image(systemName: systemImage)
@@ -540,13 +500,14 @@ struct StampDetailView: View {
                 Text(title)
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(.white)
-                    .lineLimit(1)
+                    .multilineTextAlignment(.leading)
                     .minimumScaleFactor(0.82)
 
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 20)
-            .frame(height: 56)
+            .padding(.vertical, 8)
+            .frame(minHeight: 56)
             .frame(maxWidth: .infinity)
             .background(Color.white.opacity(0.14), in: Capsule())
             .overlay {
@@ -600,7 +561,24 @@ struct StampDetailView: View {
     }
 
     private var keyFactRows: [StampFieldRow] {
-        rows(withLabels: ["Country", "Scott # (Est.)", "Michel #", "Gibbons #", "Stamp Category", "Denomination", "Year", "Color"])
+        rows(withLabels: ["Country", "Year", "Denomination", "Stamp Category", "Scott # (Est.)", "Michel #", "Gibbons #", "Color"])
+    }
+
+    private struct SavedScottField: View {
+        let record: StampRecord
+        let row: StampFieldRow
+        @State private var confidence: ScottConfidence?
+
+        var body: some View {
+            FieldValueView(row: StampFieldRow(label: row.label, value: row.value, confidence: confidence))
+                .task {
+                    let original = GeminiStampIdentifier.savedSingleStamp(in: record.rawAIResponse)
+                    let assessment = await StampCatalog.savedConfidence(
+                        for: record.identification, original: original,
+                        frontURL: ImageStorage.url(for: record.obverseImagePath))
+                    if !Task.isCancelled { confidence = assessment }
+                }
+        }
     }
 
     private var remainingDetailRows: [StampFieldRow] {
@@ -628,8 +606,19 @@ struct StampDetailView: View {
         }
     }
 
-    private func detailImageButton(title: String, image: UIImage?, path: String) -> some View {
-        SelectedImageView(title: title, image: image, showsAdjustmentHint: true)
+    private var stampHeading: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(record.identification.displayTitle)
+                .font(.title2.bold())
+            Text(detailSubtitle)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private func detailImageButton(title: String, image: UIImage?, path: String, fillsPanel: Bool) -> some View {
+        SelectedImageView(title: title, image: image, showsAdjustmentHint: true, fillsPanel: fillsPanel)
             .id("\(path)-\(imageRefreshID)")
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .onTapGesture(count: 2) {
@@ -790,49 +779,40 @@ struct StampDetailView: View {
     }
 
     @ViewBuilder
-    private func detailQuickActionButtons(hasFrontImage: Bool, hasBackImage: Bool) -> some View {
-        Button {
-            isShowingShareImageSheet = true
-        } label: {
-            Label("Infographic", systemImage: "photo.on.rectangle")
-        }
-        .buttonStyle(.bordered)
-
+    private func detailQuickActionButtons(hasFrontImage: Bool) -> some View {
         if hasFrontImage {
-            Button {
-                isShowingCenteringAnalyzer = true
-            } label: {
-                Label("Measure Centering", systemImage: "viewfinder")
-            }
-            .buttonStyle(.bordered)
+            detailTool("Centering", systemImage: "viewfinder") { isShowingCenteringAnalyzer = true }
         }
+        detailTool("Perforation", systemImage: "ruler") { isShowingPerforationGauge = true }
+        detailTool("Infographic", systemImage: "photo.on.rectangle") { isShowingShareImageSheet = true }
+    }
 
-        Button {
-            isShowingPerforationGauge = true
+    private func detailTool(_ title: LocalizedStringKey, systemImage: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: systemImage)
+                    .font(.body)
+                Text(title)
+                    .font(.caption.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .padding(.vertical, 6)
+            .background(Color.stampBlue.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Color.accentColor)
+    }
+
+    private var addBackPhotoMenu: some View {
+        Menu {
+            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                Button("Camera", systemImage: "camera") { isShowingReverseCamera = true }
+            }
+            Button("Photos", systemImage: "photo.on.rectangle") { isShowingReversePhotoPicker = true }
         } label: {
-            Label("Measure Perf", systemImage: "ruler")
-        }
-        .buttonStyle(.bordered)
-
-        if !hasBackImage {
-            Menu {
-                if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                    Button {
-                        isShowingReverseCamera = true
-                    } label: {
-                        Label("Camera", systemImage: "camera")
-                    }
-                }
-
-                Button {
-                    isShowingReversePhotoPicker = true
-                } label: {
-                    Label("Photos", systemImage: "photo.on.rectangle")
-                }
-            } label: {
-                Label("Add Back Photo", systemImage: "camera.badge.ellipsis")
-            }
-            .buttonStyle(.bordered)
+            Label("Add Back Photo", systemImage: "camera.badge.ellipsis")
         }
     }
 
@@ -946,25 +926,29 @@ struct StampDetailView: View {
         }
     }
 
-    private func openCropEditor() {
-        guard let target = imageActionMenuTarget,
-              let image = ImageStorage.loadOriginal(path: target.path) ?? ImageStorage.load(path: target.path)
-        else { return }
-
-        cropEditorTarget = StampImageCropTarget(title: target.title, path: target.path, image: image)
+    private func openCropEditor(automaticallyStraighten: Bool = false) {
+        guard let target = imageActionMenuTarget else { return }
         imageActionMenuTarget = nil
+        guard let image = ImageStorage.loadOriginal(path: target.path) else {
+            errorMessage = CocoaError(.fileReadCorruptFile).localizedDescription
+            return
+        }
+        cropEditorTarget = StampImageCropTarget(recordID: record.id, path: target.path, image: image,
+                                                automaticallyStraighten: automaticallyStraighten)
     }
 
-    private func saveCroppedImage(_ image: UIImage, to path: String) {
-        do {
-            try ImageStorage.replaceImage(path: path, with: image)
-            cropEditorTarget = nil
-            imageActionMenuTarget = nil
+    private func saveCroppedImage(_ image: UIImage, for target: StampImageCropTarget) throws {
+        guard cropEditorTarget?.id == target.id, record.id == target.recordID,
+              target.path == record.obverseImagePath || target.path == record.reverseImagePath else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        // Done on an unchanged original must not recompress the saved JPEG.
+        if image !== target.image {
+            try ImageStorage.replaceImage(path: target.path, with: image)
             appState.refreshSavedStamps()
             imageRefreshID = UUID()
-        } catch {
-            errorMessage = error.localizedDescription
         }
+        cropEditorTarget = nil
     }
 
     private func showTopicInBrowse(_ topic: String) {
@@ -1333,9 +1317,10 @@ private struct StampImageActionTarget: Identifiable {
 
 private struct StampImageCropTarget: Identifiable {
     let id = UUID()
-    let title: String
+    let recordID: StampRecord.ID
     let path: String
     let image: UIImage
+    let automaticallyStraighten: Bool
 }
 
 private struct CreateStampAlbumView: View {
@@ -1441,20 +1426,43 @@ private struct ZoomableImageView: View {
     var body: some View {
         NavigationStack {
             GeometryReader { proxy in
+                let panels = proxy.stampPhotoPanels
+                let photo = panels?.photo ?? CGRect(origin: .zero, size: proxy.size)
                 ZStack {
                     Color.black.ignoresSafeArea()
 
                     Image(uiImage: item.image)
                         .resizable()
                         .scaledToFit()
-                        .frame(width: proxy.size.width, height: proxy.size.height)
+                        .frame(width: photo.width, height: photo.height)
                         .scaleEffect(scale)
                         .offset(offset)
+                        .frame(width: photo.width, height: photo.height)
+                        .clipped()
+                        .contentShape(Rectangle())
                         .gesture(dragGesture)
                         .simultaneousGesture(zoomGesture)
-                        .onTapGesture(count: 2) {
-                            resetZoom()
+                        .onTapGesture(count: 2) { resetZoom() }
+                        .position(x: photo.midX, y: photo.midY)
+
+                    if let controls = panels?.controls {
+                        VStack {
+                            Text(Double(scale).formatted(.number.precision(.fractionLength(1))) + "×")
+                                .monospacedDigit()
+                                .foregroundStyle(.white)
+                            Slider(value: Binding(
+                                get: { scale },
+                                set: { value in
+                                    scale = value
+                                    lastScale = value
+                                    if value == 1 { resetZoom() }
+                                }
+                            ), in: 1...6) { Text("Zoom") }
                         }
+                        .padding(32)
+                        .frame(width: controls.width)
+                        .position(x: controls.midX, y: controls.midY)
+                    }
                 }
             }
             .navigationTitle(item.title)

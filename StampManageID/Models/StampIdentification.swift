@@ -15,6 +15,13 @@ struct ScottMatch: Hashable {
     let candidates: [Candidate]
     // The photo may support a review candidate without changing the selected number.
     var visualNumber: String? = nil
+    // A correction driven by the image is not an independent second vote.
+    var isPhotoOverride = false
+    var needsPerforationCheck = false
+    var hasDenominationConflict = false
+    var needsVarietyCheck = false
+    // Bind a warning to the assessed listing, even after a manual edit.
+    var uncertainMarkingNumber: String?
 }
 
 /// Observations from a particular scan, separate from inferred catalog attributes.

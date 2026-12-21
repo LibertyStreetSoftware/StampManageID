@@ -37,6 +37,27 @@ enum StampCatalog {
         }
     }
 
+    /// Only the number is stored in the collection. Recheck the current
+    /// details and front on demand, without writing back a new selection.
+    static func savedConfidence(for stamp: StampIdentification, original: StampIdentification?,
+                                frontURL: URL?) async -> ScottConfidence? {
+        guard !Task.isCancelled, !ScottConfidence.clean(stamp.scottNumber).isEmpty else { return nil }
+        var probe = stamp
+        if let original, original.country == stamp.country, original.denomination == stamp.denomination,
+           original.stampCategory == stamp.stampCategory, original.textOnStamp == stamp.textOnStamp,
+           original.designSubject == stamp.designSubject, original.reverseEvidence == nil {
+            probe.isBackOfBook = original.isBackOfBook
+            probe.scottNumber = original.scottNumber
+        }
+        probe.scottMatch = nil
+        let front = frontURL.flatMap {
+            try? ImageStorage.jpegData(from: $0, maxDimension: 1200, compressionQuality: 0.68)
+        }
+        guard !Task.isCancelled else { return nil }
+        let match = resolve([probe], front: front).first?.scottMatch
+        return ScottConfidence(number: stamp.scottNumber, match: match)
+    }
+
     /// Editing an existing stamp should never silently change the collector's number.
     static func suggestions(for stamp: StampIdentification, frontURL: URL? = nil,
                             frontImage: UIImage? = nil) async -> ScottMatch? {
@@ -45,10 +66,19 @@ enum StampCatalog {
         } ?? frontImage.flatMap {
             try? ImageStorage.jpegData(for: $0, maxDimension: 1200, compressionQuality: 0.68)
         }
-        guard let match = resolve([stamp], front: front).first?.scottMatch else { return nil }
-        return ScottMatch(originalNumber: stamp.scottMatch?.originalNumber,
+        // Recheck the original estimate against edited evidence. The current
+        // selection may already be a replacement chosen by the collector.
+        let original = stamp.scottMatch?.originalNumber
+        var probe = stamp
+        probe.scottMatch = nil
+        if let original { probe.scottNumber = original }
+        guard let match = resolve([probe], front: front).first?.scottMatch else { return nil }
+        return ScottMatch(originalNumber: original,
                           recommendedNumber: match.recommendedNumber, candidates: match.candidates,
-                          visualNumber: match.visualNumber)
+                          visualNumber: match.visualNumber, isPhotoOverride: match.isPhotoOverride,
+                          needsPerforationCheck: match.needsPerforationCheck,
+                          hasDenominationConflict: original != nil && match.hasDenominationConflict,
+                          needsVarietyCheck: match.needsVarietyCheck, uncertainMarkingNumber: match.uncertainMarkingNumber)
     }
 
     static func resolve(
@@ -56,7 +86,8 @@ enum StampCatalog {
         front: Data?,
         hasReverse: Bool = false,
         database: URL? = bundledURL,
-        useVisual: Bool = true
+        useVisual: Bool = true,
+        prepared: StampVisualMatcher.Search? = nil
     ) -> [StampIdentification] {
         guard !stamps.isEmpty else { return stamps }
         let singleFront = stamps.count == 1 ? front : nil
@@ -71,24 +102,327 @@ enum StampCatalog {
                                             front: canUsePhotos ? singleFront : nil) {
                     return block
                 }
+                var search: StampVisualMatcher.Search?
+                if canUsePhotos, let singleFront, !hasReverse,
+                   ["single", "single stamp"].contains(stamp.format.lowercased().trimmingCharacters(in: .whitespaces)) {
+                    search = prepared?.front == singleFront ? prepared : StampVisualMatcher.Search(front: singleFront)
+                }
                 var photos: [StampVisualMatcher.Entry]? = canUsePhotos ? [] : nil
-                let text = lookup(stamp, country: country, db: db, front: singleFront,
-                                  hasReverse: hasReverse && stamps.count == 1, photos: &photos)
+                let face = observedFace(stamp, country: country)
+                let text = lookup(stamp, face: face, country: country, db: db, front: singleFront,
+                                  hasReverse: hasReverse && stamps.count == 1, photos: &photos, search: search)
+                let printed = stamps.count == 1 && !hasReverse && printedSingleValue(stamp, face: face)
+                let original = (stamp.scottNumber ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "# "))
+                let conflict = printed && original.allSatisfy(\.isNumber)
+                    && contradictsFace(original, face: face, inscription: stamp.textOnStamp, country: country, db: db)
                 var resolved = text
                 if let photos, !photos.isEmpty, let singleFront, !Task.isCancelled {
-                    let face = observedFace(stamp, country: country)
                     resolved = StampVisualMatcher.resolve(photos, front: singleFront, stamp: stamp,
-                                                          face: face, year: issueYear(stamp.year), text: text) { number in
+                        face: face, year: issueYear(stamp.year), text: text,
+                        printedValue: printed, conflictingOriginal: conflict, search: search) { number in
                         catalogFace(number, country: country, db: db)
                     }
                 }
-                guard let match = resolved else { return stamp }
+                if let search, !Task.isCancelled,
+                   resolved?.needsPerforationCheck != true, resolved?.needsVarietyCheck != true,
+                   resolved?.uncertainMarkingNumber == nil,
+                   let extra = worldwideMatch(search, stamp: stamp, country: country, face: face,
+                                              current: resolved, db: db) {
+                    resolved = extra
+                }
+                guard var match = resolved else { return stamp }
+                // A price misread alone must not erase a good number. Require a
+                // catalog design supported by the inscription or the photograph.
+                if conflict && (match.visualNumber != nil || match.candidates.contains(where: { printedSubject($0, stamp: stamp) })) {
+                    match.hasDenominationConflict = true
+                }
                 var result = stamp
+                result.scottNumber = match.recommendedNumber ?? (match.hasDenominationConflict ? nil : stamp.scottNumber)
+                if let search, match.recommendedNumber == nil, let number = result.scottNumber,
+                   face.contains(" on ") || stamp.variety.localizedCaseInsensitiveContains("overprint"),
+                   uncertainPrint(ScottConfidence.clean(number), match: match, search: search, photos: photos,
+                                  face: face, country: country, db: db) {
+                    match.uncertainMarkingNumber = ScottConfidence.clean(number)
+                }
+                // A military administration can have an entirely separate
+                // numbering system from the territory printed on the stamp.
+                if (country.name == eastAfricaForces || country.name == britishMorocco),
+                   let number = match.recommendedNumber,
+                   let item = match.candidates.first(where: { $0.number == number }),
+                   let mark = britishOfficeMark(stamp.textOnStamp),
+                   britishOfficeMark(item.description) == mark ||
+                    (country.name == britishMorocco && mark == "agencies" && moroccoCurrency(stamp)?.accepts(number) == true) {
+                    result.country = country.name
+                }
+                if let number = result.scottNumber, number.first?.isNumber == true, !stamp.variety.isEmpty {
+                    let marking = words(stamp.variety)
+                    // A new value alone can land on the ordinary stamp at that
+                    // price. Do not present it as supporting a reported surcharge.
+                    if !marking.isDisjoint(with: ["surcharge", "surcharged"]),
+                       !face.contains(" on "), !face.contains("+"), match.recommendedNumber == number,
+                       match.visualNumber == nil || match.visualNumber == number,
+                       let item = match.candidates.first(where: { $0.number == number }),
+                       !item.description.lowercased().contains("surcharg") {
+                        match.uncertainMarkingNumber = number
+                    }
+                    let official = stamp.stampCategory.lowercased() == "official"
+                        || marking.isSuperset(of: ["franqueo", "oficial"])
+                    if official, !words(stamp.textOnStamp).isDisjoint(with: ["oficial", "official", "service"]),
+                       !marking.isDisjoint(with: ["handstamp", "overprint", "overprinted", "oficial", "official"]) {
+                        match.uncertainMarkingNumber = ScottConfidence.clean(number)
+                    }
+                }
                 result.scottMatch = match
-                result.scottNumber = match.recommendedNumber ?? stamp.scottNumber
                 return result
             }
         } ?? stamps
+    }
+
+    // Do not promote a lone text listing when the price filter hid a nearly
+    // exact rival, or when the photograph cannot separate two printings.
+    private static func uncertainPrint(_ number: String, match: ScottMatch, search: StampVisualMatcher.Search,
+                                       photos: [StampVisualMatcher.Entry]?, face: String, country: Issuer,
+                                       db: OpaquePointer) -> Bool {
+        guard match.visualNumber == nil || match.visualNumber == number,
+              match.candidates.contains(where: { $0.number == number }) else { return false }
+        let selected = photos?.first { $0.candidate.number == number }
+        // If the shortlist already includes the alternatives, preserve its
+        // more specific variety warning. Sparse, undated rows can be missing.
+        if match.candidates.count == 1, face.contains(" on "), let selected,
+           selected.year == nil, !selected.incompletePrice, photos?.contains(where: {
+               $0.key != selected.key && !$0.incompletePrice && $0.year == nil
+           }) == true { return true }
+        guard search.hits.count >= 2 else { return false }
+        let best = search.hits[0], second = search.hits[1]
+        if let selected, match.visualNumber == number, best.vision == second.vision, best.lines == second.lines,
+           best.key == selected.key || second.key == selected.key {
+            let rival = best.key == selected.key ? second.key : best.key
+            return photos?.contains { $0.key == rival && !$0.incompletePrice } == true
+        }
+        guard best.distance <= 160, second.distance - best.distance >= 40 else { return false }
+        // Some services have no price-filtered photo pool. Check the already
+        // ranked row directly, without another full catalog search.
+        if let selected, selected.key == best.key { return false }
+        var query: OpaquePointer?
+        defer { sqlite3_finalize(query) }
+        let sql = "SELECT ScottNum FROM Varieties WHERE rowid = ? AND CountryID = ?"
+        guard sqlite3_prepare_v2(db, sql, -1, &query, nil) == SQLITE_OK,
+              sqlite3_bind_int64(query, 1, Int64(best.key)) == SQLITE_OK,
+              sqlite3_bind_int(query, 2, country.id) == SQLITE_OK,
+              sqlite3_step(query) == SQLITE_ROW, let value = sqlite3_column_text(query, 0) else { return false }
+        return ScottConfidence.clean(String(cString: value)) != number
+    }
+
+    private struct PhotoListing {
+        let item: ScottMatch.Candidate
+        let face: String
+        let variety: String
+        let hit: StampVisualIndex.Hit
+    }
+
+    // Look up just the finalists, after the worldwide ranking. Require the
+    // winning issuer itself to agree, even if a lower-ranked picture fits.
+    private static func worldwideMatch(_ search: StampVisualMatcher.Search, stamp: StampIdentification,
+                                       country: Issuer, face: String, current: ScottMatch?,
+                                       db: OpaquePointer) -> ScottMatch? {
+        typealias Visual = StampVisualMatcher
+        let postalTax = country.name == "Panama" && face.contains(" on ") && stamp.isBackOfBook == true
+        guard let best = search.hits.first, search.hits.count >= 2,
+              best.distance <= 285, best.lines <= 140, !face.isEmpty,
+              !face.contains("?"), !face.contains("+"), postalTax || !face.contains(" on "),
+              let year = issueYear(stamp.year), Visual.clearMarking(stamp) else { return nil }
+        // Only revisit a supported number when a very close image could
+        // reveal an omitted original price. Other fallbacks cannot replace it.
+        let lead = search.hits[1].distance - best.distance
+        let checkBar = best.distance <= 175 && best.lines <= 75 && lead >= 30
+            && stamp.isBackOfBook == false && face.first?.isNumber == true
+        guard current?.recommendedNumber == nil || checkBar else { return nil }
+        let sql = """
+            SELECT ScottNum, DescriptiveName, YearIssued, VarietyDenomination, Perforation, Variety
+            FROM Varieties WHERE rowid = ? AND CountryID = ?
+            """
+        var query: OpaquePointer?
+        defer { sqlite3_finalize(query) }
+        guard sqlite3_prepare_v2(db, sql, -1, &query, nil) == SQLITE_OK else { return nil }
+        func field(_ column: Int32) -> String {
+            sqlite3_column_text(query, column).map {
+                String(cString: $0).trimmingCharacters(in: .whitespacesAndNewlines)
+            } ?? ""
+        }
+        var nearby = [PhotoListing]()
+        for hit in search.hits.prefix(5) {
+            guard sqlite3_reset(query) == SQLITE_OK,
+                  sqlite3_bind_int64(query, 1, Int64(hit.key)) == SQLITE_OK,
+                  sqlite3_bind_int(query, 2, country.id) == SQLITE_OK else { return nil }
+            let step = sqlite3_step(query)
+            if step == SQLITE_DONE { continue }
+            guard step == SQLITE_ROW else { return nil }
+            let item = ScottMatch.Candidate(number: field(0), description: field(1), year: field(2),
+                                            denomination: field(3), perforation: field(4))
+            let value = catalogDenomination(item.denomination, issuer: country.name,
+                                             oldPence: country.usesOldPence(year: item.year))
+            nearby.append(PhotoListing(item: item, face: value, variety: field(5), hit: hit))
+        }
+        guard let target = nearby.first, target.hit.key == best.key,
+              !target.item.number.isEmpty, !target.item.description.isEmpty else { return nil }
+        let original = (stamp.scottNumber ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "# "))
+        let item = target.item
+        let subject = words(stamp.designSubject)
+        let legend = words(stamp.textOnStamp)
+        let details = [stamp.variety, stamp.color, stamp.shortDesc, stamp.designSubject,
+                       target.variety, item.description].joined(separator: " ").lowercased()
+        let marked = ["overprint", "ovpt", "ovprt", "surcharg", "surtax", "official", "inverted",
+                      "imperf", "double", "omitted"].contains(where: details.contains)
+        if let seen = edge(stamp.perforation), let listed = edge(item.perforation), seen != listed { return nil }
+        if let seen = gauge(stamp.perforation), let listed = gauge(item.perforation),
+           seen.lowerBound > listed.upperBound + 1 || listed.lowerBound > seen.upperBound + 1 { return nil }
+
+        if postalTax {
+            // A postal tax overprint on an airmail stamp is filed under RA,
+            // even though the underlying design still reads CORREO AEREO.
+            guard target.face == face, lead >= 40, best.lines <= 105,
+                  original.hasPrefix("RAC"), !original.dropFirst(3).isEmpty, original.dropFirst(3).allSatisfy(\.isNumber),
+                  catalogFace(original, country: country, db: db) == nil,
+                  item.number.hasPrefix("RA"), !item.number.dropFirst(2).isEmpty, item.number.dropFirst(2).allSatisfy(\.isNumber),
+                  !nearby.dropFirst().contains(where: { $0.face == face || sameIssue(item.number, $0.item.number) }),
+                  let observed = gauge(stamp.perforation), observed == gauge(item.perforation),
+                  !words(stamp.variety).isDisjoint(with: ["surcharge", "surcharged"]),
+                  colors(stamp.color).contains("black"),
+                  let base = item.description.split(separator: " ").first, base.hasPrefix("#C"),
+                  words(item.description).contains("surcharged") else { return nil }
+            let text = " " + issuerKey(stamp.textOnStamp.folding(options: .diacriticInsensitive, locale: nil)) + " "
+            let prices = face.components(separatedBy: " on ")
+            guard prices.count == 2, let amount = ["5c": "cinco", "10c": "diez"][prices[1]],
+                  prices[0].hasSuffix("c"), Int(prices[0].dropLast()) != nil,
+                  text.contains(" panama "), text.contains(" correo aereo "), text.contains(" lucha contra el cancer "),
+                  text.contains(" " + prices[0].dropLast() + " centesimo "),
+                  text.contains(" " + amount + " centesimos de balboa "),
+                  text.split(whereSeparator: { !$0.isNumber }).allSatisfy({
+                      $0 == prices[0].dropLast() || $0 == prices[1].dropLast()
+                  }),
+                  catalogFace(String(base.dropFirst()), country: country, db: db) == prices[1] else { return nil }
+            return ScottMatch(originalNumber: stamp.scottNumber, recommendedNumber: item.number,
+                              candidates: [item], visualNumber: item.number, isPhotoOverride: true)
+        }
+
+        if checkBar, target.face.hasPrefix(face + " on "), !original.isEmpty, original.allSatisfy(\.isNumber),
+           item.number.allSatisfy(\.isNumber), let issued = issueYear(item.year), abs(year - issued) <= 2,
+           !words(item.description).isDisjoint(with: ["surcharged", "surcharge", "overprint", "overprinted"]),
+           printedSingleValue(stamp, face: face) || Visual.priceNumerals(face, in: stamp.textOnStamp),
+           !nearby.dropFirst().contains(where: { $0.face == target.face || sameIssue(item.number, $0.item.number) }) {
+            let base = String(target.face.dropFirst(face.count + 4))
+            let plain = nearby.dropFirst().first { $0.face == face }
+            let choices = [item] + (current?.candidates ?? []).filter { $0.number != item.number }.prefix(4)
+            // A plain successor and an older base can share the design.
+            // Require both in the finalists AND a physical strike through
+            // the price. An image-led change is never independent high confidence.
+            // The plain design and the original price can trade second
+            // and third place depending on the crop and print quality.
+            if lead >= 50, let plain, search.hits.prefix(3).contains(where: { $0.key == plain.hit.key }),
+               plain.hit.lines >= best.lines + 20, plain.hit.vision >= best.vision + 20,
+               plain.item.number == current?.recommendedNumber || plain.item.number == original,
+               nearby.dropFirst().contains(where: { other in
+                   other.face == base && other.hit.distance <= 260 &&
+                       search.hits.prefix(3).contains(where: { $0.key == other.hit.key })
+               }),
+               base != face, !base.isEmpty, !base.contains("?"),
+               StampInk.hasValueBar(in: search.front) {
+                return ScottMatch(originalNumber: stamp.scottNumber, recommendedNumber: item.number,
+                                  candidates: Array(choices), visualNumber: item.number, isPhotoOverride: true)
+            }
+            if current?.recommendedNumber == nil, stamp.variety.lowercased().contains("surcharg") {
+                return ScottMatch(originalNumber: stamp.scottNumber, recommendedNumber: nil,
+                                  candidates: Array(choices), visualNumber: item.number)
+            }
+        }
+        guard current?.recommendedNumber == nil else { return nil }
+
+        // The A.M.G. V.G. lettering selects the postwar occupation series,
+        // not the unmarked Italian stamp with the same portrait. Only correct
+        // a different price inside that series, never change a suffix or zone.
+        if country.name == "Italy", stamp.stampCategory.lowercased() == "occupation",
+           (1945...1947).contains(year), let issued = issueYear(item.year), abs(issued - year) <= 1,
+           original.hasPrefix("1LN"), item.number.hasPrefix("1LN"),
+           [original, item.number].allSatisfy({ $0.count > 3 && $0.dropFirst(3).allSatisfy(\.isNumber) }),
+           issuerKey(stamp.textOnStamp).hasPrefix("amg vg "), issuerKey(stamp.variety).contains("amg vg"),
+           legend.isSuperset(of: ["poste", "italiane"]), !legend.isDisjoint(with: ["lire", "centesimi"]),
+           words(item.description).contains("overprinted"), target.face == face, lead >= 30, best.lines <= 115,
+           Visual.priceNumerals(face, in: stamp.textOnStamp),
+           let previous = catalogFace(original, country: country, db: db), previous != face, !previous.isEmpty,
+           !nearby.dropFirst().contains(where: { $0.face == face && $0.item.number.hasPrefix("1LN") }) {
+            return ScottMatch(originalNumber: stamp.scottNumber, recommendedNumber: item.number,
+                              candidates: [item], visualNumber: item.number, isPhotoOverride: true)
+        }
+
+        // An aircraft and issuer legend can support an airmail design even
+        // without the words "AIR MAIL". Two printings must agree on the
+        // design and value. A unitless suffix is a review choice only.
+        let air = Visual.Service.airPost
+        if stamp.isBackOfBook == true, ["air post", "airmail", "air mail"].contains(stamp.stampCategory.lowercased()),
+           air.acceptsBase(original), air.accepts(item.number), !marked,
+           item.number.last?.isLowercase == true, best.lines <= 100, lead >= 5,
+           Visual.priceNumerals(face, in: stamp.textOnStamp) {
+            let base = String(item.number.dropLast())
+            let aircraft: Set<String> = ["aircraft", "biplane", "monoplane", "plane", "aviation"]
+            let issuerWords = words(country.name)
+            let printedIssuer = (!issuerWords.isEmpty && issuerWords.isSubset(of: legend))
+                || (country.name == "Switzerland" && legend.contains("helvetia"))
+            guard printedIssuer, !subject.isDisjoint(with: aircraft),
+                  !words(item.description).isDisjoint(with: aircraft),
+                  air.acceptsBase(base), let parent = nearby.first(where: { $0.item.number == base }),
+                  parent.face == face, parent.item.description.lowercased() == item.description.lowercased(),
+                  parent.hit.lines <= 145, let issued = issueYear(parent.item.year), abs(issued - year) <= 2,
+                  target.face == face || (target.face.allSatisfy(\.isNumber) && !target.face.isEmpty
+                    && face.prefix(while: \.isNumber) == target.face),
+                  !nearby.contains(where: {
+                      // A distant regular issue can share the same price.
+                      // Keep every competing airmail and any close look-alike.
+                      $0.item.number != base && $0.hit.key != best.key && $0.face == face
+                          && (air.accepts($0.item.number) || $0.hit.distance < best.distance + 25)
+                  })
+            else { return nil }
+            let wrong = original != base && contradictsFace(original, face: face, inscription: stamp.textOnStamp,
+                                                            country: country, db: db)
+            guard original == base || wrong else { return nil }
+            return ScottMatch(originalNumber: stamp.scottNumber, recommendedNumber: wrong ? base : nil,
+                              candidates: [parent.item, item], visualNumber: item.number,
+                              hasDenominationConflict: wrong, needsVarietyCheck: true)
+        }
+
+        guard target.face == face, let issued = issueYear(item.year), abs(issued - year) <= 5,
+              current?.visualNumber == nil || current?.visualNumber == item.number,
+              best.vision <= 145, best.lines <= 115, lead >= 45,
+              !nearby.dropFirst().contains(where: { $0.face == face && $0.item.number == original }),
+              contradictsFace(original, face: face, inscription: stamp.textOnStamp, country: country, db: db)
+        else { return nil }
+
+        // An uppercase insertion can have its own face value. For an official
+        // overprint require the catalog's named underlying stamp to be an
+        // independent image hit with the printed subject and same price.
+        let official = Visual.Service.official
+        if Visual.Service.recognized(stamp) == official, official.acceptsBase(original),
+           official.accepts(item.number), item.number.last?.isLowercase != true {
+            let label = words(item.description)
+            let base = item.description.split(whereSeparator: { !$0.isNumber }).first
+            guard label.contains("official"), label.contains("overprinted"),
+                  item.description.lowercased().hasPrefix("no. "),
+                  legend.contains("official"), words(stamp.variety).contains("official"),
+                  !words(stamp.variety).isDisjoint(with: ["overprint", "overprinted"]),
+                  !details.contains("surcharg"), !details.contains("inverted"),
+                  Visual.priceNumerals(face, in: stamp.textOnStamp), let base,
+                  let parent = nearby.first(where: { $0.item.number == base && $0.face == face }),
+                  printedSubject(parent.item, stamp: stamp),
+                  !nearby.dropFirst().contains(where: { official.accepts($0.item.number) && $0.face == face })
+            else { return nil }
+        } else {
+            guard !marked, original.allSatisfy(\.isNumber), item.number.allSatisfy(\.isNumber),
+                  printedSingleValue(stamp, face: face), printedSubject(item, stamp: stamp),
+                  current?.candidates.contains(where: { $0.number == item.number }) == true else { return nil }
+        }
+        let others = (current?.candidates ?? []).filter { $0.number != item.number && $0.number != original }
+        return ScottMatch(originalNumber: stamp.scottNumber, recommendedNumber: item.number,
+                          candidates: [item] + others.prefix(4), visualNumber: item.number,
+                          hasDenominationConflict: true)
     }
 
     private struct Issuer {
@@ -103,7 +437,16 @@ enum StampCatalog {
                 return Int(year.prefix(4)).map { $0 < 1971 } ?? false
             case "Cyprus":
                 return Int(year.prefix(4)).map { (1880...1881).contains($0) } ?? false
-            case "Cape of Good Hope", "Orange Free State",
+            // Include the decimal transition issues. Their crossed-out
+            // sterling amounts still use d, p and /- for the base price.
+            case "Solomon Islands", "Papua New Guinea":
+                return Int(year.prefix(4)).map { $0 <= 1966 } ?? false
+            case "Cook Islands", "Pitcairn Islands":
+                return Int(year.prefix(4)).map { $0 <= 1967 } ?? false
+            case "Antigua":
+                return Int(year.prefix(4)).map { $0 <= 1951 } ?? false
+            case StampCatalog.britishMorocco, StampCatalog.eastAfricaForces,
+                 "Cape of Good Hope", "Orange Free State",
                  "Australia", "New Zealand", "Canada", "Jamaica", "Bermuda", "Ceylon",
                  "South Africa", "Nigeria", "Rhodesia", "Southern Rhodesia", "Northern Rhodesia",
                  "Nyasaland Protectorate", "Gold Coast", "Sierra Leone", "Mauritius", "Fiji",
@@ -118,6 +461,8 @@ enum StampCatalog {
     private static let northKorea = "Korea, Democratic People's Republic of (North Korea)"
     private static let mainlandChina = "China, Peoples Republic Of"
     private static let historicChina = "China (1878-1949) & ROC Taiwan"
+    static let britishMorocco = "British Offices in Morocco"
+    static let eastAfricaForces = "British Offices Abroad - East Africa Forces"
 
     // The Italian postage dues reused designs also valid in Italy. Only the
     // occupation heading and a visible crown-currency marking identify this series.
@@ -141,18 +486,254 @@ enum StampCatalog {
             && !legend.contains("venezia")
     }
 
+    // StampManage assigns separate numbers to state and federal issues.
+    // Expand only a complete state name, optionally qualified by Malaya.
+    private static let malayanStates = [
+        "johor": "Johore", "johore": "Johore", "kedah": "Kedah", "kelantan": "Kelantan",
+        "negri sembilan": "Negri Sembilan", "negeri sembilan": "Negri Sembilan",
+        "pahang": "Pahang", "penang": "Penang (Pulau Pinang)", "pulau pinang": "Penang (Pulau Pinang)",
+        "penang pulau pinang": "Penang (Pulau Pinang)", "perak": "Perak", "perlis": "Perlis",
+        "selangor": "Selangor", "sungei ujong": "Sungei Ujong",
+        "trengganu": "Trengganu", "terengganu": "Trengganu"
+    ]
+
+    private static func malayanIssuer(_ key: String, stamp: StampIdentification) -> String? {
+        var name = key
+        for qualifier in ["british malaya", "malaya", "malay states"] {
+            if key.hasPrefix(qualifier + " ") {
+                name = String(key.dropFirst(qualifier.count + 1))
+                break
+            }
+            if key.hasSuffix(" " + qualifier) {
+                name = String(key.dropLast(qualifier.count + 1))
+                break
+            }
+        }
+        guard let state = malayanStates[name] else { return nil }
+        // A federal overprint can retain the state of the underlying stamp.
+        // Pahang overprinted Perak issues, so both names can be visible.
+        let marks = " " + stamp.textOnStamp.lowercased().split { !$0.isLetter }.joined(separator: " ") + " "
+        if marks.contains(" federated malay states ") || marks.contains(" federation of malaya ") { return "" }
+        for (label, other) in malayanStates where other != state && marks.contains(" " + label + " ") {
+            if state == "Pahang", other == "Perak", marks.contains(" pahang ") { continue }
+            return ""
+        }
+        return "Malaya - " + state
+    }
+
+    private static func issuerKey(_ name: String) -> String {
+        name.lowercased().replacingOccurrences(of: ".", with: "")
+            .replacingOccurrences(of: "'", with: "").replacingOccurrences(of: "’", with: "")
+            .replacingOccurrences(of: "&", with: " and ")
+            .split { !$0.isLetter && !$0.isNumber }.joined(separator: " ")
+    }
+
+    // E.A.F., B.M.A. SOMALIA and B.A. SOMALIA use the same catalog heading.
+    // The last two repeat the same prices, so keep the initials distinct.
+    static func britishOfficeMark(_ text: String) -> String? {
+        let legend = " " + text.lowercased().split { !$0.isLetter }.joined(separator: " ") + " "
+        guard ![" m e f ", " mef ", " eritrea ", " tripolitania ", " somaliland ",
+                " maroc ", " marokko ", " reich ", " protectorat "].contains(where: legend.contains)
+            else { return nil }
+        var marks: [String] = []
+        if legend.contains(" b m a somalia ") || legend.contains(" bma somalia ") { marks.append("bma") }
+        if legend.contains(" b a somalia ") || legend.contains(" ba somalia ") { marks.append("ba") }
+        if legend.contains(" e a f ") || legend.contains(" eaf ") { marks.append("eaf") }
+        if legend.contains(" morocco agencies ") { marks.append("agencies") }
+        if legend.contains(" tangier ") { marks.append("tangier") }
+        return marks.count == 1 ? marks.first : nil
+    }
+
+    // An occupation name alone can also describe ordinary Somali mail or a
+    // neighboring administration. Require the office mark on a British base.
+    private static func britishOverseasOffice(_ key: String, stamp: StampIdentification, year: Int?) -> String? {
+        switch key {
+        case "morocco agencies", "british offices in morocco", "british post offices in morocco",
+             "morocco agencies british post offices in morocco", "british offices in morocco tangier",
+             "great britain morocco agencies", "great britain offices in morocco",
+             "great britain post offices in morocco", "united kingdom post offices in morocco",
+             "british offices in tangier", "british post offices in tangier", "tangier british post offices",
+             "great britain offices in tangier", "great britain post offices in tangier",
+             "great britain offices in morocco tangier", "great britain post offices in morocco tangier",
+             "british postal agencies in morocco", "morocco british offices", "morocco british post offices":
+            if let year, !(1898...1957).contains(year) { return "" }
+            let named = ["morocco agencies", "british offices in morocco", "british post offices in morocco"].contains(key)
+            if named && stamp.textOnStamp.isEmpty { return britishMorocco }
+            let mark = britishOfficeMark(stamp.textOnStamp)
+            if mark == "tangier", let year, year < 1927 { return "" }
+            guard named || year != nil, mark == "agencies" || mark == "tangier",
+                  !key.contains("tangier") || mark == "tangier",
+                  !key.contains("agencies") || mark == "agencies",
+                  named || issuerKey(stamp.textOnStamp).split(separator: " ").contains("postage"),
+                  StampVisualMatcher.clearMarking(stamp) else { return "" }
+            return britishMorocco
+        case "somalia", "somalia british occupation", "british occupation of somalia",
+             "somalia british military administration", "british military administration somalia",
+             "british military administration of somalia", "bma somalia", "ba somalia",
+             "east africa forces", "east african forces", "british east africa forces",
+             "british occupation of italian colonies east africa forces":
+            let inscription = issuerKey(stamp.textOnStamp).split(separator: " ")
+            guard let mark = britishOfficeMark(stamp.textOnStamp),
+                  ["bma", "ba", "eaf"].contains(mark) else {
+                // Keep ordinary Somali issues separate. A British base with
+                // conflicting initials must not fall back to local numbering.
+                let britishBase = inscription.contains("postage") && year.map { (1943...1950).contains($0) } == true
+                return key == "somalia" && !britishBase ? nil : ""
+            }
+            guard let year, (1943...1950).contains(year),
+                  inscription.contains("postage"),
+                  key != "bma somalia" || mark == "bma", key != "ba somalia" || mark == "ba",
+                  StampVisualMatcher.clearMarking(stamp) else { return "" }
+            return eastAfricaForces
+        default: return nil
+        }
+    }
+
+    // The catalog uses both "Turkey" and "the Turkish Empire" for foreign
+    // offices. Require the administering power and the complete destination
+    // together. A currency, cancellation or occupation alone cannot decide it.
+    private static func levantOffice(_ key: String, stamp: StampIdentification, year: Int?) -> String? {
+        let power: String
+        if key == "british levant" {
+            power = "british"
+        } else {
+            guard let separator = key.range(of: " offices in "),
+                  ["turkey", "the turkish empire", "turkish empire", "the ottoman empire",
+                   "ottoman empire", "the levant", "levant"].contains(key[separator.upperBound...])
+                else { return nil }
+            let name = key[..<separator.lowerBound]
+            power = String(name.hasSuffix(" post") ? name.dropLast(" post".count) : name)
+        }
+        let catalog: String
+        let years: ClosedRange<Int>
+        let marks = words(stamp.textOnStamp)
+        let german = marks.contains("reichspost") || marks.isSuperset(of: ["deutsches", "reich"])
+        let french = marks.contains("francaise") || marks.contains("francais")
+        let british = !marks.isDisjoint(with: ["pence", "penny", "revenue"])
+        switch power {
+        case "british", "great britain", "united kingdom":
+            guard !german && !french else { return "" }
+            catalog = "British Offices in the Turkish Empire"
+            years = 1885...1923
+        case "french", "france":
+            guard !german && !british else { return "" }
+            catalog = "French Offices in Turkey"
+            years = 1885...1923
+        case "german", "germany", "german empire":
+            guard !french && !british else { return "" }
+            catalog = "German Offices in Turkey"
+            years = 1884...1914
+        default: return nil
+        }
+        // Several French city offices have their own numbering, as do
+        // foreign offices elsewhere that used the very same base stamps.
+        guard year.map(years.contains) ?? true,
+              !stamp.issuerType.lowercased().contains("occupation"),
+              !stamp.stampCategory.lowercased().contains("occupation"),
+              marks.isDisjoint(with: ["china", "maroc", "marokko", "morocco", "belgien", "crete",
+                                      "cavalle", "dedeagh", "vathy", "lagos", "samos"]) else { return "" }
+        return catalog
+    }
+
+    // These provisional issues share the underlying Hungarian design, but
+    // belong to the regional listings in Yugoslavia, separate from Croatia.
+    static func croatiaSlavonia(_ stamp: StampIdentification) -> Bool {
+        guard let year = issueYear(stamp.year), (1918...1919).contains(year),
+              ["yugoslavia", "yugoslavia croatia", "croatia yugoslavia",
+               "croatia slavonia", "yugoslavia croatia slavonia",
+               "croatia slavonia yugoslavia"].contains(issuerKey(stamp.country)) else { return false }
+        let legend = " " + issuerKey(stamp.textOnStamp) + " "
+        return legend.contains(" hrvatska ") && (legend.contains(" shs ") || legend.contains(" s h s "))
+    }
+
+    // Serbia’s occupied postage dues reused the Yugoslav design. The
+    // overprint, underlying postal authority and due legend must all agree.
+    static func serbianOccupationDue(_ stamp: StampIdentification) -> Bool {
+        guard stamp.isBackOfBook == true,
+              ["occupation", "postage due"].contains(stamp.stampCategory.lowercased()),
+              ["serbia", "serbia german occupation", "german occupation of serbia",
+               "german occupied serbia"].contains(issuerKey(stamp.country)),
+              let year = issueYear(stamp.year), (1941...1944).contains(year),
+              StampVisualMatcher.clearMarking(stamp) else { return false }
+        let number = (stamp.scottNumber ?? "").trimmingCharacters(in: CharacterSet(charactersIn: " #")).uppercased()
+        let legend = words(stamp.textOnStamp)
+        let markings = words(stamp.variety)
+        return StampVisualMatcher.Service.serbianDue.acceptsBase(number)
+            && legend.contains("serbien") && !legend.isDisjoint(with: ["porto", "порто"])
+            && !legend.isDisjoint(with: ["jugoslavija", "југославија"])
+            && markings.contains("serbien") && !markings.isDisjoint(with: ["overprint", "overprinted"])
+    }
+
     // Resolve whole names only. A partial match on "Canada", for example, would
     // send a colonial issue to a different numbering system.
     private static func catalogName(_ stamp: StampIdentification) -> String {
         let trimmed = stamp.country.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        let key = trimmed.lowercased().replacingOccurrences(of: ".", with: "")
-            .replacingOccurrences(of: "'", with: "").replacingOccurrences(of: "’", with: "")
-            .replacingOccurrences(of: "&", with: " and ")
-            .split { !$0.isLetter && !$0.isNumber }.joined(separator: " ")
+        let key = issuerKey(trimmed)
         let year = issueYear(stamp.year)
         let legend = stamp.textOnStamp.filter { !$0.isWhitespace }
         if italianOccupationDue(stamp) { return "Austria" }
+        if let office = levantOffice(key, stamp: stamp, year: year) { return office }
+        if let office = britishOverseasOffice(key, stamp: stamp, year: year) { return office }
         switch key {
+        case "venezia giulia", "italy venezia giulia", "italy venezia giulia allied military government",
+             "italy allied military government venezia giulia", "italy allied occupation of venezia giulia":
+            // The earlier Italian occupation dues have a separate Austrian
+            // listing. Only the postwar A.M.G. V.G. issues belong under Italy.
+            let marks = " " + issuerKey(stamp.textOnStamp) + " "
+            guard let year, (1945...1947).contains(year), marks.contains(" poste italiane "),
+                  marks.contains(" amg vg ") || marks.contains(" a m g v g "),
+                  !marks.contains(" trieste ") else { return "" }
+            return "Italy"
+        case "romania occupation of hungary", "hungary romanian occupation", "romanian occupation of hungary",
+             "hungary romanian occupation of transylvania", "hungary romanian occupation debrecen",
+             "hungary debrecen romanian occupation":
+            guard year == 1919, words(stamp.textOnStamp).isSuperset(of: ["magyar", "zona", "ocupatie", "romana"])
+                else { return "" }
+            return "Hungary"
+        case "hungary banat bacska", "hungary banat bacska occupation", "hungary banat bacska issue":
+            return StampVisualMatcher.Service.recognized(stamp) == .banat ? "Hungary" : ""
+        case "british solomon islands", "british solomon islands protectorate":
+            guard let year, (1907...1978).contains(year),
+                  (" " + issuerKey(stamp.textOnStamp) + " ").contains(" solomon islands ") else { return "" }
+            return "Solomon Islands"
+        case "papua and new guinea", "territory of papua and new guinea":
+            guard let year, (1952...1975).contains(year),
+                  words(stamp.textOnStamp).isSuperset(of: ["papua", "new", "guinea"]) else { return "" }
+            return "Papua New Guinea"
+        case "yugoslavia bosnia and herzegovina", "yugoslavia bosnia herzegovina",
+             "bosnia and herzegovina yugoslavia", "bosnia herzegovina yugoslavia":
+            // The base design belongs to Bosnia. Only the provisional SHS
+            // marking supports a lookup under Yugoslavia's regional issues.
+            let marks = " " + issuerKey(stamp.textOnStamp) + " "
+            guard let year, (1918...1919).contains(year),
+                  [" shs ", " s h s ", " схс ", " с х с "].contains(where: marks.contains),
+                  !marks.contains(" hrvatska ") else { return "" }
+            return "Yugoslavia"
+        case "serbia german occupation", "german occupation of serbia", "german occupied serbia":
+            return serbianOccupationDue(stamp) ? "Serbia" : ""
+        case "german post offices in china", "germany post offices in china", "germany offices in china",
+             "german empire post offices in china", "german empire offices in china":
+            let marks = words(stamp.textOnStamp)
+            guard let year, (1898...1917).contains(year), marks.contains("china"),
+                  marks.contains("reichspost") || marks.isSuperset(of: ["deutsches", "reich"]),
+                  !stamp.issuerType.lowercased().contains("occupation"),
+                  !stamp.stampCategory.lowercased().contains("occupation"),
+                  marks.isDisjoint(with: ["kiautschou", "marokko", "belgien", "levant"]) else { return "" }
+            return "German Offices in China"
+        case "hejaz", "hedjaz", "hijaz", "kingdom of hejaz", "kingdom of the hejaz",
+             "kingdom of hijaz", "kingdom of the hijaz":
+            return "Hejaz"
+        case "yugoslavia croatia", "croatia yugoslavia",
+             "croatia slavonia", "yugoslavia croatia slavonia", "croatia slavonia yugoslavia":
+            return croatiaSlavonia(stamp) ? "Yugoslavia" : ""
+        case "central african empire", "empire centrafricain":
+            // The printed date can belong to the original issue. A visible
+            // empire overprint corroborates the issuer even on an older base.
+            let marks = words(stamp.textOnStamp)
+            guard marks.isDisjoint(with: ["british", "equatoriale"]),
+                  marks.isSuperset(of: ["empire", "centrafricain"])
+                    || year.map({ (1976...1979).contains($0) }) == true else { return "" }
+            return "Central African Republic"
         case "congo": return ""
         case "republic of the congo", "republic of congo", "congo republic", "congo republic of the",
              "congo republic of congo", "congo republic of the congo",
@@ -195,6 +776,8 @@ enum StampCatalog {
             return StampVisualMatcher.Service.recognized(stamp) == .berlin ? "Germany" : ""
         case "hungary baranya", "hungary baranya occupation", "baranya hungary":
             return StampVisualMatcher.Service.recognized(stamp) == .baranya ? "Hungary" : ""
+        case "hungary french occupation", "french occupation of hungary":
+            return StampVisualMatcher.Service.recognized(stamp) == .frenchOccupation ? "Hungary" : ""
         case "alsace german occupation", "german occupation of alsace", "france alsace german occupation",
              "lorraine german occupation", "german occupation of lorraine", "france lorraine german occupation":
             // France lists these two occupation issues together. The underlying
@@ -302,7 +885,7 @@ enum StampCatalog {
         case "new south wales", "queensland", "tasmania", "south australia", "western australia":
             return "Australian States - " + key
         case "victoria australia", "australia victoria": return "Australian States - Victoria"
-        default: return postalIssuer(key) ?? trimmed
+        default: return malayanIssuer(key, stamp: stamp) ?? postalIssuer(key) ?? trimmed
         }
     }
 
@@ -328,6 +911,34 @@ enum StampCatalog {
         let candidate: ScottMatch.Candidate
         let score: Int
         let strong: Bool
+    }
+
+    // A lone numeral can be part of a date, fraction or surcharge. For a veto
+    // require the complete price, including the unit, in the actual inscription.
+    static func printedSingleValue(_ stamp: StampIdentification, face: String) -> Bool {
+        let digits = face.prefix(while: \.isNumber)
+        let unit = face.dropFirst(digits.count)
+        guard stamp.isBackOfBook != true, stamp.stampCategory.lowercased() == "general issues",
+              ["single", "single stamp"].contains(stamp.format.lowercased().trimmingCharacters(in: .whitespaces)),
+              Int(digits).map({ $0 > 0 }) == true, unit.count == 1, unit.allSatisfy(\.isLetter),
+              StampVisualMatcher.priceNumerals(face, in: stamp.textOnStamp) else { return false }
+        let details = [stamp.variety, stamp.color, stamp.shortDesc, stamp.designSubject, stamp.textOnStamp]
+            .joined(separator: " ").lowercased()
+        guard !["overprint", "ovpt", "ovprt", "surcharg", "surtax"].contains(where: details.contains) else { return false }
+        let legend = stamp.textOnStamp.lowercased()
+        guard legend.split(whereSeparator: { !$0.isNumber }).count == 1,
+              let range = legend.range(of: digits),
+              legend[..<range.lowerBound].last.map({ $0.isWhitespace || "([|".contains($0) }) ?? true else { return false }
+        let rest = legend[range.upperBound...].drop(while: \.isWhitespace)
+        let symbol = rest.prefix { $0.isLetter || $0 == "¢" }
+        guard rest.dropFirst(symbol.count).first.map({ !$0.isNumber }) ?? true else { return false }
+        return symbol == unit || (unit == "c" && ["¢", "cent", "cents"].contains(symbol))
+    }
+
+    static func printedSubject(_ item: ScottMatch.Candidate, stamp: StampIdentification) -> Bool {
+        let shared = words(item.description).subtracting(words(stamp.country))
+            .intersection(words(stamp.designSubject)).intersection(words(stamp.textOnStamp))
+        return shared.count >= 2 || shared.contains { $0.count >= 7 }
     }
 
     // Only use a contradictory face value when the printed amount is visible
@@ -428,7 +1039,7 @@ enum StampCatalog {
 
     // An issue name or year alone cannot establish a suffix for a shade,
     // paper or printing variety. Keep those alternatives available for review.
-    private static func sameIssue(_ a: String, _ b: String) -> Bool {
+    static func sameIssue(_ a: String, _ b: String) -> Bool {
         let root = a.prefix(while: \.isNumber)
         return !root.isEmpty && root == b.prefix(while: \.isNumber)
             && a.dropFirst(root.count).allSatisfy(\.isLetter) && b.dropFirst(root.count).allSatisfy(\.isLetter)
@@ -521,18 +1132,276 @@ enum StampCatalog {
         return nil
     }
 
+    // Both printed amounts are independent checks on the model's proposed
+    // number. A surcharge changes the price. A semi-postal adds a donation.
+    // Never treat the two forms as interchangeable.
+    static func printedPair(_ face: String, stamp: StampIdentification, label: String,
+                            issuer: String, year: Int) -> Bool {
+        let legend = stamp.textOnStamp.lowercased()
+        let mark = words(stamp.variety)
+        guard StampVisualMatcher.clearMarking(stamp, allowSurtax: face.contains("+")),
+              mark.isDisjoint(with: ["likely", "probable", "partial", "unknown", "unreadable"]),
+              !legend.contains("%") else { return false }
+        if face.contains("+") {
+            // Verify the exact catalog caption, including the event dates,
+            // and each amount with its unit and explicit donation sign.
+            guard StampVisualMatcher.Service.recognized(stamp) == .semiPostal,
+                  let caption = label.split(separator: "\"", omittingEmptySubsequences: false).dropFirst().first,
+                  label.filter({ $0 == "\"" }).count == 2,
+                  words(String(caption)).count >= 3, words(String(caption)).isSubset(of: words(legend))
+            else { return false }
+            let pair = face.split(separator: "+", omittingEmptySubsequences: false)
+            let dates = caption.split { !$0.isNumber }.filter { $0.count == 4 }.map { String($0) }
+            guard pair.count == 2, pair[0] != pair[1], dates.contains(String(year)),
+                  dates.allSatisfy({ legend.contains($0) }),
+                  pair.allSatisfy({ price in
+                      let unit = price.drop(while: \.isNumber)
+                      return price.first?.isNumber == true && !unit.isEmpty && unit.allSatisfy(\.isLetter)
+                  }) else { return false }
+            let parts = legend.split { !$0.isLetter && !$0.isNumber && $0 != "+" }.map(String.init)
+            var printed = [String]()
+            var position = 0
+            while position < parts.count {
+                var part = parts[position]
+                position += 1
+                if part == "+", position < parts.count { part += parts[position]; position += 1 }
+                // A second script may repeat a price. It must not add a new amount.
+                guard part.contains(where: \.isNumber) || part.contains("+") else { continue }
+                if dates.contains(part) { continue }
+                if part.last?.isNumber == true, position < parts.count, parts[position].allSatisfy(\.isLetter) {
+                    part += parts[position]
+                    position += 1
+                }
+                let digits = part.prefix(while: \.isNumber)
+                if issuer == "Laos", !digits.isEmpty, digits.allSatisfy({ ("໐"..."໙").contains($0) }),
+                   part.dropFirst(digits.count) == "ກ",
+                   digits.compactMap(\.wholeNumberValue).map(String.init).joined() + "k" == pair[0] { continue }
+                printed.append(part)
+            }
+            return printed.sorted() == [String(pair[0]), "+" + pair[1]].sorted()
+        }
+
+        let prices = face.components(separatedBy: " on ")
+        guard prices.count == 2, prices[0] != prices[1],
+              ["general issues", "commemorative"].contains(stamp.stampCategory.lowercased()),
+              !mark.isDisjoint(with: ["surcharged", "surcharge"]),
+              !words(stamp.designSubject).isDisjoint(with: words(label).subtracting(["surcharge", "surcharged", "overprint"])),
+              !legend.contains("+") else { return false }
+        let unit = prices[0].drop(while: \.isNumber)
+        guard !unit.isEmpty, prices[1].drop(while: \.isNumber) == unit else { return false }
+        // A bare numeral may repeat an amount, but both explicit prices in
+        // the description must include a unit appropriate to this issuer.
+        func readAmount(_ text: Substring) -> String? {
+            let parts = text.split(whereSeparator: \.isWhitespace)
+            guard let first = parts.first, first.first?.isNumber == true else { return nil }
+            let digits = first.prefix(while: \.isNumber)
+            let rawUnit = first.count == digits.count ? parts.dropFirst().first : first.dropFirst(digits.count)
+            guard let rawUnit, postalUnit(rawUnit, issuer: issuer) == String(unit) else { return nil }
+            return digits + String(unit)
+        }
+        if StampVisualMatcher.priceNumerals(face, in: legend) {
+            // Require the new price in the added marking as well as the base.
+            let variety = stamp.variety.lowercased()
+            guard let split = variety.range(of: " on "), label.lowercased().contains("surcharg") else { return false }
+            return readAmount(variety[..<split.lowerBound]) == prices[0]
+                && readAmount(variety[split.upperBound...]) == prices[1]
+                && StampVisualMatcher.priceNumerals(prices[0], in: String(variety[..<split.lowerBound]))
+                && StampVisualMatcher.priceNumerals(prices[1], in: String(variety[split.upperBound...]))
+        }
+        // Malayan state surcharges often spell out the new price.
+        guard issuer.hasPrefix("Malaya - "), prices.allSatisfy({ $0.hasSuffix("c") }),
+              let amount = Int(prices[0].dropLast()), (2...99).contains(amount),
+              StampVisualMatcher.priceNumerals(prices[1], in: legend) else { return false }
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_GB")
+        formatter.numberStyle = .spellOut
+        guard let spelled = formatter.string(from: NSNumber(value: amount)) else { return false }
+        let state = issuer.dropFirst("Malaya - ".count).lowercased()
+        let phrase = state + " " + spelled.replacingOccurrences(of: "-", with: " ") + " cents"
+        return [legend, stamp.variety.lowercased()].allSatisfy { text in
+            let phraseText = text.split { !$0.isLetter && !$0.isNumber }.joined(separator: " ")
+            return (" " + phraseText + " ").contains(" " + phrase + " ")
+        }
+    }
+
+    // Some catalog snapshots have an empty Hejaz heading and list these
+    // stamps under Saudi Arabia with an L prefix. Require the date, marking,
+    // printed price and a unique member of the catalogued gold overprint set.
+    private static func hejazOverprint(_ stamp: StampIdentification, country: Issuer,
+                                       db: OpaquePointer) -> ScottMatch? {
+        let number = (stamp.scottNumber ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "# "))
+        let mark = words(stamp.variety)
+        let legend = stamp.textOnStamp
+        guard stamp.isBackOfBook == false, ["commemorative", "general issues"].contains(stamp.stampCategory.lowercased()),
+              stamp.year == "1924", let serial = Int(number), String(serial) == number, serial > 0,
+              mark.isSuperset(of: ["gold", "overprint"]), mark.isDisjoint(with: ["surcharge", "surcharged"]),
+              words(stamp.variety + " " + stamp.designSubject + " " + stamp.shortDesc).contains("caliphate"),
+              StampVisualMatcher.clearMarking(stamp), legend.contains("الهاشمية"), legend.contains("شعبان"),
+              legend.contains("الخلافة") || legend.contains("إعلان"), legend.contains("قرش") else { return nil }
+        let authority = "Saudi Arabia"
+        let amount = denomination(stamp.denomination, issuer: authority, oldPence: false)
+        let digits = legend.map { $0.wholeNumberValue.map(String.init) ?? String($0) }.joined()
+        let fields = digits.split { !$0.isNumber && $0 != "/" }
+        let prices = fields.filter { $0 != "1340" && $0 != "1342" }
+        guard fields.contains("1342"),
+              prices.count == 1, amount.hasSuffix("pi"),
+              denomination(String(prices[0]) + "pi", issuer: authority, oldPence: false) == amount else { return nil }
+
+        // A populated local heading takes precedence. Reject duplicate values
+        // and varieties, and never manufacture a number from a set range.
+        let sql = """
+            SELECT v.ScottNum, v.VarietyDenomination, v.DescriptiveName, v.Perforation
+            FROM Varieties v JOIN Countries c ON v.CountryID = c.CountryID
+            WHERE c.CountryName = 'Saudi Arabia' AND v.YearIssued = '1924'
+              AND v.ScottNum GLOB 'L[0-9]*'
+              AND NOT EXISTS (SELECT 1 FROM Varieties WHERE CountryID = ?)
+            """
+        var query: OpaquePointer?
+        defer { sqlite3_finalize(query) }
+        guard sqlite3_prepare_v2(db, sql, -1, &query, nil) == SQLITE_OK,
+              sqlite3_bind_int(query, 1, country.id) == SQLITE_OK else { return nil }
+        func field(_ column: Int32) -> String {
+            sqlite3_column_text(query, column).map { String(cString: $0) } ?? ""
+        }
+        var title: String?
+        var value: String?
+        var perf = ""
+        while true {
+            let status = sqlite3_step(query)
+            if status == SQLITE_DONE { break }
+            guard status == SQLITE_ROW else { return nil }
+            let listing = field(0)
+            let range = listing.split(separator: "-")
+            if range.count == 2, range[1].first == "L",
+               let low = Int(range[0].dropFirst()), let high = Int(range[1].dropFirst()),
+               low <= serial, serial <= high, words(field(2)).isSuperset(of: ["overprinted", "gold"]) {
+                guard title == nil else { return nil }
+                title = field(2)
+            } else if range.count == 1, catalogDenomination(field(1), issuer: authority, oldPence: false) == amount {
+                guard value == nil, listing == "L" + number else { return nil }
+                value = field(1)
+                perf = field(3)
+            }
+        }
+        guard let title, let value else { return nil }
+        let item = ScottMatch.Candidate(number: "L" + number, description: title, year: stamp.year,
+                                        denomination: value, perforation: perf)
+        return ScottMatch(originalNumber: stamp.scottNumber, recommendedNumber: item.number, candidates: [item])
+    }
+
+    // Match the complete value in the inscription, separately from the
+    // model's denomination. British bases often use a fraction or spell it out.
+    private static func officePrice(_ face: String, mark: String, legend: String) -> Bool {
+        let text = legend.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+            .replacingOccurrences(of: "½", with: ".5")
+            .replacingOccurrences(of: #"(\d)\s+1/2"#, with: "$1.5", options: .regularExpression)
+            .replacingOccurrences(of: "1/2", with: ".5")
+        let tokens = text.split { !$0.isLetter && !$0.isNumber && $0 != "." && $0 != "/" }
+            .map { String($0).trimmingCharacters(in: CharacterSet(charactersIn: "/")) }
+        let parts = face.components(separatedBy: " on ")
+        if mark == "tangier" {
+            if face.hasSuffix("d"), Int(face.dropLast()) != nil {
+                return tokens.filter { $0.contains(where: \.isNumber) } == [face]
+            }
+            let amounts = face.components(separatedBy: "sh")
+            return amounts.count == 2 && amounts[1].hasSuffix("p")
+                && tokens.contains(amounts[0] + "/" + amounts[1].dropLast())
+        }
+        guard parts.count == (mark == "eaf" ? 1 : 2), let base = parts.last,
+              base.hasSuffix("d") || base.hasSuffix("p") else { return false }
+        let value = String(base.dropLast())
+        let seen = tokens.contains(value + "d") || (value == "0.5" && tokens.contains(".5d"))
+            || zip(tokens, tokens.dropFirst()).contains { amount, unit in
+                let printed = amount == ".5" ? "0.5" : amount
+                return (printed == value || numberWords[amount] == value) && ["d", "pence", "penny"].contains(unit)
+            }
+            || (value == "1.5" && tokens.contains(value) &&
+                (text.contains("three half pence") || text.contains("three halfpence")))
+        guard seen else { return false }
+        if mark == "eaf" { return true }
+        guard parts[0].hasSuffix("c"), let cents = Int(parts[0].dropLast()) else { return false }
+        let units = mark == "agencies" ? ["centimos", "centimes"] : ["cents"]
+        return zip(tokens, tokens.dropFirst()).contains { $0 == String(cents) && units.contains($1) }
+    }
+
+    // A British base can be nearly identical across several agencies and
+    // currency zones. Require the actual office, both prices and an issue date.
+    private static func officeChoice(_ rows: [StampVisualMatcher.Entry], stamp: StampIdentification,
+                                     mark: String, year: Int, face: String, original: String,
+                                     search: StampVisualMatcher.Search?) -> ScottMatch? {
+        let occupation = ["bma", "ba", "eaf"].contains(mark)
+        let serial = occupation && original.first == "N" ? original.dropFirst() : original[...]
+        guard !rows.isEmpty, !serial.isEmpty, serial.allSatisfy(\.isNumber),
+              ["general issues", "occupation", "offices abroad", "commemorative"].contains(stamp.stampCategory.lowercased()),
+              StampVisualMatcher.clearMarking(stamp), issuerKey(stamp.textOnStamp).split(separator: " ").contains("postage"),
+              officePrice(face, mark: mark, legend: stamp.textOnStamp) else { return nil }
+        var dated = rows.filter {
+            $0.year == year || inIssueRange(year, start: $0.year, issued: $0.candidate.year)
+        }
+        if dated.isEmpty, mark == "tangier" {
+            dated = rows.filter { $0.year.map { abs($0 - year) == 1 } == true }
+        }
+        // A contemporary definitive can carry the same value and overprint.
+        let jubilee = words(stamp.textOnStamp).isSuperset(of: ["silver", "jubilee"])
+        if let monarch = overprintedPortrait(stamp.designSubject) {
+            dated.removeAll { row in
+                guard let described = overprintedPortrait(row.candidate.description) else { return false }
+                return described != monarch
+            }
+        }
+        if jubilee {
+            dated = dated.filter { words($0.candidate.description).isSuperset(of: ["silver", "jubilee"]) }
+        }
+        guard dated.count == 1, let winner = dated.first, !winner.edgeConflict,
+              winner.candidate.number.allSatisfy(\.isNumber),
+              jubilee || !words(winner.candidate.description).contains("jubilee"),
+              !rows.contains(where: { $0.key != winner.key && sameIssue($0.candidate.number, winner.candidate.number) })
+        else { return nil }
+        let item = winner.candidate
+        if mark == "tangier", face.hasSuffix("d") {
+            guard winner.year == year, words(stamp.variety).contains("tangier"),
+                  !colors(winner.color).subtracting(["dark", "light"]).isDisjoint(with: colors(stamp.color)),
+                  let hits = search?.hits, hits.count >= 2, hits[0].key == winner.key,
+                  hits[1].distance - hits[0].distance >= 25 else { return nil }
+        }
+        if let measured = gauge(stamp.perforation), let listed = gauge(item.perforation),
+           measured.lowerBound > listed.upperBound + 1 || listed.lowerBound > measured.upperBound + 1 { return nil }
+        // Check the unfiltered winner before dropping the other currency
+        // or administration. A conflicting scan must not confirm the text.
+        if let search, let first = search.hits.first, first.key != winner.key,
+           first.distance <= 155, search.hits.count >= 2, search.hits[1].distance - first.distance >= 40 {
+            return ScottMatch(originalNumber: stamp.scottNumber, recommendedNumber: nil, candidates: [item],
+                              uncertainMarkingNumber: ScottConfidence.clean(stamp.scottNumber))
+        }
+        // British bases are also indexed under Great Britain and other
+        // agencies. Compare the leading photos in the confirmed section.
+        let pictures = search?.hits.prefix(5).filter { hit in
+            hit.distance <= 300 && hit.lines <= 130 && rows.contains { $0.key == hit.key }
+        } ?? []
+        let agrees = pictures.first?.key == winner.key
+        // A date alone cannot select a printing. Keep conflicting pictures,
+        // including another version of the same surcharge, out of automatic use.
+        if rows.count > 1 && !jubilee && !agrees { return nil }
+        if !pictures.isEmpty && !agrees { return nil }
+        if !occupation && !agrees && !jubilee { return nil }
+        return ScottMatch(originalNumber: stamp.scottNumber, recommendedNumber: item.number,
+                          candidates: [item], visualNumber: agrees ? item.number : nil,
+                          isPhotoOverride: (!occupation && !jubilee) || search?.hits.first?.key != winner.key)
+    }
+
     // Search all years for this issuer. The year is often inferred incorrectly,
     // while the denomination and words on the stamp can be read directly.
-    private static func lookup(_ stamp: StampIdentification, country: Issuer, db: OpaquePointer,
+    private static func lookup(_ stamp: StampIdentification, face: String, country: Issuer, db: OpaquePointer,
                                front: Data?, hasReverse: Bool,
-                               photos: inout [StampVisualMatcher.Entry]?) -> ScottMatch? {
+                               photos: inout [StampVisualMatcher.Entry]?, search: StampVisualMatcher.Search?) -> ScottMatch? {
         let year = issueYear(stamp.year)
-        let face = observedFace(stamp, country: country)
         let excluded = words(stamp.country).union(words(country.name))
         let design = words(stamp.designSubject).subtracting(excluded)
         let inscription = words(stamp.textOnStamp).subtracting(excluded)
         let evidence = design.union(inscription).union(words(stamp.shortDesc)).subtracting(excluded)
         let single = ["single", "single stamp"].contains(stamp.format.lowercased().trimmingCharacters(in: .whitespaces))
+        if country.name == "Hejaz", single, !hasReverse,
+           let historical = hejazOverprint(stamp, country: country, db: db) { return historical }
         let reverse = hasReverse && single ? ReverseFeatures(stamp.reverseEvidence) : nil
         let restricted = StampVisualMatcher.Service.requiresRestriction(stamp)
         let service = single ? StampVisualMatcher.Service.recognized(stamp) : nil
@@ -604,9 +1473,14 @@ enum StampCatalog {
         let preference = single && reverse == nil ? reviewPreference(stamp) : nil
         var preferred = Set<String>()
         var hasSparseChoice = false
+        let checkPair = single && reverse == nil && year != nil && !original.isEmpty
+            && ((original.allSatisfy(\.isNumber) && stamp.isBackOfBook == false && face.contains(" on "))
+                || (service == .semiPostal && service?.acceptsBase(original) == true && face.contains("+")))
+        var pairCount = 0
+        var supportedPair: String?
+        var originalPriceFits = false
         // Thousands of rows share the same denomination. Parse each spelling
         // only once per scan and keep the original text for display.
-        var originalPriceFits = false
         var normalizedValues = [String: String]()
         // Some surcharge rows list only the new price. Keep them distinct
         // from exact pairs, even if a dated event can identify the issue.
@@ -617,11 +1491,17 @@ enum StampCatalog {
         let donation = service == .semiPostal && parts.count == 2 ? parts[1] + "+" + parts[0] : nil
         let repeatedMark = overprint || (stamp.stampCategory.lowercased() == "occupation"
             && stamp.shortDesc.lowercased().contains("overprint"))
-        let repeatedPrice = repeatedMark && parts.count == 1 && !face.isEmpty ? face + " on " + face : nil
+        let repeatedPrice = parts.count == 1 && !face.isEmpty ? face + " on " + face : nil
         let fallback = photos != nil && year != nil ? SurchargeReview(parts) : nil
         let markWords = photos != nil && !restricted && overprint && year != nil
             ? words(stamp.variety).subtracting(["overprint", "overprinted", "surcharge", "surcharged",
                                                 "black", "red", "blue", "green", "violet", "dated"]) : []
+        let includeNewspapers = photos != nil && !restricted && overprint
+            && StampVisualMatcher.Service.reviewNewspapers(stamp, issuer: country.name, year: year)
+        let currency = country.name == britishMorocco ? moroccoCurrency(stamp) : nil
+        let office = single && !hasReverse && (country.name == britishMorocco || country.name == eastAfricaForces)
+            ? britishOfficeMark(stamp.textOnStamp) : nil
+        var officeRows = [StampVisualMatcher.Entry]()
         while true {
             let status = sqlite3_step(query)
             if status == SQLITE_DONE { break }
@@ -629,7 +1509,7 @@ enum StampCatalog {
             let value = field(0)
             let issued = field(4)
             let noSubject = sqlite3_column_type(query, 1) == SQLITE_NULL && sqlite3_column_type(query, 2) == SQLITE_NULL
-            if noSubject && !canReview && photos == nil && !addedPrint { continue }
+            if noSubject && !canReview && photos == nil && !addedPrint && !checkPair { continue }
             let oldPence = country.usesOldPence(year: issued)
             let cacheKey = (oldPence ? "d:" : "p:") + value
             let normalized = normalizedValues[cacheKey] ?? catalogDenomination(value, issuer: country.name, oldPence: oldPence)
@@ -637,7 +1517,17 @@ enum StampCatalog {
             let matchesFace = normalized == face
             var reviewOnly = false
             if !matchesFace && !face.isEmpty {
-                if normalized != donation && normalized != repeatedPrice && !(normalized == newPrice
+                // A numeral overprint can repeat a price without changing it.
+                // With no reported marking, compare a dated catalog surcharge
+                // only for review. Never treat it as the unsurcharged stamp.
+                if normalized == repeatedPrice && !repeatedMark {
+                    guard let year, issueYear(issued) == year,
+                          field(9).lowercased().contains("surcharg") else { continue }
+                    if field(3).trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == original {
+                        originalPriceFits = true
+                    }
+                    reviewOnly = true
+                } else if normalized != donation && normalized != repeatedPrice && !(normalized == newPrice
                         && ((service == .airPost && year != nil && issueYear(issued) == year)
                             || (field(1) + " " + field(9)).lowercased().contains("surcharg"))) {
                     guard let fallback, let year, let date = issueYear(issued), abs(date - year) <= 2,
@@ -651,17 +1541,26 @@ enum StampCatalog {
             if !reviewOnly && addedPrint && !original.isEmpty && field(3).trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == original {
                 originalPriceFits = true
             }
+            if checkPair, matchesFace, !field(3).contains("-"), !field(3).contains("–") {
+                // Count sparse and unpictured competitors too.
+                pairCount += 1
+            }
             if !matchesFace && photos == nil { continue }
             let name = field(1).trimmingCharacters(in: .whitespacesAndNewlines)
             let series = field(2).trimmingCharacters(in: .whitespacesAndNewlines)
             let number = field(3).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !number.isEmpty else { continue }
+            if let currency, !currency.accepts(number) { continue }
             // Sets can repeat an individual stamp's description and denomination.
             if single && (number.contains("-") || number.contains("–")) { continue }
             if let service, !service.accepts(number) { continue }
             if reviewOnly, service == nil, number.first?.isNumber != true { continue }
             let sparse = name.isEmpty && series.isEmpty
             let catalogYear = issueYear(issued)
+            if includeNewspapers, matchesFace, StampVisualMatcher.Service.newspaper.accepts(number),
+               let year, let catalogYear, abs(year - catalogYear) <= 12 {
+                reviewOnly = true
+            }
             // A general-issue guess can hide a marked semi-postal or service
             // stamp. Demand two words of the marking, exact price and a date.
             if service == nil, matchesFace, markWords.count >= 2, number.first?.isLetter == true,
@@ -680,6 +1579,15 @@ enum StampCatalog {
             let catalogEdge = edge(perf)
             let conflict = observed != nil && catalogEdge != nil && observed != catalogEdge
                 && observed != .rouletted && catalogEdge != .rouletted
+            if let office, matchesFace, let key = UInt32(exactly: sqlite3_column_int64(query, 11)),
+               (office == "agencies" && currency != nil || britishOfficeMark(name) == office ||
+                (office == "tangier" && country.name == britishMorocco && face.hasSuffix("d")
+                 && name.contains("Overprinted Type \"c\"") && number.count == 3 && number.hasPrefix("5"))) {
+                let item = ScottMatch.Candidate(number: number, description: name, year: issued,
+                                                denomination: value, perforation: perf)
+                officeRows.append(.init(key: key, candidate: item, year: catalogYear,
+                                        edgeConflict: conflict, color: field(7)))
+            }
             // A missing subject or an inferred issue date must not hide a matching design.
             // Preserve other varieties as competitors, even if they cannot be auto-selected.
             if photos != nil, service != nil || number.first?.isNumber == true || reviewOnly,
@@ -690,7 +1598,7 @@ enum StampCatalog {
                 photos?.append(.init(key: key, candidate: candidate, year: catalogYear,
                                      edgeConflict: conflict, incompletePrice: !matchesFace && !face.isEmpty,
                                      reviewOnly: reviewOnly,
-                                     color: field(7), variety: field(9)))
+                                     color: field(7), variety: field(9), series: series))
             }
             guard canMatchText, matchesFace, !noSubject || canReview else { continue }
             let subject = words(name).subtracting(excluded)
@@ -756,6 +1664,12 @@ enum StampCatalog {
             let positionMatch = position != nil && position == catalogPosition && sameYear
                 && !main.isEmpty && ordinary && (printedYears.isEmpty || printed)
             let compatible = !conflict && !gaugeConflict && !numberConflict && !portraitConflict && !positionConflict
+            if checkPair, pairCount == 1, sameYear, let year, compatible,
+               (service?.acceptsBase(number) ?? number.allSatisfy(\.isNumber)), number != original,
+               (service == .semiPostal || !main.isEmpty),
+               printedPair(face, stamp: stamp, label: name, issuer: country.name, year: year) {
+                supportedPair = number
+            }
             if positionMatch && compatible { score += 8 }
             if positionConflict { score -= 8 }
             let sameClass = ordinary || (single && official && number.hasPrefix("O") && number.count > 1
@@ -794,6 +1708,12 @@ enum StampCatalog {
             }
             matches.append(Ranked(candidate: item, score: score, strong: strong))
         }
+        if let office, let year,
+           let choice = officeChoice(officeRows, stamp: stamp, mark: office, year: year,
+                                     face: face, original: String(original), search: search) {
+            photos = nil
+            return choice
+        }
         matches.sort { $0.score != $1.score ? $0.score > $1.score : $0.candidate.number < $1.candidate.number }
         let choices = hasSparseChoice && review.count <= 5 ? review.values.sorted {
             $0.number.localizedStandardCompare($1.number) == .orderedAscending
@@ -820,7 +1740,11 @@ enum StampCatalog {
                     && !words(label).contains("bars")
             }))
         let protectPrint = reverse == nil && originalPriceFits && original != best.candidate.number.uppercased()
-        let recommended = best.strong && clear && !variantChange && !ambiguousPrint && !protectPrint
+        let uniquePair = pairCount == 1 && supportedPair == best.candidate.number && !originalPriceFits
+            && catalogFace(original, country: country, db: db).map {
+                !$0.isEmpty && $0 != face && !$0.contains("?")
+            } == true
+        let recommended = (best.strong || uniquePair) && clear && !variantChange && !ambiguousPrint && !protectPrint
             ? best.candidate.number : nil
         var candidates = distinct.prefix(5).map(\.candidate)
         if recommended == nil {
@@ -863,6 +1787,34 @@ enum StampCatalog {
 
     private static let gulfAgencies: Set<String> = ["Bahrain", "Kuwait", oman]
 
+    // British Morocco uses "c" for two currencies. Even the description,
+    // value, date and color of the Silver Jubilee pairs can be identical.
+    // Use the printed currency only to exclude incompatible catalog sections.
+    enum MoroccoCurrency {
+        case spanish, french, conflicting
+
+        func accepts(_ number: String) -> Bool {
+            guard let section = Int(number.prefix(while: \.isNumber)) else { return false }
+            switch self {
+            case .spanish: return (1..<200).contains(section)
+            case .french: return (400..<500).contains(section)
+            case .conflicting: return false
+            }
+        }
+    }
+
+    static func moroccoCurrency(_ stamp: StampIdentification) -> MoroccoCurrency? {
+        let text = (stamp.textOnStamp + " " + stamp.denomination)
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+        let units = Set(text.split { !$0.isLetter })
+        let spanish = !units.isDisjoint(with: ["centimo", "centimos", "peseta", "pesetas"])
+        let french = !units.isDisjoint(with: ["centime", "centimes", "franc", "francs"])
+        if spanish && french { return .conflicting }
+        if spanish { return .spanish }
+        if french { return .french }
+        return nil
+    }
+
     private static let francIssuers: Set<String> = [
         "France", "Monaco", "Luxembourg", "Belgium", "Somali Coast", "Chad", "Reunion", "Belgian Congo",
         "French Equatorial Africa", "French West Africa", "French Congo", "French Colonies", "French Guinea",
@@ -901,7 +1853,8 @@ enum StampCatalog {
     // A semi-postal value has a separate charity component. Accept a shared
     // trailing unit ("20 + 50 kopeks") but never add or swap the two numbers.
     private static func surtax(_ value: String, issuer: String) -> String? {
-        guard ["Russia", "Poland", "Iran (Persia until 1935)", "Austria"].contains(issuer) else { return nil }
+        guard ["Russia", "Poland", "Iran (Persia until 1935)", "Austria", "Laos",
+               "Denmark", "Sweden", "Norway"].contains(issuer) else { return nil }
         let pair = value.split(separator: "+", omittingEmptySubsequences: false)
         guard pair.count == 2 else { return nil }
         let first = pair[0].prefix(while: \.isNumber), second = pair[1].prefix(while: \.isNumber)
@@ -930,7 +1883,9 @@ enum StampCatalog {
                 ?? spaced.range(of: "on", options: .backwards) else { return nil }
         var left = spaced[..<split.lowerBound].trimmingCharacters(in: .whitespaces)
         var right = spaced[split.upperBound...].trimmingCharacters(in: .whitespaces)
-        guard right.first?.isNumber == true || (right.first == "." && right.dropFirst().first?.isNumber == true),
+        // Keep the original sign in the base, e.g. "3c on $1" or "45pe on £1".
+        let digits = right.first == "$" || right.first == "£" ? right.dropFirst().drop(while: \.isWhitespace) : right[...]
+        guard digits.first?.isNumber == true || (digits.first == "." && digits.dropFirst().first?.isNumber == true),
               left.contains(where: \.isNumber),
               !left.contains(" on "), !left.contains("+") || !right.contains("+") else { return nil }
         if left.last == "(", right.last == ")" {
@@ -945,7 +1900,11 @@ enum StampCatalog {
             left = repeated
             right.removeLast()
         }
-        guard !right.contains(")"), !left.hasSuffix("(") else { return nil }
+        // Falkland decimal surcharges can retain "2/-" or "2s" on the
+        // shilling base. Keep later decimal-on-decimal prices in new pence.
+        let shillingBase = issuer == "Falkland Islands"
+            && (right.contains("/-") || right.drop(while: { $0.isNumber || $0.isWhitespace }).first == "s")
+        guard !left.hasSuffix("("), !right.contains(")") || (shillingBase && right.hasSuffix(")")) else { return nil }
         func price(_ part: String, oldPence: Bool) -> String? {
             if part.contains("+") { return surtax(part.filter { !$0.isWhitespace }, issuer: issuer) }
             return denomination(part, issuer: issuer, oldPence: oldPence)
@@ -953,8 +1912,9 @@ enum StampCatalog {
         guard var amount = price(left, oldPence: oldPence) else { return nil }
         let sterling = gulfAgencies.contains(issuer)
             && ["a", "r", "np"].contains(amount.drop(while: { $0.isNumber || $0 == "." }))
-        guard var base = price(right, oldPence: oldPence || sterling),
+        guard var base = price(right, oldPence: oldPence || sterling || shillingBase),
               !amount.isEmpty, !base.isEmpty, !amount.contains(" on "), !base.contains(" on ") else { return nil }
+        if shillingBase, base.contains(")") { return nil }
         // Some Ceylon entries omit the repeated cents unit. Keep every sibling.
         if issuer == "Ceylon", amount.allSatisfy(\.isNumber), base.hasSuffix("c"),
            base.dropLast().allSatisfy(\.isNumber) { amount += "c" }
@@ -987,7 +1947,15 @@ enum StampCatalog {
     static func catalogDenomination(_ text: String, issuer: String, oldPence: Bool) -> String {
         if text.utf8.contains(32) {
             let fields = text.lowercased().split(whereSeparator: \.isWhitespace)
-            if fields.count == 3, ["of", "om", "ib", "0n", "in"].contains(fields[1]),
+            // A few Portuguese réis surcharges abbreviate "80r on 150r"
+            // as "80 on 150r". Infer only the omitted catalog unit. A scan
+            // with a missing price or unit still needs independent evidence.
+            if issuer == "Portugal", fields.count == 3, fields[1] == "on",
+               fields[0].allSatisfy(\.isNumber), fields[2].last == "r",
+               fields[2].count > 1, fields[2].dropLast().allSatisfy(\.isNumber) {
+                return "\(fields[0])r on \(fields[2])"
+            }
+            if fields.count == 3, ["of", "om", "ib", "0n", "in", "over"].contains(fields[1]),
                priceNumber(fields[0]) != nil, priceNumber(fields[2]) != nil {
                 return denomination("\(fields[0]) on \(fields[2])", issuer: issuer, oldPence: oldPence)
             }
@@ -1042,8 +2010,37 @@ enum StampCatalog {
         }
     }
 
+    // Inflation issues use both 5000b and 5,000b. Require a complete local
+    // unit and full groups of three. Decimal commas still follow the normal
+    // parser and an unqualified number is never expanded.
+    private static func groupedPrice(_ value: String, issuer: String) -> String? {
+        let digits = value.prefix { ($0.isASCII && $0.isNumber) || $0 == "," }
+        let groups = digits.split(separator: ",", omittingEmptySubsequences: false)
+        guard (2...4).contains(groups.count), (1...3).contains(groups[0].count),
+              groups[0].first != "0", groups.dropFirst().allSatisfy({ $0.count == 3 }) else { return nil }
+        var raw = value.dropFirst(digits.count)
+        if raw.last == "." { raw = raw.dropLast() }
+        let unit = postalUnit(raw, issuer: issuer) ?? String(raw)
+        switch (issuer, unit) {
+        case ("Bolivia", "b"), ("Venezuela", "b"), ("Brazil", "cr"), ("Peru", "i"),
+             ("Argentina", "p"), ("Chile", "p"), ("Colombia", "p"), ("Uruguay", "p"),
+             ("Yugoslavia", "d"), ("Turkey", "l"), ("Saudi Arabia", "pi"):
+            return groups.joined() + unit
+        default: return nil
+        }
+    }
+
     static func denomination(_ text: String, issuer: String, oldPence: Bool) -> String {
-        let folded = text.folding(options: .widthInsensitive, locale: Locale(identifier: "en_US_POSIX"))
+        var folded = text.folding(options: .widthInsensitive, locale: Locale(identifier: "en_US_POSIX"))
+        // The Saudi catalog mixes ¹/₈, 1/8 and ⅛. Preserve mixed-number
+        // boundaries while bringing superscripts and Arabic digits together.
+        if issuer == "Saudi Arabia", !folded.utf8.allSatisfy({ $0 < 128 }) {
+            folded = folded.map { character -> String in
+                if character == "⁄" { return "/" }
+                if let digit = character.wholeNumberValue, (0...9).contains(digit) { return String(digit) }
+                return String(character)
+            }.joined()
+        }
         let words = folded.lowercased().split(whereSeparator: \.isWhitespace)
         var value = words.joined()
         if ["unknown", "n/a", "none", "unspecified", "?"].contains(value) { return "" }
@@ -1054,9 +2051,30 @@ enum StampCatalog {
         }
         if value.contains("+"), let pair = surtax(value, issuer: issuer) { return pair }
         if oldPence, ["halfcrown", "half-crown", "halfacrown"].contains(value) { return "2sh6p" }
+        // Rarotonga issues repeat the pence in Māori. Compare the complete
+        // second reading, including the halfpenny, before accepting it.
+        if issuer == "Cook Islands", oldPence {
+            switch value {
+            case "taipene": return "1d"
+            case "taipeneeapa": return "1.5d"
+            case "ruapene": return "2d"
+            case "ruapeneeteapa": return "2.5d"
+            case "torupene": return "3d"
+            default: break
+            }
+        }
+        if oldPence, value.hasSuffix("/-"), let shillings = Int(value.dropLast(2)),
+           (1...20).contains(shillings), value == "\(shillings)/-" { return "\(shillings)sh" }
         if issuer == "Germany", let marks = germanMarks(value) { return marks }
         if issuer == "Switzerland", value.count > 3, value.hasSuffix("(c)"), value.dropLast(3).allSatisfy(\.isNumber) {
             return String(value.dropLast(3)) + "c"
+        }
+        if issuer == "Albania", value.hasSuffix("(fr.ar)") {
+            let price = value.dropLast("(fr.ar)".count)
+            let amount = price.prefix(while: \.isNumber)
+            if Int(amount) != nil, ["franc", "francs"].contains(price.dropFirst(amount.count)) {
+                return amount + "fr"
+            }
         }
         // Gemini sometimes repeats the amount in words, e.g. "25¢ (25 cents)".
         if value.last == ")", let open = text.firstIndex(of: "("), !text[open...].dropFirst().contains("(") {
@@ -1143,11 +2161,27 @@ enum StampCatalog {
         }
         // Preserve the whole part in "1 1/2d". Don't interpret "11/2" as "1 1/2".
         if value.contains("/") {
-            let mixed = words.count > 1 && words[0].allSatisfy(\.isNumber)
-            let fraction = mixed ? words.dropFirst().joined() : value
-            guard let glyph = ["1/2": "½", "1/4": "¼", "3/4": "¾"][String(fraction.prefix(3))],
+            // A hyphen can separate the whole number from the same fraction
+            // in the catalog, as in "1-1/2pi on 30pf".
+            var integer = ""
+            var fraction = value
+            if words.count > 1 && words[0].allSatisfy(\.isNumber) {
+                integer = String(words[0])
+                fraction = words.dropFirst().joined()
+            } else if let first = words.first, let dash = first.firstIndex(of: "-"),
+                      dash != first.startIndex, first[..<dash].allSatisfy(\.isNumber) {
+                integer = String(first[..<dash])
+                fraction = String(value.dropFirst(integer.count + 1))
+            }
+            let key = String(fraction.prefix(3))
+            let eighths = issuer == "Saudi Arabia" ? ["1/8": "⅛", "3/8": "⅜", "5/8": "⅝", "7/8": "⅞"][key] : nil
+            guard let glyph = eighths ?? ["1/2": "½", "1/4": "¼", "3/4": "¾"][key],
                   fraction.dropFirst(3).first?.isNumber != true else { return value }
-            value = (mixed ? String(words[0]) : "") + glyph + fraction.dropFirst(3)
+            value = integer + glyph + fraction.dropFirst(3)
+        }
+        if issuer == "Saudi Arabia" {
+            value = value.replacingOccurrences(of: "⅛", with: ".125").replacingOccurrences(of: "⅜", with: ".375")
+                .replacingOccurrences(of: "⅝", with: ".625").replacingOccurrences(of: "⅞", with: ".875")
         }
         if issuer == historicChina && value.hasPrefix("nt$") { value.removeFirst(2) }
         if let symbol = value.first, "$£¢¥₩".contains(symbol) {
@@ -1156,6 +2190,7 @@ enum StampCatalog {
         // The source uses decimal commas (3,5a) and thousands separators
         // (1,000r). Keep ambiguous groups of three digits intact.
         if let comma = value.firstIndex(of: ",") {
+            if let grouped = groupedPrice(value, issuer: issuer) { return grouped }
             let fraction = value[value.index(after: comma)...].prefix(while: \.isNumber)
             guard comma != value.startIndex, value[..<comma].allSatisfy(\.isNumber),
                   (1...2).contains(fraction.count), value.lastIndex(of: ",") == comma,
@@ -1173,7 +2208,8 @@ enum StampCatalog {
            italianIssuers.contains(issuer) || gulfAgencies.contains(issuer) || [
                "Germany", "Romania", "Hungary", "Indonesia", "India", "Pakistan", "Ceylon",
                "Sri Lanka", "Nepal", "Mauritius", "Burma (Myanmar)", "South Africa",
-               "Somalia", "Eritrea", "Haiti", "Portuguese Guinea"
+               "Somalia", "Eritrea", "Haiti", "Portuguese Guinea", "Bolivia", "Venezuela",
+               "Argentina", "Chile", "Colombia", "Uruguay", "Brazil", "Yugoslavia", "Turkey"
            ].contains(issuer) || francIssuers.contains(issuer) { return value }
         var amount = String(digits)
         if amount.first == "." { amount = "0" + amount }
@@ -1240,7 +2276,6 @@ enum StampCatalog {
             default: break
             }
         case "India" where unit == "as": return amount + "a"
-        case "Austria" where ["g", "groschen", "grosch"].contains(unit): return amount + "g"
         default: break
         }
         switch unit {
@@ -1262,6 +2297,8 @@ enum StampCatalog {
 
     static func gauge(_ text: String) -> ClosedRange<Double>? {
         let values = text.replacingOccurrences(of: " 1/2", with: ".5")
+            .replacingOccurrences(of: " 1/4", with: ".25")
+            .replacingOccurrences(of: " 3/4", with: ".75")
             .replacingOccurrences(of: "½", with: ".5")
             .replacingOccurrences(of: "¼", with: ".25")
             .replacingOccurrences(of: "¾", with: ".75")
@@ -1416,7 +2453,6 @@ private extension StampCatalog {
         case "morocco french protectorate", "morocco french morocco", "french offices in morocco",
              "french post offices in morocco": return "French Morocco"
         case "morocco spanish protectorate", "spanish protectorate in morocco": return "Spanish Morocco"
-        case "british post offices in morocco", "morocco agencies": return "British Offices in Morocco"
         case "german post offices in morocco": return "German Offices in Morocco"
         case "россия", "россииская федерация", "russian federation": return "Russia"
         case "украіна", "ukraina": return "Ukraine"
@@ -1464,6 +2500,13 @@ private extension StampCatalog {
 
     private static func observedFace(_ stamp: StampIdentification, country: Issuer) -> String {
         let face = denomination(stamp.denomination, issuer: country.name, oldPence: country.usesOldPence(year: stamp.year))
+        // The denomination field may contain only the new price. Require the
+        // old and new francs to be transcribed in both fields before expanding it.
+        if francIssuers.contains(country.name), face.hasSuffix("fr"), face.contains("."),
+           !face.contains(" on "), !face.contains("+"),
+           let pair = StampVisualMatcher.printedFrancPair(face, stamp: stamp) {
+            return pair
+        }
         // The original centesimi and the overprinted centesimi di corona
         // are separate prices. Require both in the legend before repeating one.
         if country.name == "Austria", italianOccupationDue(stamp), !face.contains(" on ") {
@@ -1549,10 +2592,18 @@ private extension StampCatalog {
             if ["np", "nayapaisa", "nayepaise", "nayapaise"].contains(unit) { return "np" }
             if ["pie", "pies"].contains(unit) { return "p" }
             if issuer != oman && ["fil", "fils"].contains(unit) { return "f" }
-        case "Cyprus":
-            if ["piastre", "piastres", "piaster", "piasters"].contains(unit) { return "pi" }
+        case "Saudi Arabia", "Hejaz":
+            if ["pi", "pia", "piastre", "piastres", "piaster", "piasters", "قرش", "قروش"].contains(unit) { return "pi" }
+        case "Cyprus", "Cilicia", "French Offices in Turkey", "German Offices in Turkey",
+             "Austrian Offices in the Turkish Empire", "British Offices in the Turkish Empire",
+             "Russian Offices in the Turkish Empire":
+            if ["pi", "pia", "piastre", "piastres", "piaster", "piasters"].contains(unit) { return "pi" }
             if ["para", "paras"].contains(unit) { return "pa" }
-            if ["mil", "mils"].contains(unit) { return "m" }
+            if issuer == "Cyprus", ["mil", "mils"].contains(unit) { return "m" }
+            if issuer == "German Offices in Turkey" {
+                if ["mark", "marks"].contains(unit) { return "m" }
+                if ["pfennig", "pfennige", "pfennigs", "pfg"].contains(unit) { return "pf" }
+            }
         case "Haiti":
             if ["g", "gourde", "gourdes"].contains(unit) { return "g" }
         case "Macau":
@@ -1560,13 +2611,22 @@ private extension StampCatalog {
             if ["r", "reis"].contains(unit) { return "r" }
         case "Straits Settlements":
             if ["anna", "annas"].contains(unit) { return "a" }
-        case "Cilicia":
-            if ["para", "paras"].contains(unit) { return "pa" }
         case "Lebanon":
             if ["piastre", "piastres", "piaster", "piasters"].contains(unit) { return "p" }
         case "Somaliland Protectorate":
             if ["rupee", "rupees", "rs"].contains(unit) { return "r" }
             if ["anna", "annas"].contains(unit) { return "a" }
+        case britishMorocco:
+            if ["centimo", "centimos", "centime", "centimes"].contains(unit) { return "c" }
+            if ["pe", "peseta", "pesetas", "pta", "ptas"].contains(unit) { return "pe" }
+        case "German Offices in Morocco":
+            if ["centimo", "centimos"].contains(unit) { return "c" }
+            if ["peseta", "pesetas", "pta", "ptas"].contains(unit) { return "p" }
+            if ["pfennig", "pfennige", "pfennigs", "pfg"].contains(unit) { return "pf" }
+            if ["mark", "marks"].contains(unit) { return "m" }
+        case "Panama":
+            if ["centesimo", "centesimos", "centesimodebalboa", "centesimosdebalboa"].contains(unit) { return "c" }
+            if ["balboa", "balboas"].contains(unit) { return "b" }
         case "French Morocco":
             if ["peseta", "pesetas", "pta", "ptas"].contains(unit) { return "p" }
             if ["centimo", "centimos"].contains(unit) { return "c" }
@@ -1616,9 +2676,15 @@ private extension StampCatalog {
             if unit == "fils" || unit == "fil" { return "f" }
             if ["dinar", "dinars"].contains(unit) { return "d" }
         case "Iran (Persia until 1935)":
+            // The catalog distinguishes Chahis (c) from the earlier s values,
+            // including surcharges where both occur on the same stamp.
+            if ["c", "chahi", "chahis"].contains(unit) { return "c" }
             if ["r", "rial", "rials"].contains(unit) { return "r" }
             if ["k", "kran", "krans", "qiran", "qirans"].contains(unit) { return "k" }
             if ["dinar", "dinars"].contains(unit) { return "d" }
+        case "Laos":
+            if ["k", "kip", "kips", "ກີບ", "₭"].contains(unit) { return "k" }
+            if ["pi", "piastre", "piastres", "piaster", "piasters"].contains(unit) { return "pi" }
         case "South Africa":
             if ["r", "rand", "rands", "zar"].contains(unit) { return "r" }
         case "Mauritius":
@@ -1640,6 +2706,7 @@ private extension StampCatalog {
             if ["naira", "nairas"].contains(unit) { return "n" }
             if ["kobo", "kobos"].contains(unit) { return "k" }
         case "Austria":
+            if ["g", "groschen", "grosch"].contains(unit) { return "g" }
             if ["centesimo", "centesimi", "centesimodicorona", "centesimidicorona"].contains(unit) { return "c" }
             if ["s", "sh", "schilling", "schillings"].contains(unit) { return "s" }
             if ["kreuzer", "kreuzers"].contains(unit) { return "kr" }
@@ -1654,6 +2721,7 @@ private extension StampCatalog {
             if ["brazilianreal", "brazilianreais", "brl"].contains(unit) { return "r" }
             if ["cruzeiro", "cruzeiros", "cr$"].contains(unit) { return "cr" }
         case "Peru":
+            if ["i", "inti", "intis"].contains(unit) { return "i" }
             if ["sol", "soles"].contains(unit) { return "s" }
             if ["dinero", "dineros"].contains(unit) { return "d" }
         case "Ecuador":
@@ -1673,6 +2741,10 @@ private extension StampCatalog {
             if ["m", "mk", "mark", "marks", "markka", "markkaa"].contains(unit) { return "m" }
             if ["penni", "pennia"].contains(unit) { return "p" }
         case "Germany", "German Democratic Republic":
+            if issuer == "Germany" {
+                if ["gr", "groschen", "grosch"].contains(unit) { return "gr" }
+                if ["kr", "kreuzer", "kreuzers"].contains(unit) { return "kr" }
+            }
             if ["m", "mark", "marks", "reichsmark", "rm", "dm", "deutschemark"].contains(unit) { return "m" }
             if ["pfennig", "pfennige", "reichspfennig", "reichspfennige", "rpf", "pfg", "pf"].contains(unit) { return "pf" }
         case "Italy", "Italian Social Republic", "Vatican City", "San Marino":
@@ -1689,6 +2761,8 @@ private extension StampCatalog {
             if ["l", "leu", "lei", "ron"].contains(unit) { return "l" }
             if ["b", "ban", "bani"].contains(unit) { return "b" }
             if ["pa", "para", "parale"].contains(unit) { return "pa" }
+        case "Estonia":
+            if ["m", "mk", "mark", "marks", "marka"].contains(unit) { return "m" }
         case "Poland":
             if ["heller", "hellers"].contains(unit) { return "h" }
             if ["m", "mk", "mark", "marks", "marka", "marki", "marek"].contains(unit) { return "m" }
@@ -1722,9 +2796,17 @@ private extension StampCatalog {
             if ["h", "uah", "грн", "hryvnia", "hryvnias", "гривня", "гривні", "гривень"].contains(unit) { return "h" }
             if ["k", "коп", "kopiyka", "копіика", "копіики", "копіиок"].contains(unit) { return "k" }
         case "Albania":
+            if ["fr.ar", "fr·ar", "frar"].contains(unit) { return "fr" }
+            if ["f", "frank", "franka"].contains(unit) { return "f" }
             if ["l", "lek", "leke"].contains(unit) { return "l" }
-            if ["q", "qindar", "qindarka"].contains(unit) { return "q" }
+            if ["q", "qind", "qindar", "qindarka"].contains(unit) { return "q" }
         case "Serbia", "Yugoslavia":
+            // Local provisionals on Hungarian and Bosnian stamps.
+            if issuer == "Yugoslavia" {
+                if ["f", "filler", "fillers"].contains(unit) { return "f" }
+                if ["k", "kruna", "krune", "krone", "kronen"].contains(unit) { return "k" }
+                if ["h", "heller", "hellers"].contains(unit) { return "h" }
+            }
             if ["d", "din", "dinar", "dinara", "dinars", "дин", "динар", "динара"].contains(unit) { return "d" }
             if ["p", "para", "пара"].contains(unit) { return "p" }
         case "Netherlands":

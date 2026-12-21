@@ -347,11 +347,13 @@ private struct SeparatorStampPreview: View {
 
         do {
             let match = try await GeminiStampIdentifier().identify(obverse: stamp.image, reverse: nil)
+            async let framed = match.framingSingleStamp(in: stamp.image)
             try await $scanPhase.confirmIdentification(title: match.identification.displayTitle)
-            review = IdentificationReview(result: IdentificationResult(
-                identification: match.identification,
-                rawResponse: match.rawResponse
-            ))
+            let prepared = await framed
+            try Task.checkCancellation()
+            review = IdentificationReview(result: prepared.hasMultipleIdentifications
+                ? IdentificationResult(identification: prepared.identification, rawResponse: prepared.rawResponse)
+                : prepared)
         } catch {
             guard !Task.isCancelled else { return }
             scanPhase = .failed

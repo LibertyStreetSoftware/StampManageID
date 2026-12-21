@@ -137,9 +137,10 @@ struct CenteringAnalyzerView: View {
 
     private static func catalogString(from identification: StampIdentification?) -> String {
         guard let id = identification else { return "" }
-        if let scott = id.scottNumber?.trimmingCharacters(in: .whitespacesAndNewlines), !scott.isEmpty {
+        let scott = ScottConfidence.clean(id.scottNumber)
+        if !scott.isEmpty {
             let base = scott.lowercased().contains("scott") ? scott : "Scott #\(scott)"
-            return base.hasSuffix("?") || base.lowercased().contains("est") ? base : "Est. \(base) ?"
+            return base.lowercased().contains("est") ? base : "Est. \(base)"
         }
         if let michel = id.michelNumber?.trimmingCharacters(in: .whitespacesAndNewlines), !michel.isEmpty {
             return michel.lowercased().contains("michel") ? michel : "Michel #\(michel)"

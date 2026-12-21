@@ -123,7 +123,7 @@ struct StampShareImageConfiguration {
         let base = cleanCatalogLabel
         guard !base.isEmpty else { return "" }
         if catalogIsEstimated && !base.hasSuffix("?") && !base.lowercased().contains("est") {
-            return "Est. \(base) ?"
+            return catalogSystem == .scott ? "Est. \(base)" : "Est. \(base) ?"
         }
         return base
     }
@@ -948,7 +948,7 @@ struct StampShareImageSheet: View {
         _compactConditionLine = State(initialValue: Self.defaultCompactConditionLine(for: identification))
         _compactDetailLine = State(initialValue: Self.defaultCompactDetailLine(for: identification))
 
-        let scott = identification.scottNumber?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let scott = ScottConfidence.clean(identification.scottNumber)
         let michel = identification.michelNumber?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let gibbons = identification.gibbonsNumber?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !scott.isEmpty {

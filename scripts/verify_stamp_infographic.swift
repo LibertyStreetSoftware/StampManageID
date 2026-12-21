@@ -63,6 +63,38 @@ enum VerifyStampInfographic {
         let key = "StampInfographicTest.\(UUID().uuidString)"
         let preferences = UserDefaults(suiteName: key)!
         defer { preferences.removePersistentDomain(forName: key) }
+        // The title prompt is UI only. Upgrading a remembered sample must
+        // produce the same caption, preview and PNG as an untouched title.
+        let untouched = InfographicOptions.load(from: preferences)
+        precondition(untouched.title.isEmpty && untouched.footer.isEmpty)
+        var expected = InfographicOptions()
+        expected.face = .georgia
+        expected.footer = "Collector's footer"
+        expected.hidden = [.price]
+        var old = expected
+        old.title = "  Title goes here\n"
+        preferences.set(try JSONEncoder().encode(old), forKey: "stampInfographic.options.v1")
+        let upgraded = InfographicOptions.load(from: preferences)
+        precondition(upgraded == expected && InfographicOptions.load(from: preferences) == expected)
+        let sample = InfographicSheet(stamps: [InfographicStamp(canada)], options: upgraded)
+        var control = InfographicSheet(stamps: sample.stamps, options: expected)
+        precondition(sample.caption == control.caption && sample.caption.hasSuffix(expected.footer))
+        let samplePreview = try await renderer.preview(sample)
+        let controlPreview = try await renderer.preview(control)
+        let samplePNG = try await renderer.png(sample)
+        let controlPNG = try await renderer.png(control)
+        precondition(samplePreview.size == controlPreview.size && samplePNG == controlPNG)
+        try samplePNG.write(to: out.appendingPathComponent("optional-title.png"))
+        control.options.title = "Canadian Wildlife"
+        let titledPreview = try await renderer.preview(control)
+        precondition(titledPreview.size.height > samplePreview.size.height && control.caption.hasPrefix("Canadian Wildlife"))
+        control.options.title = ""
+        control.options.save(to: preferences)
+        precondition(InfographicOptions.load(from: preferences) == expected)
+        preferences.removePersistentDomain(forName: key)
+        old.title = "My title goes here"
+        preferences.set(try JSONEncoder().encode(old), forKey: "stampInfographic.options.v1")
+        precondition(InfographicOptions.load(from: preferences) == old)
         sheet.options.save(to: preferences)
         precondition(InfographicOptions.load(from: preferences) == sheet.options)
         sheet.options.hideText = false

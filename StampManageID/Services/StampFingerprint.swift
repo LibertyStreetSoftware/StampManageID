@@ -114,13 +114,24 @@ enum StampFingerprint {
     }
 
     static func windows(_ image: Data, cropped: Bool = false) throws -> [Bits] {
+        try lineSamples(image, cropped: cropped).windows
+    }
+
+    // Reuse a small, evenly spaced set of crops for the first pass over the
+    // catalog. Keep the original alignment search for the shortlisted images.
+    static func lineSamples(_ image: Data, cropped: Bool = false) throws -> (windows: [Bits], previews: [Bits]) {
         let sums = try integral(image)
         var axes = [Axis]()
+        var centered = [Int](), shifted = [Int]()
         // Block tiles are already framed. Avoid searching all the background
         // offsets used for a camera shot four times in a row.
         for size in stride(from: cropped ? 92 : 76, through: 148, by: 8) {
             let radius = min(cropped ? 8 : 28, (side - size) / 2)
             for center in stride(from: 80 - (radius / 4) * 4, through: 80 + radius, by: 4) {
+                if !cropped {
+                    if center == 80 && [100, 124, 148].contains(size) { centered.append(axes.count) }
+                    if size == 116 && abs(center - 80) == 8 { shifted.append(axes.count) }
+                }
                 axes.append(Axis(center, size))
             }
         }
@@ -128,10 +139,16 @@ enum StampFingerprint {
         var result = [Bits]()
         result.reserveCapacity(axes.count * axes.count)
         for y in axes {
-            if Task.isCancelled { return [] }
+            if Task.isCancelled { return ([], []) }
             for x in axes { result.append(signature(sums, x, y, &cells)) }
         }
-        return result
+        var previews = [Bits]()
+        for positions in [centered, shifted] {
+            for y in positions {
+                for x in positions { previews.append(result[y * axes.count + x]) }
+            }
+        }
+        return (result, previews)
     }
 }
 
@@ -175,7 +192,79 @@ enum StampInk: Int {
         return expected
     }
 
-    fileprivate static func thumbnail(_ data: Data, side: Int = 72) -> [UInt8]? {
+    // Confirm a clear space between two groups of dark lettering. The printed
+    // design may be visible in this gap, so reject even a short dark dash.
+    static func confirmsMissingHyphen(_ data: Data) -> Bool {
+        let side = 240
+        guard let rgba = thumbnail(data, side: side) else { return false }
+        func ink(_ x: Int, _ y: Int, faint: Bool = false) -> Bool {
+            let offset = (y * side + x) * 4
+            let r = Int(rgba[offset]), g = Int(rgba[offset + 1]), b = Int(rgba[offset + 2])
+            let peak = max(r, g, b)
+            return peak <= (faint ? 155 : 110) && peak - min(r, g, b) <= (faint ? 52 : 40)
+        }
+        var runs = [Range<Int>]()
+        var first: Int?
+        for y in 140..<217 {
+            var count = 0
+            for x in 26..<214 where ink(x, y) { count += 1 }
+            if count >= 20 {
+                if first == nil { first = y }
+            } else if let start = first {
+                if y - start >= 12 { runs.append(start..<y) }
+                first = nil
+            }
+        }
+        guard runs.count == 1, let rows = runs.first, rows.count <= 25 else { return false }
+        let columns = (0..<side).map { x in rows.filter { ink(x, $0) }.count }
+        let h = rows.count
+        var gaps = [Range<Int>]()
+        first = nil
+        for x in 26..<214 {
+            if columns[x] <= 1 {
+                if first == nil { first = x }
+            } else if let start = first {
+                if x - start >= h * 3 / 4 { gaps.append(start..<x) }
+                first = nil
+            }
+        }
+        guard gaps.count == 1, let gap = gaps.first, (80...130).contains(gap.lowerBound + gap.count / 2),
+              gap.count <= h * 2 else { return false }
+        let left = columns[26..<gap.lowerBound]
+        let right = columns[gap.upperBound..<214]
+        // Both words must have several strong vertical strokes and a
+        // legible baseline. Ignore the horizontal rule below the type.
+        guard left.filter({ $0 >= h / 2 }).count >= 8, right.filter({ $0 >= h / 2 }).count >= 12 else { return false }
+        for y in rows.dropFirst(h / 5).dropLast(h / 4) {
+            var length = 0
+            for x in (gap.lowerBound + 2)..<(gap.upperBound - 2) {
+                length = ink(x, y, faint: true) ? length + 1 : 0
+                if length >= 5 { return false }
+            }
+        }
+        return true
+    }
+
+    // Two separated groups of three long strokes, flanking a vertical
+    // inscription. Many short hatch marks, a frame or a cancel do not count.
+    static func pairedTriples(in data: Data) -> Bool {
+        let side = 192
+        guard let pixels = thumbnail(data, side: side) else { return false }
+        var strokes = [Int]()
+        for x in 18..<174 {
+            var ink = 0
+            for y in 18..<174 {
+                let i = 4 * (side * y + x)
+                if max(pixels[i], pixels[i + 1], pixels[i + 2]) <= 78 { ink += 1 }
+            }
+            if ink >= 136, x - (strokes.last ?? 0) > 2 { strokes.append(x) }
+        }
+        guard strokes.count == 6, strokes[2] < 90, strokes[3] > 102,
+              (55...94).contains(strokes[3] - strokes[2]) else { return false }
+        return [0, 1, 3, 4].allSatisfy { (4...7).contains(strokes[$0 + 1] - strokes[$0]) }
+    }
+
+    static func thumbnail(_ data: Data, side: Int = 72) -> [UInt8]? {
         let settings = [kCGImageSourceCreateThumbnailFromImageAlways: true,
                         kCGImageSourceCreateThumbnailWithTransform: true,
                         kCGImageSourceThumbnailMaxPixelSize: 2 * side] as CFDictionary
@@ -195,6 +284,81 @@ enum StampInk: Int {
         }
         guard ok else { return nil }
         return rgba
+    }
+
+    // Check for a short, solid strike across a value on pale paper. Avoid
+    // border lines, mounts and isolated text strokes. The caller must first
+    // establish the design, new price and a catalogued surcharge.
+    static func hasValueBar(in data: Data) -> Bool {
+        let side = 160
+        guard let pixels = thumbnail(data, side: side) else { return false }
+        func dark(_ x: Int, _ y: Int) -> Bool {
+            let i = (y * side + x) * 4
+            return max(pixels[i], pixels[i + 1], pixels[i + 2]) < 105
+        }
+        func pale(_ x: Int, _ y: Int) -> Bool {
+            let i = (y * side + x) * 4
+            return min(pixels[i], pixels[i + 1], pixels[i + 2]) > 160
+        }
+        for y in 10..<(side - 10) {
+            var x = 4
+            while x < side - 4 {
+                guard dark(x, y) else { x += 1; continue }
+                let start = x
+                while x < side - 4 && dark(x, y) { x += 1 }
+                let width = x - start
+                guard (11...34).contains(width), start > 5, x < side - 5,
+                      pale(start - 2, y), pale(x + 1, y) else { continue }
+                // Demand thickness and contrast on both sides. Stems of
+                // crossed digits can interrupt either strip of light paper.
+                let run = start..<x
+                guard run.filter({ dark($0, y + 1) }).count * 5 >= width * 4 else { continue }
+                if run.filter({ pale($0, y - 4) && pale($0, y + 5) }).count * 2 >= width {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    // Additional checks for a shortlisted marking. Sample only the interior,
+    // where the dark mount and light perforation edges cannot mimic lettering.
+    // A pattern can corroborate a transcription, never identify an issue alone.
+    enum MarkPattern { case redSides, redLines, darkRising, darkFalling }
+    static func supports(_ pattern: MarkPattern, in data: Data) -> Bool {
+        guard let pixels = thumbnail(data) else { return false }
+        var left = 0, right = 0, middle = 0, rows = [Int](repeating: 0, count: 8)
+        var dark = 0, rising = 0, falling = 0
+        for y in 8..<64 {
+            for x in 8..<64 {
+                let offset = (y * 72 + x) * 4
+                let r = Int(pixels[offset]), g = Int(pixels[offset + 1]), b = Int(pixels[offset + 2])
+                if r >= 80, r - max(g, b) >= 50, abs(g - b) < 45 {
+                    if x < 24 { left += 1 }
+                    else if x >= 48 { right += 1 }
+                    else { middle += 1 }
+                    rows[y / 9] += 1
+                }
+                if max(r, g, b) < 100 {
+                    dark += 1
+                    if abs(x + y - 71) <= 8 { rising += 1 }
+                    if abs(x - y) <= 8 { falling += 1 }
+                }
+            }
+        }
+        let red = left + middle + right
+        switch pattern {
+        case .redSides:
+            return min(left, right) >= 12 && middle * 5 < red && red < 300
+                && rows[2...5].reduce(0, +) * 4 >= red * 3
+        case .redLines:
+            return (120...850).contains(red) && min(left, right) >= 20 && middle >= 50
+                && rows.filter({ $0 >= 15 }).count >= 4
+        case .darkRising:
+            return red > 1000 && dark >= 35 && rising * 4 >= dark * 3
+        case .darkFalling:
+            return red < 15 && dark >= 70 && falling * 5 >= dark * 3
+        }
     }
 
     // Look for a minority red ink in a continuous band over a blue design.
@@ -224,7 +388,7 @@ enum StampInk: Int {
 
     // Confirm a reported red inscription on a neutral or cool design. This
     // measures ink placement only, and cannot establish what the text says.
-    static func hasRedLettering(_ data: Data) -> Bool {
+    static func hasRedLettering(_ data: Data, multiline: Bool = false) -> Bool {
         let side = 192
         guard let rgba = thumbnail(data, side: side) else { return false }
         // Ignore the edges. In each three-pixel strip, track how widely
@@ -251,9 +415,12 @@ enum StampInk: Int {
             }
         }
         let red = rows.reduce(0, +)
-        guard (140...1900).contains(red), redHue * 2 > red, warm <= red,
+        // Multiline provisional inscriptions occupy more of the base design.
+        // Keep the original limits for single and double lines.
+        let area = multiline ? 300...3000 : 140...1900
+        guard area.contains(red), redHue * 2 > red, warm <= red,
               base >= max(red * 3, 2000) else { return false }
-        // Look for one or two lines of separated strokes. Solid bars,
+        // Look for lines of separated strokes. Solid bars,
         // isolated spots and scattered cancellation ink are insufficient.
         var lineCount = 0, lettering = 0, y = 0
         while y < rows.count {
@@ -272,7 +439,7 @@ enum StampInk: Int {
             lineCount += 1
             lettering += count
         }
-        return lineCount <= 2 && lettering * 3 >= red * 2
+        return (multiline ? (3...5).contains(lineCount) : lineCount <= 2) && lettering * 3 >= red * 2
     }
 
     // Shared designs can have the same red surcharge, date and event but a
@@ -529,7 +696,7 @@ enum EdgeCycles {
 /// A small, scale-independent signature of an added line of type or of dark
 /// bars across a printed value. Shared by the catalog builder and front scans.
 struct SurchargePrint {
-    enum Kind: UInt8 { case redType = 1, darkBars, overprint }
+    enum Kind: UInt8 { case redType = 1, darkBars, overprint, darkType }
     let kind: Kind
     let top: Int
     let bottom: Int
@@ -664,7 +831,95 @@ struct SurchargePrint {
 
     private static let size = 256
     static func measure(_ data: Data) -> Self? {
-        measureSurcharge(data) ?? measureOverprint(data)
+        measureSurcharge(data) ?? measureOverprint(data) ?? darkType(data)
+    }
+
+    // Some surcharges sit entirely inside the design, away from the value
+    // bands. Locate the colored frame independently of the black lettering.
+    // Use the same 48 bytes as the older masks, at 24 by 16 cells.
+    static func darkType(_ data: Data) -> Self? {
+        let side = 192
+        guard let rgba = StampInk.thumbnail(data, side: side) else { return nil }
+        var xs = [Int](repeating: 0, count: side), ys = xs, colored = 0
+        var dark = [Int]()
+        for k in 0..<(side * side) {
+            let r = Int(rgba[k*4]), g = Int(rgba[k*4+1]), b = Int(rgba[k*4+2])
+            let high = max(r, g, b), chroma = high - min(r, g, b)
+            if chroma >= 42 && high >= 105 {
+                xs[k % side] += 1
+                ys[k / side] += 1
+                colored += 1
+            } else if high <= 105 && chroma <= 32 {
+                dark.append(k)
+            }
+        }
+        guard colored >= side * side / 8 else { return nil }
+        func trim(_ bins: [Int]) -> Int {
+            var sum = 0
+            for i in bins.indices {
+                sum += bins[i]
+                if sum > colored / 100 { return i }
+            }
+            return side
+        }
+        let x0 = trim(xs), y0 = trim(ys)
+        let w = side - trim(xs.reversed()) - x0, h = side - trim(ys.reversed()) - y0
+        guard min(w, h) >= side * 2 / 3 else { return nil }
+        var cells = [Int](repeating: 0, count: 384)
+        for k in dark {
+            let x = k % side - x0, y = k / side - y0
+            guard x >= 0, y >= 0, x < w, y < h else { continue }
+            cells[(y * 16 / h) * 24 + x * 24 / w] += 1
+        }
+        var mask = [UInt8](repeating: 0, count: 48)
+        var top = 16, bottom = 0, count = 0
+        for i in cells.indices where cells[i] * 384 * 5 >= w * h {
+            mask[i / 8] |= 1 << (i % 8)
+            top = min(top, i / 24)
+            bottom = max(bottom, i / 24)
+            count += 1
+        }
+        guard (8...85).contains(count), bottom > top else { return nil }
+        return Self(.darkType, top, bottom, mask)
+    }
+
+    // Compare only occupied cells. Matching areas of blank paper do not
+    // count as supporting evidence for either a bar or a numeral.
+    // Some scans include a dark mount at one side. Compare the interior
+    // type with up to one cell of displacement, without counting blank
+    // cells. This can confirm the presence of ink, never its denomination.
+    func hasSimilarType(in data: Data) -> Bool {
+        guard kind == .darkType, let scan = Self.darkType(data) else { return false }
+        func rows(_ bytes: [UInt8]) -> [Int] {
+            stride(from: 0, to: bytes.count, by: 3).map { i in
+                (Int(bytes[i]) | Int(bytes[i+1]) << 8 | Int(bytes[i+2]) << 16) & 0x3ffffc
+            }
+        }
+        let lhs = rows(mask), rhs = rows(scan.mask)
+        let a = lhs.reduce(0) { $0 + $1.nonzeroBitCount }
+        let b = rhs.reduce(0) { $0 + $1.nonzeroBitCount }
+        guard min(a, b) >= 16, max(a, b) <= 2 * min(a, b) else { return false }
+        for dy in -1...1 {
+            for dx in -1...1 {
+                var common = 0
+                for i in lhs.indices where rhs.indices.contains(i + dy) {
+                    common += ((lhs[i] << dx) & rhs[i + dy]).nonzeroBitCount
+                }
+                if 3 * common >= 2 * min(a, b), 2 * common >= max(a, b) { return true }
+            }
+        }
+        return false
+    }
+
+    func agreesWithDarkInk(in front: Data) -> Bool {
+        guard kind == .darkBars || kind == .darkType,
+              let scan = kind == .darkType ? Self.darkType(front) : Self.measureSurcharge(front),
+              scan.kind == kind else { return false }
+        let printed = mask.reduce(0) { $0 + $1.nonzeroBitCount }
+        let seen = scan.mask.reduce(0) { $0 + $1.nonzeroBitCount }
+        let shared = (printed + seen - distance(to: scan)) / 2
+        return min(printed, seen) >= 8 && max(printed, seen) <= 90
+            && shared * 4 >= min(printed, seen) * 3 && shared * 3 >= max(printed, seen)
     }
 
     private static func measureSurcharge(_ data: Data) -> Self? {
@@ -785,5 +1040,48 @@ struct SurchargePrint {
             mask[i / 8] |= 1 << (i % 8)
         }
         return Self(.redType, (start - y0) * 255 / height, (end - y0) * 255 / height, mask)
+    }
+}
+
+extension StampInk {
+    enum DiagonalInk: String { case black, red }
+
+    // A dark base or a reddish design can fill the frame. Require a narrow
+    // rising band of the claimed ink across several sections of the stamp.
+    // Neither an isolated postmark nor the absence of red establishes black.
+    static func risingInk(in data: Data) -> DiagonalInk? {
+        let side = 144
+        guard let pixels = thumbnail(data, side: side) else { return nil }
+        struct Band {
+            var total = 0, diagonal = 0
+            var sections = [Int](repeating: 0, count: 8)
+            mutating func count(_ x: Int, _ y: Int) {
+                total += 1
+                if abs(x + y - 143) <= 18 {
+                    diagonal += 1
+                    sections[(x - 16) / 14] += 1
+                }
+            }
+            var concentrated: Bool {
+                (220...1500).contains(diagonal) && diagonal * 4 >= total * 3
+                    && sections.filter { $0 >= 18 }.count >= 5
+            }
+        }
+        var black = Band(), red = Band()
+        for y in 16..<128 {
+            for x in 16..<128 {
+                let offset = (y * side + x) * 4
+                let r = Int(pixels[offset]), g = Int(pixels[offset + 1]), b = Int(pixels[offset + 2])
+                let peak = max(r, g, b)
+                if peak < 112 && peak - min(r, g, b) < 32 {
+                    black.count(x, y)
+                } else if r > 110 && r - max(g, b) > 55 && abs(g - b) < 58 {
+                    red.count(x, y)
+                }
+            }
+        }
+        if black.concentrated && red.diagonal < 100 { return .black }
+        if red.concentrated && black.diagonal < 100 { return .red }
+        return nil
     }
 }

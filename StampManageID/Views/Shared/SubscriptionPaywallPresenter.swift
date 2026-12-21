@@ -6,7 +6,6 @@ import RevenueCatUI
 
 struct SubscriptionPaywallPresenter: ViewModifier {
     @EnvironmentObject private var appState: AppState
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Binding var isPresented: Bool
     @State private var isSheetPresented = false
     #if canImport(RevenueCatUI)
@@ -30,8 +29,11 @@ struct SubscriptionPaywallPresenter: ViewModifier {
                     await appState.refreshSubscriptionStatus()
                 }
             }) {
-                paywallContent
-                    .paywallSheetSizing(isRegularWidth: horizontalSizeClass == .regular)
+                if #available(iOS 18.0, *) {
+                    paywallContent.presentationSizing(.form)
+                } else {
+                    paywallContent.presentationDetents([.large])
+                }
             }
     }
 
@@ -81,22 +83,3 @@ extension View {
         modifier(SubscriptionPaywallPresenter(isPresented: isPresented))
     }
 }
-private extension View {
-    @ViewBuilder
-    func paywallSheetSizing(isRegularWidth: Bool) -> some View {
-        if isRegularWidth {
-            if #available(iOS 18.0, *) {
-                self
-                    .frame(width: 560, height: 780)
-                    .presentationSizing(.fitted)
-            } else {
-                self
-                    .presentationDetents([.height(780)])
-            }
-        } else {
-            self
-                .presentationDetents([.large])
-        }
-    }
-}
-

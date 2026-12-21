@@ -9,6 +9,7 @@ struct StampEditView: View {
 
     private let original: StampIdentification
     private let frontURL: URL?
+    private let frontImage: UIImage?
     private let initialDisplayValues: [String: String]
     private let allowsReversePhotoEditing: Bool
     private let onSave: (StampIdentification, StampReverseImageChange) -> Void
@@ -76,12 +77,14 @@ struct StampEditView: View {
     init(
         identification: StampIdentification,
         frontURL: URL? = nil,
+        frontImage: UIImage? = nil,
         reverseImage: UIImage?,
         allowsReversePhotoEditing: Bool = true,
         onSave: @escaping (StampIdentification, StampReverseImageChange) -> Void
     ) {
         self.original = identification
         self.frontURL = frontURL
+        self.frontImage = frontImage
         self.allowsReversePhotoEditing = allowsReversePhotoEditing
         self.onSave = onSave
 
@@ -193,19 +196,22 @@ struct StampEditView: View {
                 backgroundNotesSection
             }
             .navigationTitle("Edit Stamp")
-            .task(id: [country, year, denomination, designSubject, shortDesc, perforation, textOnStamp, format, String(isPostalStationery)]) {
+            .task(id: [country, year, denomination, designSubject, shortDesc, perforation, textOnStamp, format,
+                       color, variety, issuerType, stampCategory, plateNumber, String(isPostalStationery)]) {
                 let stamp = editedIdentification()
                 if let match = original.scottMatch, stamp.country == original.country,
                    stamp.year == original.year, stamp.denomination == original.denomination,
                    stamp.designSubject == original.designSubject, stamp.shortDesc == original.shortDesc,
                    stamp.perforation == original.perforation, stamp.textOnStamp == original.textOnStamp,
+                   stamp.color == original.color, stamp.variety == original.variety, stamp.issuerType == original.issuerType,
+                   stamp.stampCategory == original.stampCategory, stamp.plateNumber == original.plateNumber,
                    stamp.format == original.format, stamp.isPostalStationery == original.isPostalStationery {
                     scottMatch = match
                     return
                 }
                 scottMatch = nil
                 do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
-                let match = await StampCatalog.suggestions(for: stamp, frontURL: frontURL)
+                let match = await StampCatalog.suggestions(for: stamp, frontURL: frontURL, frontImage: frontImage)
                 if !Task.isCancelled { scottMatch = match }
             }
             .navigationBarTitleDisplayMode(.inline)

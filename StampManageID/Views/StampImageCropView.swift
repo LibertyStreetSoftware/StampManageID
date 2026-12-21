@@ -1,40 +1,103 @@
 import SwiftUI
 import UIKit
 
+private struct CropSelection {
+    let unitRect: CGRect
+
+    init(_ rect: CGRect, in frame: CGRect) {
+        unitRect = CGRect(
+            x: (rect.minX - frame.minX) / frame.width,
+            y: (rect.minY - frame.minY) / frame.height,
+            width: rect.width / frame.width,
+            height: rect.height / frame.height
+        )
+    }
+
+    func projected(in frame: CGRect) -> CGRect {
+        CGRect(x: frame.minX + unitRect.minX * frame.width,
+               y: frame.minY + unitRect.minY * frame.height,
+               width: unitRect.width * frame.width,
+               height: unitRect.height * frame.height).intersection(frame)
+    }
+}
+
 struct StampImageCropView: View {
     let image: UIImage
+    var automaticallyStraighten = false
     let onCancel: () -> Void
-    let onDone: (UIImage) -> Void
+    let onDone: (UIImage) throws -> Void
 
-    @State private var cropRect: CGRect = .zero
-    @State private var imageFrame: CGRect = .zero
+    @State private var automaticPreview: UIImage?
+    @State private var useOriginal = false
+    @State private var saveError: String?
+    @State private var selection: CropSelection?
     @State private var rotationAngle: Double = 0
-    @State private var hasInitializedCrop = false
+
+    private var workingImage: UIImage {
+        useOriginal ? image : (automaticPreview ?? image)
+    }
 
     var body: some View {
+        Group {
+            if automaticallyStraighten && automaticPreview == nil {
+                ZStack {
+                    Color.black.ignoresSafeArea()
+                    VStack(spacing: 24) {
+                        ProgressView("Straighten and Crop")
+                            .tint(.white)
+                            .foregroundStyle(.white)
+                        cropHeaderButton(title: "Cancel", tint: .white, action: onCancel)
+                    }
+                }
+                .task {
+                    let preview = await StampImageEditor.straightenAndCrop(image)
+                    guard !Task.isCancelled else { return }
+                    automaticPreview = preview
+                }
+            } else {
+                editor
+            }
+        }
+        .alert("Could Not Complete Action", isPresented: Binding(
+            get: { saveError != nil },
+            set: { if !$0 { saveError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(saveError ?? "")
+        }
+    }
+
+    private var editor: some View {
         GeometryReader { proxy in
             let safeArea = proxy.safeAreaInsets
-            let imageArea = CGRect(
+            let panels = proxy.stampPhotoPanels
+            let controlArea = panels?.controls ?? CGRect(origin: .zero, size: proxy.size)
+            let imageArea = panels?.photo.insetBy(dx: 20, dy: 20) ?? CGRect(
                 x: 16,
                 y: safeArea.top + 70,
                 width: max(proxy.size.width - 32, 1),
                 height: max(proxy.size.height - safeArea.top - safeArea.bottom - 210, 1)
             )
-            let displayImage = rotatedImage()
-            let displayFrame = fittedImageFrame(for: displayImage, in: imageArea)
+            let displayFrame = fittedImageFrame(in: imageArea)
+            let scale = displayFrame.width / rotatedSize.width
 
             ZStack {
                 Color.black.ignoresSafeArea()
 
-                Image(uiImage: displayImage)
+                // Rotate the preview live. Only render full-size pixels on Done.
+                Image(uiImage: workingImage)
                     .resizable()
-                    .scaledToFit()
-                    .frame(width: displayFrame.width, height: displayFrame.height)
+                    .frame(width: pixelSize.width * scale, height: pixelSize.height * scale)
+                    .rotationEffect(.degrees(rotationAngle))
                     .position(x: displayFrame.midX, y: displayFrame.midY)
 
                 if displayFrame.width > 1, displayFrame.height > 1 {
                     CropOverlay(
-                        cropRect: $cropRect,
+                        cropRect: Binding(
+                            get: { selection?.projected(in: displayFrame) ?? displayFrame },
+                            set: { selection = CropSelection($0, in: displayFrame) }
+                        ),
                         imageFrame: displayFrame,
                         aspectRatio: nil
                     )
@@ -49,12 +112,8 @@ struct StampImageCropView: View {
                         .padding(.horizontal, 20)
                         .padding(.bottom, safeArea.bottom + 18)
                 }
-            }
-            .onAppear {
-                updateImageFrame(displayFrame)
-            }
-            .onChange(of: displayFrame) { _, newFrame in
-                updateImageFrame(newFrame)
+                .frame(width: controlArea.width, height: controlArea.height)
+                .position(x: controlArea.midX, y: controlArea.midY)
             }
         }
     }
@@ -72,7 +131,11 @@ struct StampImageCropView: View {
 
                 cropHeaderButton(title: "Done", tint: .yellow) {
                     guard let croppedImage = croppedImage() else { return }
-                    onDone(croppedImage)
+                    do {
+                        try onDone(croppedImage)
+                    } catch {
+                        saveError = error.localizedDescription
+                    }
                 }
             }
         }
@@ -89,26 +152,45 @@ struct StampImageCropView: View {
             RotationScale(value: $rotationAngle, range: -45...45)
                 .frame(height: 64)
 
-            Button {
-                withAnimation(.snappy(duration: 0.2)) {
-                    rotationAngle = 0
-                }
-            } label: {
-                Text("RESET")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.yellow)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 8)
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .overlay {
-                        Capsule().stroke(Color.white.opacity(0.18), lineWidth: 1)
+            if let automaticPreview, rotationAngle == 0, selection == nil {
+                if automaticPreview === image {
+                    Text("No automatic changes. Adjust manually if needed.")
+                        .font(.subheadline)
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+                        .frame(minHeight: 44)
+                } else {
+                    cropControl(title: useOriginal ? "Auto Crop" : "Use Original") {
+                        useOriginal.toggle()
                     }
+                }
+            } else {
+                cropControl(title: "RESET") {
+                    withAnimation(.snappy(duration: 0.2)) {
+                        rotationAngle = 0
+                        selection = nil
+                    }
+                }
             }
-            .buttonStyle(.plain)
         }
     }
 
-    private func cropHeaderButton(title: String, tint: Color, action: @escaping () -> Void) -> some View {
+    private func cropControl(title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.yellow)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 8)
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay {
+                    Capsule().stroke(Color.white.opacity(0.18), lineWidth: 1)
+                }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func cropHeaderButton(title: LocalizedStringKey, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
                 .font(.headline.weight(.semibold))
@@ -134,14 +216,24 @@ struct StampImageCropView: View {
     }
 
     private var rotationAngleText: String {
-        let rounded = Int(rotationAngle.rounded())
-        return rounded > 0 ? "+\(rounded)" : "\(rounded)"
+        String(format: "%.1f°", locale: .current, rotationAngle)
     }
 
-    private func fittedImageFrame(for displayImage: UIImage, in rect: CGRect) -> CGRect {
-        guard displayImage.size.width > 0, displayImage.size.height > 0 else { return rect }
-        let scale = min(rect.width / displayImage.size.width, rect.height / displayImage.size.height)
-        let drawSize = CGSize(width: displayImage.size.width * scale, height: displayImage.size.height * scale)
+    private var pixelSize: CGSize {
+        CGSize(width: workingImage.size.width * workingImage.scale, height: workingImage.size.height * workingImage.scale)
+    }
+
+    private var rotatedSize: CGSize {
+        // Keep the entire rotated sheet of paper available, including corners
+        // that fall outside the unrotated photo's width or height.
+        let bounds = CGRect(origin: .zero, size: pixelSize)
+            .applying(CGAffineTransform(rotationAngle: rotationAngle * .pi / 180))
+        return CGSize(width: ceil(bounds.width), height: ceil(bounds.height))
+    }
+
+    private func fittedImageFrame(in rect: CGRect) -> CGRect {
+        let scale = min(rect.width / rotatedSize.width, rect.height / rotatedSize.height)
+        let drawSize = CGSize(width: rotatedSize.width * scale, height: rotatedSize.height * scale)
         return CGRect(
             x: rect.midX - drawSize.width / 2,
             y: rect.midY - drawSize.height / 2,
@@ -150,42 +242,24 @@ struct StampImageCropView: View {
         )
     }
 
-    private func updateImageFrame(_ frame: CGRect) {
-        guard frame.width > 1, frame.height > 1 else { return }
-        imageFrame = frame
-        if !hasInitializedCrop || !frame.contains(cropRect) {
-            cropRect = initialCropRect(in: frame)
-            hasInitializedCrop = true
-        }
-    }
-
-    private func initialCropRect(in frame: CGRect) -> CGRect {
-        let inset = min(frame.width, frame.height) * 0.08
-        return frame.insetBy(dx: inset, dy: inset)
-    }
-
-    private func rotatedImage() -> UIImage {
-        image.normalizedForCrop().rotatedForCrop(degrees: rotationAngle)
-    }
-
     private func croppedImage() -> UIImage? {
-        guard imageFrame.width > 1, imageFrame.height > 1 else { return nil }
-        let normalizedImage = rotatedImage()
-        guard let cgImage = normalizedImage.cgImage else { return nil }
-
-        let scaleX = normalizedImage.size.width / imageFrame.width
-        let scaleY = normalizedImage.size.height / imageFrame.height
-        let imageRelativeRect = cropRect.intersection(imageFrame)
-
-        let pixelRect = CGRect(
-            x: (imageRelativeRect.minX - imageFrame.minX) * scaleX,
-            y: (imageRelativeRect.minY - imageFrame.minY) * scaleY,
-            width: imageRelativeRect.width * scaleX,
-            height: imageRelativeRect.height * scaleY
-        ).integral.clamped(to: normalizedImage.size)
-
-        guard let cropped = cgImage.cropping(to: pixelRect) else { return nil }
-        return UIImage(cgImage: cropped, scale: 1, orientation: .up)
+        if rotationAngle == 0 && selection == nil { return workingImage }
+        let canvas = CGRect(origin: .zero, size: rotatedSize)
+        let crop = (selection?.projected(in: canvas) ?? canvas).integral.intersection(canvas)
+        guard !crop.isEmpty else { return nil }
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: crop.size, format: format).image { renderer in
+            let context = renderer.cgContext
+            context.setFillColor(UIColor.black.cgColor)
+            context.fill(CGRect(origin: .zero, size: crop.size))
+            context.translateBy(x: canvas.midX - crop.minX, y: canvas.midY - crop.minY)
+            context.rotate(by: rotationAngle * .pi / 180)
+            context.interpolationQuality = .high
+            workingImage.draw(in: CGRect(x: -pixelSize.width / 2, y: -pixelSize.height / 2,
+                                         width: pixelSize.width, height: pixelSize.height))
+        }
     }
 }
 
@@ -221,7 +295,7 @@ private struct RotationScale: View {
                 Circle()
                     .fill(Color.white)
                     .frame(width: 11, height: 11)
-                    .position(x: indicatorX + 16, y: 13)
+                    .position(x: indicatorX, y: 13)
             }
             .contentShape(Rectangle())
             .gesture(
@@ -320,6 +394,7 @@ private struct CropOverlay: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onChange(of: imageFrame) { dragStartRect = nil }
     }
 
     private var outsideMask: some View {
@@ -594,43 +669,5 @@ private extension CGRect {
         let x = movingPoint.x < fixedPoint.x ? fixedPoint.x - width : fixedPoint.x
         let y = movingPoint.y < fixedPoint.y ? fixedPoint.y - height : fixedPoint.y
         return CGRect(x: x, y: y, width: width, height: height)
-    }
-
-    func clamped(to size: CGSize) -> CGRect {
-        let x = max(0, min(origin.x, size.width))
-        let y = max(0, min(origin.y, size.height))
-        let width = max(1, min(width, size.width - x))
-        let height = max(1, min(height, size.height - y))
-        return CGRect(x: x, y: y, width: width, height: height)
-    }
-}
-
-private extension UIImage {
-    func normalizedForCrop() -> UIImage {
-        guard imageOrientation != .up else { return self }
-        let format = UIGraphicsImageRendererFormat.default()
-        format.scale = 1
-        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
-            draw(in: CGRect(origin: .zero, size: size))
-        }
-    }
-
-    func rotatedForCrop(degrees: Double) -> UIImage {
-        guard abs(degrees) > 0.01 else { return self }
-
-        let radians = CGFloat(degrees * .pi / 180)
-        let format = UIGraphicsImageRendererFormat.default()
-        format.scale = 1
-        return UIGraphicsImageRenderer(size: size, format: format).image { context in
-            let cgContext = context.cgContext
-            cgContext.translateBy(x: size.width / 2, y: size.height / 2)
-            cgContext.rotate(by: radians)
-            draw(in: CGRect(
-                x: -size.width / 2,
-                y: -size.height / 2,
-                width: size.width,
-                height: size.height
-            ))
-        }
     }
 }

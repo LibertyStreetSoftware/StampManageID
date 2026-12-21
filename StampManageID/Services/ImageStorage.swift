@@ -8,7 +8,7 @@ enum ImageStorage {
         let directory = try imagesDirectory()
         let filename = "\(name).jpg"
         let url = directory.appendingPathComponent(filename)
-        let data = try jpegData(for: image, maxDimension: storedImageMaxDimension, compressionQuality: 0.82)
+        let data = try storedJPEGData(for: image)
         try data.write(to: url, options: .atomic)
         return "\(imageDirectoryName)/\(filename)"
     }
@@ -30,15 +30,22 @@ enum ImageStorage {
     static func replaceImage(path: String, with image: UIImage) throws {
         guard !path.isEmpty else { return }
         let destinationURL = imageURL(for: path)
-        let data = try jpegData(for: image, maxDimension: storedImageMaxDimension, compressionQuality: 0.82)
+        let data = try storedJPEGData(for: image)
         try data.write(to: destinationURL, options: .atomic)
     }
 
+    static func storedJPEGData(for image: UIImage) throws -> Data {
+        try jpegData(for: image, maxDimension: storedImageMaxDimension, compressionQuality: 0.82)
+    }
+
     static func saveTemporaryJPEG(_ image: UIImage, maxDimension: CGFloat = segmentImageMaxDimension) throws -> URL {
+        try saveTemporaryJPEG(jpegData(for: image, maxDimension: maxDimension, compressionQuality: 0.8))
+    }
+
+    static func saveTemporaryJPEG(_ data: Data) throws -> URL {
         let directory = try temporarySegmentDirectory()
         let filename = "segment-\(UUID().uuidString).jpg"
         let url = directory.appendingPathComponent(filename)
-        let data = try jpegData(for: image, maxDimension: maxDimension, compressionQuality: 0.8)
         try data.write(to: url, options: .atomic)
         return url
     }

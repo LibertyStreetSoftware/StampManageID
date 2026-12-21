@@ -2,136 +2,139 @@ import SwiftUI
 
 struct MainTabView: View {
     @EnvironmentObject private var appState: AppState
+    @State private var scanDraft: StampScanDraft?
 
     var body: some View {
-        currentContent
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                Color.clear
-                    .frame(height: 136)
+        let locked = !appState.isIdentificationAccessAllowed
+        Group {
+            if #available(iOS 18.4, *) {
+                TabView(selection: selection) {
+                    Tab("Browse", systemImage: "rectangle.stack", value: AppTab.browse) {
+                        SavedListView()
+                    }
+                    Tab("Identify", systemImage: "viewfinder", value: AppTab.identification) {
+                        identification
+                    }
+                    .disabled(locked)
+                    Tab("Bulk Id", systemImage: "rectangle.stack.badge.plus", value: AppTab.bulkIdentification) {
+                        bulkIdentification
+                    }
+                    .disabled(locked)
+                    Tab("Reports", systemImage: "chart.bar", value: AppTab.reports) {
+                        ReportsView()
+                    }
+                }
+            } else {
+                TabView(selection: selection) {
+                    SavedListView()
+                        .tabItem { Label("Browse", systemImage: "rectangle.stack") }
+                        .tag(AppTab.browse)
+                    identification
+                        .tabItem { Label("Identify", systemImage: locked ? "lock" : "viewfinder") }
+                        .tag(AppTab.identification)
+                    bulkIdentification
+                        .tabItem { Label("Bulk Id", systemImage: locked ? "lock" : "rectangle.stack.badge.plus") }
+                        .tag(AppTab.bulkIdentification)
+                    ReportsView()
+                        .tabItem { Label("Reports", systemImage: "chart.bar") }
+                        .tag(AppTab.reports)
+                }
             }
-            .overlay(alignment: .bottom) {
-                StampTabBar(
-                    selection: $appState.selectedTab,
-                    isIdentificationAccessAllowed: appState.isIdentificationAccessAllowed
-                )
-                .ignoresSafeArea(edges: .bottom)
+        }
+        .onChange(of: appState.selectedCollectionID) { scanDraft = nil }
+        .onChange(of: appState.savedStampNavigationRequestID) { scanDraft = nil }
+    }
+
+    // Older tab bars don't support disabling individual tabs.
+    private var selection: Binding<AppTab> {
+        Binding {
+            appState.selectedTab == .settings ? .browse : appState.selectedTab
+        } set: { tab in
+            if tab == .identification || tab == .bulkIdentification {
+                guard appState.isIdentificationAccessAllowed else { return }
             }
-            .onChange(of: appState.selectedTab) { _, selectedTab in
-                if selectedTab == .identification {
-                    appState.resetIdentificationForNewCapture()
+            appState.selectedTab = tab
+        }
+    }
+
+    // Keep only the review photos when leaving the tab, never a live camera.
+    private var identification: some View {
+        ZStack {
+            if appState.selectedTab == .identification {
+                ScanView(draft: $scanDraft)
+            }
+        }
+    }
+
+    private var bulkIdentification: some View {
+        ZStack {
+            if appState.selectedTab == .bulkIdentification {
+                BulkIdentificationView()
+            }
+        }
+    }
+}
+
+// In tabletop mode the sidebar can float over the photo. Dismiss it on
+// selection, then restore the two columns when the fold changes direction.
+struct StampSplitNavigation {
+    var visibility: NavigationSplitViewVisibility = .all
+    var compactColumn: NavigationSplitViewColumn = .sidebar {
+        didSet {
+            if compactColumn == .sidebar { usedTabletopDetail = false }
+        }
+    }
+    private var isTabletop = false
+    private(set) var usedTabletopDetail = false
+
+    mutating func showDetail() {
+        compactColumn = .detail
+        if isTabletop {
+            usedTabletopDetail = true
+            visibility = .detailOnly
+        }
+    }
+
+    mutating func showSidebar() {
+        compactColumn = .sidebar
+        if isTabletop { visibility = .all }
+    }
+
+    mutating func updateTabletop(_ active: Bool) {
+        guard isTabletop != active else { return }
+        isTabletop = active
+        if active && compactColumn == .detail {
+            showDetail()
+        } else {
+            visibility = .all
+        }
+    }
+}
+
+extension View {
+    // A detail shown by hiding a floating sidebar may have no system Back
+    // button when it becomes the only column on the outer display.
+    func stampDetailNavigation(_ navigation: Binding<StampSplitNavigation>, compact: Bool, title: LocalizedStringKey) -> some View {
+        let needsBack = compact && navigation.wrappedValue.usedTabletopDetail
+        return navigationBarBackButtonHidden(needsBack)
+            .toolbar {
+                if needsBack {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button(title, systemImage: "chevron.backward") {
+                            navigation.wrappedValue.showSidebar()
+                        }
+                    }
                 }
             }
     }
 
-    @ViewBuilder
-    private var currentContent: some View {
-        switch appState.selectedTab {
-        case .browse:
-            SavedListView()
-        case .identification:
-            ScanView()
-        case .bulkIdentification:
-            BulkIdentificationView()
-        case .reports:
-            ReportsView()
-        case .settings:
-            SavedListView()
-        }
-    }
-}
-
-private struct StampTabBar: View {
-    @Binding var selection: AppTab
-    let isIdentificationAccessAllowed: Bool
-
-    private let tabs: [StampTabItem] = [
-        StampTabItem(tab: .browse, title: "Browse", systemImage: "rectangle.stack", selectedWidth: 110),
-        StampTabItem(tab: .identification, title: "Identify", systemImage: "viewfinder", selectedWidth: 110, requiresIdentificationAccess: true),
-        StampTabItem(tab: .bulkIdentification, title: "Bulk Id", systemImage: "rectangle.stack.badge.plus", selectedWidth: 110, requiresIdentificationAccess: true),
-        StampTabItem(tab: .reports, title: "Reports", systemImage: "chart.bar", selectedWidth: 110)
-    ]
-
-    var body: some View {
-        HStack(spacing: 6) {
-            ForEach(tabs) { item in
-                let isLocked = item.requiresIdentificationAccess && !isIdentificationAccessAllowed
-                Button {
-                    guard !isLocked else { return }
-                    selection = item.tab
-                } label: {
-                    StampTabButton(item: item, isSelected: selection == item.tab, isLocked: isLocked)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(item.title)
-                .disabled(isLocked)
+    func stampSplitNavigation(_ navigation: Binding<StampSplitNavigation>) -> some View {
+        navigationSplitViewStyle(.balanced)
+            .onGeometryChange(for: Bool.self) { proxy in
+                guard let panels = proxy.stampPhotoPanels else { return false }
+                return panels.photo.maxY <= panels.controls.minY
+            } action: { active in
+                navigation.wrappedValue.updateTabletop(active)
             }
-        }
-        .padding(6)
-        .frame(maxWidth: 430)
-        .background {
-            Capsule()
-                .fill(.regularMaterial)
-            Capsule()
-                .fill(Color(.systemBackground).opacity(0.86))
-        }
-        .clipShape(Capsule())
-        .overlay {
-            Capsule()
-                .stroke(Color.white.opacity(0.18), lineWidth: 1)
-        }
-        .shadow(color: .black.opacity(0.28), radius: 18, x: 0, y: 8)
-        .padding(.horizontal, 18)
-        .padding(.top, 8)
     }
-}
-
-private struct StampTabButton: View {
-    let item: StampTabItem
-    let isSelected: Bool
-    let isLocked: Bool
-
-    var body: some View {
-        VStack(spacing: 3) {
-            Image(systemName: item.systemImage)
-                .font(.system(size: 25, weight: .semibold))
-                .symbolRenderingMode(.hierarchical)
-                .frame(height: 28)
-
-            Text(item.title)
-                .font(.caption.weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .allowsTightening(true)
-                .frame(maxWidth: .infinity)
-        }
-        .foregroundStyle(foregroundColor)
-        .frame(width: isSelected ? item.selectedWidth : 70, height: 64)
-        .background {
-            if isSelected {
-                Capsule()
-                    .fill(Color.primary.opacity(0.14))
-            }
-        }
-        .contentShape(Capsule())
-        .opacity(isLocked ? 0.42 : 1)
-        .animation(.snappy(duration: 0.2), value: isSelected)
-    }
-
-    private var foregroundColor: Color {
-        if isLocked {
-            return .secondary
-        }
-
-        return isSelected ? .stampBlue : .primary
-    }
-}
-
-private struct StampTabItem: Identifiable {
-    let tab: AppTab
-    let title: LocalizedStringKey
-    let systemImage: String
-    let selectedWidth: CGFloat
-    var requiresIdentificationAccess = false
-
-    var id: AppTab { tab }
 }
