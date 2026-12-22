@@ -1,5 +1,9 @@
 import Foundation
 
+enum StampPhotoSide {
+    case front, back
+}
+
 struct StampRecord: Identifiable, Hashable {
     let id: Int
     let recordGUID: String
@@ -13,6 +17,10 @@ struct StampRecord: Identifiable, Hashable {
     let reverseImagePath: String
     let identification: StampIdentification
     let rawAIResponse: String
+
+    func imagePath(for side: StampPhotoSide) -> String {
+        side == .front ? obverseImagePath : reverseImagePath
+    }
 }
 
 // Keep the queue order independent of the collection's sort order. A review keeps

@@ -3,32 +3,6 @@ import PhotosUI
 import SwiftUI
 import UIKit
 
-struct CollectorToolsView: View {
-    let onBulkIdentify: ([UIImage]) -> Void
-
-    var body: some View {
-        List {
-            NavigationLink {
-                CenteringAnalyzerView()
-            } label: {
-                Label("Stamp Centering Tool", systemImage: "viewfinder")
-            }
-            NavigationLink {
-                PerforationGaugeView()
-            } label: {
-                Label("Perforation Gauge", systemImage: "ruler")
-            }
-            NavigationLink {
-                StampSeparatorView(onBulkIdentify: onBulkIdentify)
-            } label: {
-                Label("Stamp Separator", systemImage: "square.grid.2x2")
-            }
-        }
-        .navigationTitle("Collector Tools")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
 struct CenteringAnalyzerSheet: View {
     @Environment(\.dismiss) private var dismiss
     let sourceImage: UIImage?

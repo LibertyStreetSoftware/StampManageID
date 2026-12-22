@@ -658,10 +658,15 @@ final class StampDatabase {
         }
     }
 
-    func updateStampReverseImagePath(id: Int, reverseImagePath: String) throws {
+    func updateStampImagePath(id: Int, side: StampPhotoSide, previousPath: String, newPath: String) throws {
         try ensureOpen()
         let now = ISO8601DateFormatter().string(from: Date())
-        let sql = "UPDATE stamps SET reverse_image_path = ?, hinge_condition = NULL, updated_at = ? WHERE id = ?;"
+        let column = side == .front ? "obverse_image_path" : "reverse_image_path"
+        let clearHinge = side == .back ? ", hinge_condition = NULL" : ""
+        let sql = """
+        UPDATE stamps SET \(column) = ?\(clearHinge), updated_at = ?
+        WHERE id = ? AND COALESCE(\(column), '') = ?;
+        """
 
         var statement: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
@@ -670,13 +675,16 @@ final class StampDatabase {
         defer { sqlite3_finalize(statement) }
 
         var index: Int32 = 1
-        bind(reverseImagePath, to: statement, at: &index)
+        bind(newPath, to: statement, at: &index)
         bind(now, to: statement, at: &index)
         sqlite3_bind_int64(statement, index, sqlite3_int64(id))
+        index += 1
+        bind(previousPath, to: statement, at: &index)
 
         guard sqlite3_step(statement) == SQLITE_DONE else {
             throw StampDatabaseError.executeFailed(lastError)
         }
+        guard sqlite3_changes(db) == 1 else { throw CocoaError(.fileNoSuchFile) }
     }
 
     func updateHingeCondition(_ condition: HingeCondition, id: Int, reverseImagePath: String) throws {

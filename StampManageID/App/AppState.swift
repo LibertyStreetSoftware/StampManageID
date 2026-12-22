@@ -450,29 +450,29 @@ final class AppState: ObservableObject {
         refreshDailyStats()
     }
 
-    func updateReverseImage(for record: StampRecord, to image: UIImage) throws {
-        let previousReversePath = record.reverseImagePath
-        let imagePrefix = record.recordGUID.isEmpty ? UUID().uuidString : record.recordGUID
-        let savedPath: String
-
-        if previousReversePath.isEmpty {
-            savedPath = try ImageStorage.save(image, named: "\(imagePrefix)-reverse")
-        } else {
-            try ImageStorage.replaceImage(path: previousReversePath, with: image)
-            savedPath = previousReversePath
-        }
+    func updatePhoto(for record: StampRecord, side: StampPhotoSide, to image: UIImage?) throws {
+        let previousPath = record.imagePath(for: side)
+        let otherPath = record.imagePath(for: side == .front ? .back : .front)
+        let suffix = side == .front ? "obverse" : "reverse"
+        // Keep the old photo intact until the database accepts the replacement.
+        // ImageStorage returns an empty path for removal.
+        let savedPath = try ImageStorage.save(image, named: "\(UUID().uuidString)-\(suffix)")
 
         do {
-            try database.updateStampReverseImagePath(id: record.id, reverseImagePath: savedPath)
+            try database.updateStampImagePath(id: record.id, side: side, previousPath: previousPath, newPath: savedPath)
         } catch {
-            if previousReversePath.isEmpty {
-                ImageStorage.delete(path: savedPath)
-            }
+            ImageStorage.delete(path: savedPath)
             throw error
         }
 
+        if side == .back { hingeChecks[record.id] = nil }
+        if previousPath != otherPath {
+            ImageStorage.delete(path: previousPath)
+        }
         refreshSavedStamps()
-        checkHinge(for: record.id, path: savedPath, image: image)
+        if side == .back, let image {
+            checkHinge(for: record.id, path: savedPath, image: image)
+        }
     }
 
     // Let the check follow the saved stamp across navigation. Replacing a photo

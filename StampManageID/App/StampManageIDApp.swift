@@ -14,7 +14,7 @@ struct StampManageIDApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            StartupView()
                 .environmentObject(appState)
                 .task {
                     appState.prepareDatabase()

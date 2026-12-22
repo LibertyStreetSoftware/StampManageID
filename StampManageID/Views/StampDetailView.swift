@@ -28,10 +28,12 @@ struct StampDetailView: View {
     @State private var isShowingCenteringAnalyzer = false
     @State private var isShowingShareImageSheet = false
     @State private var isShowingEditSheet = false
-    @State private var isShowingReverseCamera = false
-    @State private var isShowingReversePhotoPicker = false
-    @State private var capturedReverseImage: UIImage?
-    @State private var reversePhotoPickerItem: PhotosPickerItem?
+    @State private var photoSourceTarget: StampImageActionTarget?
+    @State private var cameraTarget: StampImageActionTarget?
+    @State private var isShowingPhotoPicker = false
+    @State private var photoPickerTarget: StampImageActionTarget?
+    @State private var photoPendingRemoval: StampImageActionTarget?
+    @State private var photoPickerItem: PhotosPickerItem?
     @State private var imageRefreshID = UUID()
     @State private var topics: [String]
     @State private var topicPendingDeletion: String?
@@ -66,14 +68,11 @@ struct StampDetailView: View {
     var body: some View {
         let frontImage = obverseImage
         let backImage = reverseImage
+        let frontPhotoPrompt = frontImage == nil ? Text("Add a stamp image") : Text("Replace Front Photo")
+        let backPhotoPrompt = backImage == nil ? Text("Add a back photo") : Text("Replace Back Photo")
         StampPanelLayout(splitsWhenFlat: false, spacing: 14) { split in
             if !split { stampHeading }
-            HStack(alignment: .top, spacing: 12) {
-                detailImageButton(title: "Obverse", image: frontImage, path: record.obverseImagePath, fillsPanel: split)
-                if let backImage {
-                    detailImageButton(title: "Reverse", image: backImage, path: record.reverseImagePath, fillsPanel: split)
-                }
-            }
+            stampPhotos(frontImage: frontImage, backImage: backImage, fillsPanel: split)
         } controls: { split in
             if split { stampHeading }
 
@@ -209,44 +208,18 @@ struct StampDetailView: View {
                 if let nextID = adjacentRecordID(offset: 1) {
                     Button("Next stamp", systemImage: "chevron.down") { onSelectRecord(nextID) }
                 }
-                if backImage == nil {
-                    addBackPhotoMenu
+            }
+            // Put actions directly in the system overflow menu on compact toolbars.
+            if #available(iOS 27.0, *) {
+                ToolbarOverflowMenu {
+                    stampActions(hasBackPhoto: backImage != nil)
                 }
-
-                Menu {
-                    Button {
-                        isShowingEditSheet = true
-                    } label: {
-                        Label("Edit Stamp", systemImage: "pencil")
+            } else {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu("More Options", systemImage: "ellipsis.circle") {
+                        stampActions(hasBackPhoto: backImage != nil)
                     }
-
-                    Button {
-                        openGoogleSearch()
-                    } label: {
-                        Label("Search Google", systemImage: "magnifyingglass")
-                    }
-
-                    Button {
-                        isShowingShareImageSheet = true
-                    } label: {
-                        Label("Create Infographic", systemImage: "photo.on.rectangle")
-                    }
-
-                    Button {
-                        sharePDF()
-                    } label: {
-                        Label("Share PDF", systemImage: "square.and.arrow.up")
-                    }
-
-                    Divider()
-
-                    Button(role: .destructive) {
-                        isShowingDeleteConfirmation = true
-                    } label: {
-                        Label("Delete", systemImage: "trash")
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
+                    .menuOrder(.fixed)
                 }
             }
         }
@@ -281,35 +254,30 @@ struct StampDetailView: View {
             }
             .environmentObject(appState)
         }
-        .fullScreenCover(isPresented: $isShowingReverseCamera) {
+        .fullScreenCover(item: $cameraTarget) { target in
             ImagePicker(
                 source: .camera,
-                image: $capturedReverseImage,
+                image: Binding(get: { nil }, set: { image in
+                    if let image { updatePhoto(image, for: target) }
+                }),
                 saveCameraCapturesToPhotoLibrary: saveCameraCapturesToPhotoLibrary,
-                cameraSide: .back
+                cameraSide: target.side
             )
             .ignoresSafeArea()
         }
         .photosPicker(
-            isPresented: $isShowingReversePhotoPicker,
-            selection: $reversePhotoPickerItem,
+            isPresented: $isShowingPhotoPicker,
+            selection: $photoPickerItem,
             matching: .images
         )
-        .onChange(of: capturedReverseImage) { _, image in
-            guard let image else { return }
-            attachReverseImage(image)
-            capturedReverseImage = nil
-        }
-        .onChange(of: reversePhotoPickerItem) { _, item in
-            guard let item else { return }
-            let stampID = record.id
+        .onChange(of: photoPickerItem) { _, item in
+            guard let item, let target = photoPickerTarget else { return }
             Task {
                 let data = try? await item.loadTransferable(type: Data.self)
-                guard reversePhotoPickerItem == item else { return }
-                reversePhotoPickerItem = nil
-                guard record.id == stampID else { return }
+                guard photoPickerItem == item, photoPickerTarget?.id == target.id else { return }
+                photoPickerItem = nil
                 if let data, let image = UIImage(data: data) {
-                    attachReverseImage(image)
+                    updatePhoto(image, for: target)
                 } else {
                     errorMessage = CocoaError(.fileReadCorruptFile).localizedDescription
                 }
@@ -348,6 +316,37 @@ struct StampDetailView: View {
         }
         .overlay {
             imageActionOverlay
+        }
+        .alert(
+            photoSourceTarget?.side == .back ? backPhotoPrompt : frontPhotoPrompt,
+            isPresented: Binding(
+                get: { photoSourceTarget != nil },
+                set: { if !$0 { photoSourceTarget = nil } }
+            ),
+            presenting: photoSourceTarget
+        ) { target in
+            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                Button("Take Photo") { takePhoto(for: target) }
+            }
+            Button("Choose From Photos") { choosePhoto(for: target) }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert(
+            photoPendingRemoval?.side == .front ? Text("Remove this front photo?") : Text("Remove this back photo?"),
+            isPresented: Binding(
+                get: { photoPendingRemoval != nil },
+                set: { if !$0 { photoPendingRemoval = nil } }
+            ),
+            presenting: photoPendingRemoval
+        ) { target in
+            Button(role: .destructive) {
+                updatePhoto(nil, for: target)
+            } label: {
+                if target.side == .front { Text("Remove Front Photo") } else { Text("Remove Back Photo") }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Only this photo will be removed. The stamp will stay in your collection.")
         }
         .confirmationDialog(
             "Delete this stamp?",
@@ -468,31 +467,34 @@ struct StampDetailView: View {
             imageActionButton(title: "Crop", systemImage: "crop") {
                 openCropEditor()
             }
-            if target.path == record.obverseImagePath {
-                imageActionButton(title: "Grade Centering", systemImage: "viewfinder") {
-                    imageActionMenuTarget = nil
-                    isShowingCenteringAnalyzer = true
-                }
+            imageActionButton(title: "Replace", systemImage: "arrow.triangle.2.circlepath") {
+                imageActionMenuTarget = nil
+                photoSourceTarget = target
+            }
+            imageActionButton(title: "Delete", systemImage: "trash", role: .destructive) {
+                imageActionMenuTarget = nil
+                photoPendingRemoval = target
             }
         }
     }
 
-    private func imageActionButton(title: LocalizedStringKey, systemImage: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    private func imageActionButton(
+        title: LocalizedStringKey, systemImage: String, role: ButtonRole? = nil, action: @escaping () -> Void
+    ) -> some View {
+        Button(role: role, action: action) {
             HStack(spacing: 14) {
                 Image(systemName: systemImage)
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(.white)
                     .frame(width: 28)
 
                 Text(title)
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(.white)
                     .multilineTextAlignment(.leading)
                     .minimumScaleFactor(0.82)
 
                 Spacer(minLength: 0)
             }
+            .foregroundStyle(role == .destructive ? Color.red : Color.white)
             .padding(.horizontal, 20)
             .padding(.vertical, 8)
             .frame(minHeight: 56)
@@ -574,23 +576,61 @@ struct StampDetailView: View {
         .accessibilityAddTraits(.isHeader)
     }
 
-    private func detailImageButton(title: String, image: UIImage?, path: String, fillsPanel: Bool) -> some View {
-        SelectedImageView(title: title, image: image, showsAdjustmentHint: true, fillsPanel: fillsPanel)
-            .id("\(path)-\(imageRefreshID)")
+    private func stampPhotos(frontImage: UIImage?, backImage: UIImage?, fillsPanel: Bool) -> some View {
+        VStack(spacing: 10) {
+            if backImage == nil {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Obverse").font(.headline)
+                        if frontImage != nil {
+                            Text("Touch and hold to adjust")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer(minLength: 4)
+                    Button("Add a back photo", systemImage: "camera") {
+                        photoSourceTarget = StampImageActionTarget(record: record, side: .back)
+                    }
+                    .font(.subheadline)
+                    .buttonStyle(.bordered)
+                }
+            }
+
+            HStack(alignment: .top, spacing: 12) {
+                if let frontImage {
+                    detailImageButton(side: .front, image: frontImage, showsTitle: backImage != nil, fillsPanel: fillsPanel)
+                } else {
+                    Button {
+                        photoSourceTarget = StampImageActionTarget(record: record, side: .front)
+                    } label: {
+                        SelectedImageView(title: "Obverse", image: nil, showsTitle: backImage != nil, fillsPanel: fillsPanel)
+                    }
+                    .buttonStyle(.plain)
+                }
+                if let backImage {
+                    detailImageButton(side: .back, image: backImage, showsTitle: true, fillsPanel: fillsPanel)
+                }
+            }
+        }
+    }
+
+    private func detailImageButton(side: StampPhotoSide, image: UIImage, showsTitle: Bool, fillsPanel: Bool) -> some View {
+        let target = StampImageActionTarget(record: record, side: side)
+        return SelectedImageView(title: target.title, image: image, showsTitle: showsTitle, showsAdjustmentHint: true, fillsPanel: fillsPanel)
+            .id("\(target.path)-\(imageRefreshID)")
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .onTapGesture(count: 2) {
-                guard let image else { return }
                 selectedImage = StampDetailImage(
-                    title: title,
+                    title: target.title,
                     image: image,
-                    shareURL: ImageStorage.url(for: path)
+                    shareURL: ImageStorage.url(for: target.path)
                 )
             }
             .simultaneousGesture(LongPressGesture().onEnded { _ in
-                guard image != nil else { return }
-                imageActionMenuTarget = StampImageActionTarget(title: title, path: path)
+                imageActionMenuTarget = target
             })
-            .accessibilityLabel("\(title) image")
+            .accessibilityLabel("\(target.title) image")
             .accessibilityHint("Double tap to open full screen. Long press for image edits.")
     }
 
@@ -735,19 +775,40 @@ struct StampDetailView: View {
         return appState.stampAlbums.first(where: { $0.id == selectedAlbumID })?.displayTitle ?? "Unknown Album"
     }
 
-    private var addBackPhotoMenu: some View {
-        Menu {
-            Section("Reverse Picture") {
-                if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                    Button("Camera", systemImage: "camera") { isShowingReverseCamera = true }
-                }
-                Button("Photos", systemImage: "photo.on.rectangle") { isShowingReversePhotoPicker = true }
+    @ViewBuilder
+    private func stampActions(hasBackPhoto: Bool) -> some View {
+        Button("Edit Stamp", systemImage: "pencil") { isShowingEditSheet = true }
+
+        Section {
+            let backTarget = StampImageActionTarget(record: record, side: .back)
+            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                Button("Take Photo", systemImage: "camera") { takePhoto(for: backTarget) }
+                    .accessibilityHint("A back photo is optional. It helps check the gum and hinges.")
             }
-        } label: {
-            Label("Add Back Photo", systemImage: "camera.badge.ellipsis")
+            Button("Choose From Photos", systemImage: "photo") { choosePhoto(for: backTarget) }
+                .accessibilityHint("A back photo is optional. It helps check the gum and hinges.")
+            if hasBackPhoto {
+                Button("Remove Back Photo", systemImage: "trash", role: .destructive) {
+                    photoPendingRemoval = backTarget
+                }
+            }
+        } header: {
+            if hasBackPhoto {
+                Text("Replace Back Photo")
+            } else {
+                Text("Add Back Photo")
+            }
         }
-        .menuOrder(.fixed)
-        .accessibilityHint("A back photo is optional. It helps check the gum and hinges.")
+
+        Section {
+            Button("Search Google", systemImage: "magnifyingglass") { openGoogleSearch() }
+            Button("Create Infographic", systemImage: "photo.on.rectangle") { isShowingShareImageSheet = true }
+            Button("Share PDF", systemImage: "square.and.arrow.up") { sharePDF() }
+        }
+
+        Section {
+            Button("Delete Stamp", systemImage: "trash", role: .destructive) { isShowingDeleteConfirmation = true }
+        }
     }
 
     private func saveEditedStamp(
@@ -778,9 +839,22 @@ struct StampDetailView: View {
         }
     }
 
-    private func attachReverseImage(_ image: UIImage) {
+    private func takePhoto(for target: StampImageActionTarget) {
+        photoPickerItem = nil
+        cameraTarget = target
+    }
+
+    private func choosePhoto(for target: StampImageActionTarget) {
+        photoPickerItem = nil
+        photoPickerTarget = target
+        isShowingPhotoPicker = true
+    }
+
+    private func updatePhoto(_ image: UIImage?, for target: StampImageActionTarget) {
+        guard target.recordID == record.id, target.path == record.imagePath(for: target.side) else { return }
+        photoPickerItem = nil
         do {
-            try appState.updateReverseImage(for: record, to: image)
+            try appState.updatePhoto(for: record, side: target.side, to: image)
             if let updated = appState.savedStamps.first(where: { $0.id == record.id }) {
                 record = updated
                 syncEditableState(with: updated)
@@ -1216,8 +1290,16 @@ private struct StampDetailImage: Identifiable {
 
 private struct StampImageActionTarget: Identifiable {
     let id = UUID()
-    let title: String
+    let recordID: StampRecord.ID
+    let side: StampPhotoSide
     let path: String
+    var title: String { side == .front ? "Obverse" : "Reverse" }
+
+    init(record: StampRecord, side: StampPhotoSide) {
+        recordID = record.id
+        self.side = side
+        path = record.imagePath(for: side)
+    }
 }
 
 private struct StampImageCropTarget: Identifiable {

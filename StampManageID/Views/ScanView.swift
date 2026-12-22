@@ -8,10 +8,6 @@ enum IdentifyStart: String {
     static let automaticKey = "automaticallyIdentifyAfterCapture"
 }
 
-enum StampPhotoSide {
-    case front, back
-}
-
 struct StampScanDraft {
     let id = UUID()
     let front: UIImage

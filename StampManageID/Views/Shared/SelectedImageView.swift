@@ -283,14 +283,12 @@ private struct StampScanLine: View {
                 beam
                     .scaleEffect(y: isThumbnail ? 0.5 : 1)
                     .keyframeAnimator(initialValue: CGFloat.zero) { content, progress in
-                        // Fade at both edges so the return to the top is invisible.
+                        let inset = min(proxy.size.height / 2, isThumbnail ? 2 : 4)
                         content
-                            .opacity(Double(min(1, progress * 10, (1 - progress) * 10)))
-                            .position(x: proxy.size.width / 2, y: proxy.size.height * progress)
+                            .position(x: proxy.size.width / 2, y: inset + (proxy.size.height - 2 * inset) * progress)
                     } keyframes: { _ in
-                        LinearKeyframe(1, duration: 2.05)
-                        MoveKeyframe(0)
-                        LinearKeyframe(0, duration: 0.15)
+                        CubicKeyframe(1, duration: 2.05, startVelocity: 0, endVelocity: 0)
+                        CubicKeyframe(0, duration: 2.05, startVelocity: 0, endVelocity: 0)
                     }
             }
         }
@@ -300,20 +298,18 @@ private struct StampScanLine: View {
 
     private var beam: some View {
         ZStack {
-            // A longer trail above the bright core emphasizes the downward sweep.
             LinearGradient(
                 stops: [
                     .init(color: blue.opacity(0), location: 0),
-                    .init(color: blue.opacity(0.22), location: 0.48),
-                    .init(color: cyan.opacity(0.65), location: 0.72),
-                    .init(color: blue.opacity(0.28), location: 0.8),
+                    .init(color: blue.opacity(0.22), location: 0.28),
+                    .init(color: cyan.opacity(0.65), location: 0.5),
+                    .init(color: blue.opacity(0.22), location: 0.72),
                     .init(color: blue.opacity(0), location: 1)
                 ],
                 startPoint: .top,
                 endPoint: .bottom
             )
             .frame(height: 72)
-            .offset(y: -16)
 
             Capsule()
                 .fill(blue)

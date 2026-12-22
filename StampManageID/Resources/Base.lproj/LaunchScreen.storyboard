@@ -16,37 +16,26 @@
                         <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         <subviews>
-                            <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" image="AppIconPreview" translatesAutoresizingMaskIntoConstraints="NO" id="launch-icon">
-                                <rect key="frame" x="148.66666666666666" y="314" width="96" height="96"/>
-                                <constraints>
-                                    <constraint firstAttribute="height" constant="96" id="launch-icon-height"/>
-                                    <constraint firstAttribute="width" constant="96" id="launch-icon-width"/>
-                                </constraints>
+                            <imageView clipsSubviews="YES" userInteractionEnabled="NO" tag="1" contentMode="scaleAspectFill" image="LaunchPoster" translatesAutoresizingMaskIntoConstraints="NO" id="launch-artwork">
+                                <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
                             </imageView>
-                            <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="StampManage Identifier" textAlignment="center" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="launch-title" userLabel="StampManage Identifier">
-                                <rect key="frame" x="36" y="434" width="321" height="29"/>
-                                <fontDescription key="fontDescription" type="system" weight="semibold" pointSize="24"/>
-                                <color key="textColor" white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
-                                <nil key="highlightedColor"/>
-                            </label>
-                            <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="by Paul Douglas Dembowski" textAlignment="center" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="launch-credit">
-                                <rect key="frame" x="36" y="471" width="321" height="20.333333333333314"/>
-                                <fontDescription key="fontDescription" type="system" pointSize="17"/>
-                                <color key="textColor" red="0.71999999999999997" green="0.76000000000000001" blue="0.80000000000000004" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                            <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="Written by Paul Douglas Dembowski" textAlignment="center" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" minimumScaleFactor="0.7" translatesAutoresizingMaskIntoConstraints="NO" id="launch-credit">
+                                <rect key="frame" x="16" y="744.66666666666663" width="361" height="18.333333333333332"/>
+                                <fontDescription key="fontDescription" type="system" weight="medium" pointSize="15"/>
+                                <color key="textColor" red="0.82" green="0.9" blue="0.95" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
                                 <nil key="highlightedColor"/>
                             </label>
                         </subviews>
                         <viewLayoutGuide key="safeArea" id="launch-safe-area"/>
                         <color key="backgroundColor" name="LaunchBackground"/>
                         <constraints>
-                            <constraint firstItem="launch-credit" firstAttribute="leading" secondItem="launch-safe-area" secondAttribute="leading" constant="36" id="launch-credit-leading"/>
-                            <constraint firstItem="launch-credit" firstAttribute="top" secondItem="launch-title" secondAttribute="bottom" constant="8" id="launch-credit-top"/>
-                            <constraint firstItem="launch-safe-area" firstAttribute="trailing" secondItem="launch-credit" secondAttribute="trailing" constant="36" id="launch-credit-trailing"/>
-                            <constraint firstItem="launch-icon" firstAttribute="centerX" secondItem="launch-view" secondAttribute="centerX" id="launch-icon-center-x"/>
-                            <constraint firstItem="launch-icon" firstAttribute="centerY" secondItem="launch-view" secondAttribute="centerY" constant="-64" id="launch-icon-center-y"/>
-                            <constraint firstItem="launch-title" firstAttribute="leading" secondItem="launch-safe-area" secondAttribute="leading" constant="36" id="launch-title-leading"/>
-                            <constraint firstItem="launch-title" firstAttribute="top" secondItem="launch-icon" secondAttribute="bottom" constant="24" id="launch-title-top"/>
-                            <constraint firstItem="launch-safe-area" firstAttribute="trailing" secondItem="launch-title" secondAttribute="trailing" constant="36" id="launch-title-trailing"/>
+                            <constraint firstItem="launch-artwork" firstAttribute="leading" secondItem="launch-view" secondAttribute="leading" id="launch-artwork-leading"/>
+                            <constraint firstItem="launch-artwork" firstAttribute="top" secondItem="launch-view" secondAttribute="top" id="launch-artwork-top"/>
+                            <constraint firstAttribute="trailing" secondItem="launch-artwork" secondAttribute="trailing" id="launch-artwork-trailing"/>
+                            <constraint firstAttribute="bottom" secondItem="launch-artwork" secondAttribute="bottom" id="launch-artwork-bottom"/>
+                            <constraint firstItem="launch-credit" firstAttribute="leading" secondItem="launch-safe-area" secondAttribute="leading" constant="16" id="launch-credit-leading"/>
+                            <constraint firstItem="launch-credit" firstAttribute="centerY" secondItem="launch-view" secondAttribute="centerY" multiplier="1.77" id="launch-credit-center-y"/>
+                            <constraint firstItem="launch-safe-area" firstAttribute="trailing" secondItem="launch-credit" secondAttribute="trailing" constant="16" id="launch-credit-trailing"/>
                         </constraints>
                     </view>
                 </viewController>
@@ -56,7 +45,7 @@
         </scene>
     </scenes>
     <resources>
-        <image name="AppIconPreview" width="341.33334350585938" height="341.33334350585938"/>
+        <image name="LaunchPoster" width="2784" height="1266"/>
         <namedColor name="LaunchBackground">
             <color red="0.10199999809265137" green="0.11800000071525574" blue="0.14900000393390656" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
         </namedColor>

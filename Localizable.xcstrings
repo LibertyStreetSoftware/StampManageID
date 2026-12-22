@@ -582,6 +582,16 @@
         }
       }
     },
+    "Add a back photo" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter une photo du verso"
+          }
+        }
+      }
+    },
     "Add a stamp image" : {
       "localizations" : {
         "fr" : {
@@ -2667,6 +2677,16 @@
         }
       }
     },
+    "Delete Stamp" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer le timbre"
+          }
+        }
+      }
+    },
     "Delete this stamp?" : {
       "localizations" : {
         "fr" : {
@@ -3419,6 +3439,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Flash activé"
+          }
+        }
+      }
+    },
+    "Follow Us" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suivez-nous"
           }
         }
       }
@@ -6037,6 +6067,16 @@
         }
       }
     },
+    "Only this photo will be removed. The stamp will stay in your collection." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seule cette photo sera supprimée. Le timbre restera dans votre collection."
+          }
+        }
+      }
+    },
     "Optical centering alone grades %@ (score %lld), adjusted by -%lld pts for: %@." : {
       "localizations" : {
         "en" : {
@@ -6841,12 +6881,72 @@
         }
       }
     },
+    "Remove Front Photo" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer la photo du recto"
+          }
+        }
+      }
+    },
+    "Remove this back photo?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer cette photo du verso ?"
+          }
+        }
+      }
+    },
+    "Remove this front photo?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer cette photo du recto ?"
+          }
+        }
+      }
+    },
+    "Replace" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remplacer"
+          }
+        }
+      }
+    },
+    "Replace Back Photo" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remplacer la photo du verso"
+          }
+        }
+      }
+    },
     "Replace Copy B" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remplacer l’exemplaire B"
+          }
+        }
+      }
+    },
+    "Replace Front Photo" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remplacer la photo du recto"
           }
         }
       }

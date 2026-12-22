@@ -12,6 +12,7 @@
 		102261CF1B3D979E8501A7C5 /* SavedListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F780BA2E003A745632851D39 /* SavedListView.swift */; };
 		1A66E8F02166741B8BF9CDF3 /* SelectedImageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E27C678E41853E7B8283768F /* SelectedImageView.swift */; };
 		202A09F0BE821F5A2CE19665 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30CF040196DDC5D4B9C33D8 /* RootView.swift */; };
+		E021339071D240AA9243F321 /* StartupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E021339071D240AA9243F322 /* StartupView.swift */; };
 		2504A612D70D158A94FABB84 /* IdentificationResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDB3887A55629A5F5A84C416 /* IdentificationResult.swift */; };
 		29F74E996AD765946C3F5F4F /* stampdata.db in Resources */ = {isa = PBXBuildFile; fileRef = C46F9DD6AD5AC5D26FFC3970 /* stampdata.db */; };
 		AB0ED74F9F83CA381C7CC762 /* cerveau.db in Resources */ = {isa = PBXBuildFile; fileRef = AB0ED74F9F83CA381C7CC763 /* cerveau.db */; };
@@ -49,6 +50,7 @@
 		D981B4A4BE9ED7152458A3FF /* StampIdentification.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4C68B7F9658DFDBADC710FE /* StampIdentification.swift */; };
 		E21A6730E6EAF0D048A97011 /* IdentificationResultView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10441B62F95C07E7C7C2D05C /* IdentificationResultView.swift */; };
 		E80E39022FDBF30D00CF4C76 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E80E39012FDBF30D00CF4C76 /* Assets.xcassets */; };
+		E021339071D240AA9243F323 /* StampLaunch.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = E021339071D240AA9243F324 /* StampLaunch.mp4 */; };
 		E82B42E03017276600415ECF /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = E82B42DF3017276600415ECF /* Localizable.xcstrings */; };
 		E84EBBCB2FDD1D0400830D73 /* BulkIdentificationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E84EBBCA2FDD1D0400830D73 /* BulkIdentificationView.swift */; };
 		E84EBBCE2FDE2D7F00830D73 /* RevenueCat in Frameworks */ = {isa = PBXBuildFile; productRef = E84EBBCD2FDE2D7F00830D73 /* RevenueCat */; };
@@ -108,6 +110,7 @@
 		A1DB4AB7C4875486253C85D4 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		A88263599E48878A23D07664 /* ImageStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageStorage.swift; sourceTree = "<group>"; };
 		B30CF040196DDC5D4B9C33D8 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		E021339071D240AA9243F322 /* StartupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartupView.swift; sourceTree = "<group>"; };
 		B440D5E928D3F52C485CD281 /* StampDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StampDetailView.swift; sourceTree = "<group>"; };
 		B47857DBEEC6A2CDC4716FB9 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
 		B57CA9561D965620329C7029 /* PDFExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFExporter.swift; sourceTree = "<group>"; };
@@ -125,6 +128,7 @@
 		E27C678E41853E7B8283768F /* SelectedImageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectedImageView.swift; sourceTree = "<group>"; };
 		E4C68B7F9658DFDBADC710FE /* StampIdentification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StampIdentification.swift; sourceTree = "<group>"; };
 		E80E39012FDBF30D00CF4C76 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		E021339071D240AA9243F324 /* StampLaunch.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file.mp4; path = StampLaunch.mp4; sourceTree = "<group>"; };
 		E82B42DF3017276600415ECF /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		E84EBBCA2FDD1D0400830D73 /* BulkIdentificationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BulkIdentificationView.swift; sourceTree = "<group>"; };
 		E84EBBCF2FDF4DFC00830D73 /* SubscriptionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionService.swift; sourceTree = "<group>"; };
@@ -233,6 +237,7 @@
 				AB0ED74F9F83CA381C7CC789 /* StampSurcharge.idx */,
 				371B13139641164991263B5C /* coinmng.png */,
 				E80E39012FDBF30D00CF4C76 /* Assets.xcassets */,
+				E021339071D240AA9243F324 /* StampLaunch.mp4 */,
 				E8B592C92FE0CC71009FE538 /* LaunchScreen.storyboard */,
 				E8B592E02FE30000009FE538 /* world_countries.json */,
 				CA42A6C1504432258344ABB2 /* HistoricalFlags */,
@@ -246,6 +251,7 @@
 				FAE8EDF0D8C14595B9D09816 /* AppState.swift */,
 				39EC4A88FFD9A7E017FDAB39 /* MainTabView.swift */,
 				B30CF040196DDC5D4B9C33D8 /* RootView.swift */,
+				E021339071D240AA9243F322 /* StartupView.swift */,
 				CA04AC74965C7F174B04DC26 /* StampManageIDApp.swift */,
 			);
 			path = App;
@@ -396,6 +402,7 @@
 				AB0ED74F9F83CA381C7CC788 /* StampSurcharge.idx in Resources */,
 				E82B42E03017276600415ECF /* Localizable.xcstrings in Resources */,
 				E80E39022FDBF30D00CF4C76 /* Assets.xcassets in Resources */,
+				E021339071D240AA9243F323 /* StampLaunch.mp4 in Resources */,
 				E8B592CA2FE0CC71009FE538 /* LaunchScreen.storyboard in Resources */,
 				931F324BC6FE08AFA58257C1 /* coinmng.png in Resources */,
 				E8B592DF2FE30000009FE538 /* world_countries.json in Resources */,
@@ -413,6 +420,7 @@
 				CEE08C50BFB3F37998DA6A6C /* AppState.swift in Sources */,
 				CA9B9FCEBB274D1F92D2ED78 /* MainTabView.swift in Sources */,
 				202A09F0BE821F5A2CE19665 /* RootView.swift in Sources */,
+				E021339071D240AA9243F321 /* StartupView.swift in Sources */,
 				955D993E773C326C919530F3 /* StampManageIDApp.swift in Sources */,
 				2504A612D70D158A94FABB84 /* IdentificationResult.swift in Sources */,
 				4EA8F0FDC3BD59FE784516A0 /* StampIdentification+Display.swift in Sources */,

@@ -21,8 +21,7 @@ struct SavedListView: View {
     @State private var cropSelection: BrowseSelection?
     @State private var isShowingAbout = false
     @State private var isShowingSettings = false
-    @State private var isShowingCollectorTools = false
-    @State private var isShowingCenteringTool = false
+    @State private var isShowingStampSeparator = false
     @State private var isShowingWorldMap = false
     @State private var pendingSeparatorBatch: [UIImage]?
     @State private var isShowingPaywall = false
@@ -313,9 +312,6 @@ struct SavedListView: View {
             .sheet(isPresented: $isShowingAbout) {
                 AboutView()
             }
-            .fullScreenCover(isPresented: $isShowingCenteringTool) {
-                CenteringAnalyzerSheet(sourceImage: nil)
-            }
             .sheet(item: $multiSharePayload) { payload in
                 StampInfographicView(records: payload.records)
             }
@@ -323,17 +319,17 @@ struct SavedListView: View {
                 BatchStampCropView(records: selection.records, collectionID: selection.collectionID,
                                    onSaved: endSelecting)
             }
-            .sheet(isPresented: $isShowingCollectorTools, onDismiss: startSeparatorBatch) {
+            .sheet(isPresented: $isShowingStampSeparator, onDismiss: startSeparatorBatch) {
                 NavigationStack {
-                    CollectorToolsView { images in
+                    StampSeparatorView { images in
                         pendingSeparatorBatch = images
-                        isShowingCollectorTools = false
+                        isShowingStampSeparator = false
                     }
-                        .toolbar {
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button("Done") { isShowingCollectorTools = false }
-                            }
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { isShowingStampSeparator = false }
                         }
+                    }
                 }
             }
             .sheet(isPresented: $isShowingSettings) {
@@ -1001,21 +997,15 @@ struct SavedListView: View {
         } else {
             Menu {
                 Button {
-                    isShowingCenteringTool = true
-                } label: {
-                    Label("Stamp Centering Tool", systemImage: "viewfinder")
-                }
-
-                Button {
                     isShowingWorldMap = true
                 } label: {
                     Label("Stamps Around the World", systemImage: "globe.americas.fill")
                 }
 
                 Button {
-                    isShowingCollectorTools = true
+                    isShowingStampSeparator = true
                 } label: {
-                    Label("Collector Tools", systemImage: "wrench.and.screwdriver")
+                    Label("Stamp Separator", systemImage: "square.grid.2x2")
                 }
 
                 Button {
@@ -1568,6 +1558,7 @@ private struct SavedStampRow: View {
 struct AboutView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @ScaledMetric(relativeTo: .body) private var logoSize: CGFloat = 24
     @State private var selectedAboutURL: AboutURL?
 
     var body: some View {
@@ -1607,6 +1598,11 @@ struct AboutView: View {
                         Label("Privacy Policy", systemImage: "hand.raised")
                     }
                 }
+
+                Section("Follow Us") {
+                    socialLink(.instagram, logo: "InstagramLogo")
+                    socialLink(.facebook, logo: "FacebookLogo")
+                }
             }
             .navigationTitle("About")
             .toolbar {
@@ -1619,6 +1615,20 @@ struct AboutView: View {
             .sheet(item: $selectedAboutURL) { aboutURL in
                 SafariView(url: aboutURL.url)
                     .ignoresSafeArea()
+            }
+        }
+    }
+
+    private func socialLink(_ page: AboutURL, logo: String) -> some View {
+        Link(destination: page.url) {
+            Label {
+                Text(verbatim: page.title)
+            } icon: {
+                Image(logo)
+                    .renderingMode(.original)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: logoSize, height: logoSize)
             }
         }
     }
@@ -1639,6 +1649,8 @@ private enum AboutURL: Identifiable {
     case privacyPolicy
     case assetManageID
     case youtube
+    case instagram
+    case facebook
 
     var id: String { title }
 
@@ -1652,6 +1664,10 @@ private enum AboutURL: Identifiable {
             return "AssetManage ID home inventory"
         case .youtube:
             return "StampManage Identifier on YouTube"
+        case .instagram:
+            return "Instagram"
+        case .facebook:
+            return "Facebook"
         }
     }
 
@@ -1665,6 +1681,10 @@ private enum AboutURL: Identifiable {
             return URL(string: "https://assetid.app")!
         case .youtube:
             return URL(string: "https://www.youtube.com/@StampManageIdentifier?sub_confirmation=1")!
+        case .instagram:
+            return URL(string: "https://www.instagram.com/stampmanage/")!
+        case .facebook:
+            return URL(string: "https://www.facebook.com/stamp.collecting.software")!
         }
     }
 }
