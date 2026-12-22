@@ -1075,7 +1075,6 @@
       }
     },
     "Average (Avg)" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -1131,6 +1130,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Style d’arrière-plan"
+          }
+        }
+      }
+    },
+    "Barred Cancel" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oblitération à barres"
           }
         }
       }
@@ -1307,6 +1316,16 @@
         }
       }
     },
+    "Bullseye (SON)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oblitération centrale (SON)"
+          }
+        }
+      }
+    },
     "CA $1" : {
       "localizations" : {
         "fr" : {
@@ -1383,6 +1402,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Type d’oblitération"
+          }
+        }
+      }
+    },
+    "Cancelled to Order (CTO)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oblitéré de complaisance (CTO)"
           }
         }
       }
@@ -1836,6 +1865,16 @@
         }
       }
     },
+    "Circular Date Stamp (CDS)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cachet à date circulaire (CDS)"
+          }
+        }
+      }
+    },
     "Clean Photo" : {
       "localizations" : {
         "fr" : {
@@ -2195,6 +2234,16 @@
         }
       }
     },
+    "Cork Cancel" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oblitération au bouchon"
+          }
+        }
+      }
+    },
     "Could not analyze Copy B. Try another photo." : {
       "localizations" : {
         "fr" : {
@@ -2312,6 +2361,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couvre les surcharges de la Seconde Guerre mondiale, les grands changements de frontières géopolitiques et la transition de la gravure traditionnelle sur acier vers l’impression en photogravure à grand tirage."
+          }
+        }
+      }
+    },
+    "Crease" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pli"
           }
         }
       }
@@ -2434,6 +2493,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Réticules : centre du timbre vs du dessin"
+          }
+        }
+      }
+    },
+    "Cut Into Design" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entamé"
           }
         }
       }
@@ -2724,6 +2793,16 @@
         }
       }
     },
+    "Dextrin" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dextrine"
+          }
+        }
+      }
+    },
     "Difficult or unusual stamps" : {
       "localizations" : {
         "fr" : {
@@ -2770,6 +2849,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gomme altérée"
+          }
+        }
+      }
+    },
+    "Disturbed Gum (DG)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gomme altérée (DG)"
+          }
+        }
+      }
+    },
+    "Disturbed Original Gum (DOG)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gomme d’origine altérée (DOG)"
           }
         }
       }
@@ -2826,6 +2925,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Faites glisser les poignées pour encadrer précisément la pièce ou la carte de référence."
+          }
+        }
+      }
+    },
+    "Duplex Cancel" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oblitération duplex"
           }
         }
       }
@@ -3072,6 +3181,16 @@
         }
       }
     },
+    "Extremely Fine" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extrêmement beau"
+          }
+        }
+      }
+    },
     "Extremely Fine (XF 90)" : {
       "localizations" : {
         "fr" : {
@@ -3083,7 +3202,6 @@
       }
     },
     "Extremely Fine (XF)" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -3103,12 +3221,42 @@
         }
       }
     },
+    "Fading" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Décoloration"
+          }
+        }
+      }
+    },
     "Failed" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Échecs"
+          }
+        }
+      }
+    },
+    "Fair" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passable"
+          }
+        }
+      }
+    },
+    "Fancy Cancel" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oblitération fantaisie"
           }
         }
       }
@@ -3164,6 +3312,16 @@
         }
       }
     },
+    "Fine" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beau"
+          }
+        }
+      }
+    },
     "Fine (F 70)" : {
       "localizations" : {
         "fr" : {
@@ -3175,7 +3333,6 @@
       }
     },
     "Fine (F)" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -3196,7 +3353,6 @@
       }
     },
     "Fine to Very Fine (F–VF)" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -3213,6 +3369,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajustement fin des bords (±1 px)"
+          }
+        }
+      }
+    },
+    "Fiscal Cancel" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oblitération fiscale"
           }
         }
       }
@@ -3308,6 +3474,26 @@
         }
       }
     },
+    "Four Margins" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quatre marges"
+          }
+        }
+      }
+    },
+    "Foxing" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rousseurs"
+          }
+        }
+      }
+    },
     "Frame Shape" : {
       "localizations" : {
         "fr" : {
@@ -3389,12 +3575,32 @@
         }
       }
     },
+    "Full Original Gum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gomme d’origine intacte"
+          }
+        }
+      }
+    },
     "Gauge Mode" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mode d’odontomètre"
+          }
+        }
+      }
+    },
+    "Gem" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exceptionnel"
           }
         }
       }
@@ -3490,6 +3696,26 @@
         }
       }
     },
+    "Glazed Gum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gomme glacée"
+          }
+        }
+      }
+    },
+    "Good" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bon"
+          }
+        }
+      }
+    },
     "Grade" : {
       "localizations" : {
         "fr" : {
@@ -3530,6 +3756,16 @@
         }
       }
     },
+    "Grid Cancel" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oblitération grille"
+          }
+        }
+      }
+    },
     "Grid: Alignment Reference" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3551,12 +3787,72 @@
         }
       }
     },
+    "Gum Arabic" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gomme arabique"
+          }
+        }
+      }
+    },
+    "Gum Condition" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "État de la gomme"
+          }
+        }
+      }
+    },
+    "Gum Crease" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pli de gomme"
+          }
+        }
+      }
+    },
+    "Gum Skip" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manque de gomme à la fabrication"
+          }
+        }
+      }
+    },
+    "Gum Stain" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tache de gomme"
+          }
+        }
+      }
+    },
     "Gum Type" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Type de gomme"
+          }
+        }
+      }
+    },
+    "Handstamp" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cachet à main"
           }
         }
       }
@@ -3601,6 +3897,16 @@
         }
       }
     },
+    "Heavily Hinged (HH)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forte trace de charnière (HH)"
+          }
+        }
+      }
+    },
     "Heavily Left" : {
       "localizations" : {
         "fr" : {
@@ -3627,6 +3933,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fortement à droite"
+          }
+        }
+      }
+    },
+    "Heavy Cancel" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oblitération lourde"
           }
         }
       }
@@ -3691,6 +4007,16 @@
         }
       }
     },
+    "Hinge Mark" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trace de charnière"
+          }
+        }
+      }
+    },
     "Hinge Remnant" : {
       "localizations" : {
         "fr" : {
@@ -3701,12 +4027,52 @@
         }
       }
     },
+    "Hinge Remnant (HR)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reste de charnière (HR)"
+          }
+        }
+      }
+    },
+    "Hinge Thin" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aminci dû à la charnière"
+          }
+        }
+      }
+    },
     "Hinged" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Avec charnière"
+          }
+        }
+      }
+    },
+    "Hinged (H)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avec charnière (H)"
+          }
+        }
+      }
+    },
+    "Hinging" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Charnière"
           }
         }
       }
@@ -4239,6 +4605,16 @@
         }
       }
     },
+    "Jumbo Margins" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marges exceptionnelles"
+          }
+        }
+      }
+    },
     "Keep all four edges of the back in view" : {
       "localizations" : {
         "fr" : {
@@ -4391,6 +4767,16 @@
         }
       }
     },
+    "Light Cancel" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oblitération légère"
+          }
+        }
+      }
+    },
     "Light Crease" : {
       "localizations" : {
         "fr" : {
@@ -4417,6 +4803,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Légère trace de charnière"
+          }
+        }
+      }
+    },
+    "Lightly Hinged (LH)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Légère trace de charnière (LH)"
           }
         }
       }
@@ -4527,6 +4923,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fiabilité faible"
+          }
+        }
+      }
+    },
+    "Machine Cancel" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oblitération mécanique"
           }
         }
       }
@@ -4689,6 +5095,66 @@
         }
       }
     },
+    "Mint" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuf"
+          }
+        }
+      }
+    },
+    "Mint %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuf · %@"
+          }
+        }
+      }
+    },
+    "Mint Grades" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qualité des timbres neufs"
+          }
+        }
+      }
+    },
+    "Mint Heavily Hinged" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuf avec forte trace de charnière"
+          }
+        }
+      }
+    },
+    "Mint Heavily Hinged (HH)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuf avec forte trace de charnière (HH)"
+          }
+        }
+      }
+    },
+    "Mint Hinged (MH)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuf avec charnière (MH)"
+          }
+        }
+      }
+    },
     "Mint Hinged (OG H)" : {
       "localizations" : {
         "fr" : {
@@ -4699,12 +5165,32 @@
         }
       }
     },
+    "Mint Lightly Hinged (MLH)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuf avec légère trace de charnière (MLH)"
+          }
+        }
+      }
+    },
     "Mint Lightly Hinged (OG LH)" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Neuf charnière légère (OG LH)"
+          }
+        }
+      }
+    },
+    "Mint Never Hinged (MNH)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuf sans charnière (MNH)"
           }
         }
       }
@@ -4965,6 +5451,16 @@
         }
       }
     },
+    "Never Hinged (NH)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sans charnière (NH)"
+          }
+        }
+      }
+    },
     "New Collection" : {
       "localizations" : {
         "fr" : {
@@ -5105,6 +5601,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sans gomme"
+          }
+        }
+      }
+    },
+    "No Gum (NG)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sans gomme (NG)"
+          }
+        }
+      }
+    },
+    "No Gum as Issued (NGAI)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Émis sans gomme (NGAI)"
           }
         }
       }
@@ -5441,6 +5957,16 @@
         }
       }
     },
+    "Off Center" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Décentré"
+          }
+        }
+      }
+    },
     "OK" : {
       "localizations" : {
         "fr" : {
@@ -5572,6 +6098,16 @@
         }
       }
     },
+    "Original Gum (OG)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gomme d’origine (OG)"
+          }
+        }
+      }
+    },
     "Other Apps" : {
       "localizations" : {
         "fr" : {
@@ -5676,12 +6212,42 @@
         }
       }
     },
+    "Paper Adherence" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adhérence de papier"
+          }
+        }
+      }
+    },
+    "Part Original Gum (POG)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gomme d’origine partielle (POG)"
+          }
+        }
+      }
+    },
     "Partial Gum" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gomme partielle"
+          }
+        }
+      }
+    },
+    "Partial Original Gum (POG)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gomme d’origine partielle (POG)"
           }
         }
       }
@@ -5744,6 +6310,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Options du rapport PDF"
+          }
+        }
+      }
+    },
+    "Pen Cancel" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oblitération à la plume"
           }
         }
       }
@@ -5861,6 +6437,16 @@
         }
       }
     },
+    "Pinhole" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trou d’épingle"
+          }
+        }
+      }
+    },
     "Pitch-Black Background" : {
       "localizations" : {
         "fr" : {
@@ -5931,6 +6517,16 @@
         }
       }
     },
+    "Poor" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Médiocre"
+          }
+        }
+      }
+    },
     "Portrait (4:5)" : {
       "localizations" : {
         "fr" : {
@@ -5957,6 +6553,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Entier postal"
+          }
+        }
+      }
+    },
+    "Precancel" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Préoblitération"
           }
         }
       }
@@ -6044,12 +6650,32 @@
         }
       }
     },
+    "Pulled Perforation" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dent arrachée"
+          }
+        }
+      }
+    },
     "Purchasing..." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Achat en cours…"
+          }
+        }
+      }
+    },
+    "PVA" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PVA"
           }
         }
       }
@@ -6135,6 +6761,16 @@
         }
       }
     },
+    "Regummed (RG)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regommé (RG)"
+          }
+        }
+      }
+    },
     "Remove %@" : {
       "localizations" : {
         "fr" : {
@@ -6165,6 +6801,16 @@
         }
       }
     },
+    "Repaired" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réparé"
+          }
+        }
+      }
+    },
     "Repaired / Reperforated" : {
       "localizations" : {
         "fr" : {
@@ -6181,6 +6827,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Revoir l’introduction"
+          }
+        }
+      }
+    },
+    "Reperforated" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redentelé"
           }
         }
       }
@@ -6434,6 +7090,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vérifier le timbre"
+          }
+        }
+      }
+    },
+    "Ridged Gum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gomme striée"
           }
         }
       }
@@ -6774,6 +7440,16 @@
         }
       }
     },
+    "Scuff" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Éraflure"
+          }
+        }
+      }
+    },
     "Search Google" : {
       "localizations" : {
         "fr" : {
@@ -6860,6 +7536,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sélectionner…"
+          }
+        }
+      }
+    },
+    "Self-Adhesive" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autoadhésif"
           }
         }
       }
@@ -7093,6 +7779,16 @@
         }
       }
     },
+    "Short Perforation" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dent courte"
+          }
+        }
+      }
+    },
     "Show Quick-Spec Badges" : {
       "localizations" : {
         "fr" : {
@@ -7234,6 +7930,16 @@
         }
       }
     },
+    "Slogan Cancel" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flamme publicitaire"
+          }
+        }
+      }
+    },
     "Small Tear" : {
       "localizations" : {
         "fr" : {
@@ -7301,6 +8007,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Empilé"
+          }
+        }
+      }
+    },
+    "Stain" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tache"
           }
         }
       }
@@ -7917,7 +8633,6 @@
       }
     },
     "Superb" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -7943,6 +8658,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Échanger A ↔ B"
+          }
+        }
+      }
+    },
+    "Synthetic Gum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gomme synthétique"
           }
         }
       }
@@ -8041,6 +8766,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Turquoise : marges (%)"
+          }
+        }
+      }
+    },
+    "Tear" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déchirure"
           }
         }
       }
@@ -8501,6 +9236,26 @@
         }
       }
     },
+    "Toned Gum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gomme jaunie"
+          }
+        }
+      }
+    },
+    "Toning" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jaunissement"
+          }
+        }
+      }
+    },
     "Tooth Matcher" : {
       "localizations" : {
         "fr" : {
@@ -8788,6 +9543,16 @@
         }
       }
     },
+    "Unused" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inutilisé"
+          }
+        }
+      }
+    },
     "Up to 3 topics can be assigned to a stamp." : {
       "localizations" : {
         "fr" : {
@@ -8950,6 +9715,26 @@
         }
       }
     },
+    "Used %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oblitéré · %@"
+          }
+        }
+      }
+    },
+    "Used Grades" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qualité des timbres oblitérés"
+          }
+        }
+      }
+    },
     "Using catalog photos (%lld)" : {
       "localizations" : {
         "fr" : {
@@ -9011,6 +9796,16 @@
         }
       }
     },
+    "Very Fine" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Très beau"
+          }
+        }
+      }
+    },
     "Very Fine (VF 80)" : {
       "localizations" : {
         "fr" : {
@@ -9022,7 +9817,6 @@
       }
     },
     "Very Fine (VF)" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -9042,12 +9836,62 @@
         }
       }
     },
+    "Very Fine to Extremely Fine (VF–XF)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Très beau à extrêmement beau (VF–XF)"
+          }
+        }
+      }
+    },
+    "Very Good" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Très bon"
+          }
+        }
+      }
+    },
+    "Very Good (VG)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assez beau (VG)"
+          }
+        }
+      }
+    },
     "Very Good to Fine (VG-F 60)" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Assez beau à beau (VG-F 60)"
+          }
+        }
+      }
+    },
+    "Very Good to Fine (VG–F)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assez beau à beau (VG–F)"
+          }
+        }
+      }
+    },
+    "Very Lightly Hinged (VLH)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Très légère trace de charnière (VLH)"
           }
         }
       }
@@ -9081,6 +9925,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Correspondance visuelle"
+          }
+        }
+      }
+    },
+    "Water-Activated" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gomme à humecter"
           }
         }
       }
@@ -9125,6 +9979,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le fond blanc se confond avec le papier du timbre. Touchez Ajuster le contour du timbre pour aligner le cadre cyan sur les dents."
+          }
+        }
+      }
+    },
+    "Wide Margins" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grandes marges"
           }
         }
       }

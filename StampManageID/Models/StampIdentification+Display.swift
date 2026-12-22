@@ -199,7 +199,8 @@ extension StampIdentification {
             StampFieldRow(label: "Designers", value: localizedValue(for: "designers", fallback: designers)),
             StampFieldRow(label: "Stamp Size", value: stampSizeMM),
             StampFieldRow(label: "Gum Type", value: localizedValue(for: "gum_type", fallback: gumType)),
-            StampFieldRow(label: "Hinge & Gum", value: hingeCondition?.localizedTitle ?? ""),
+            StampFieldRow(label: "Hinge & Gum", value: manualHingeCondition.isEmpty
+                          ? hingeCondition?.localizedTitle ?? "" : manualHingeCondition),
             StampFieldRow(label: "Design Subject", value: localizedValue(for: "design_subject", fallback: designSubject)),
             StampFieldRow(label: "Format", value: localizedValue(for: "format", fallback: format)),
             StampFieldRow(label: "Perforation", value: perforation),

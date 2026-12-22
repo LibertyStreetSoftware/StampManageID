@@ -3,9 +3,11 @@ import SwiftUI
 
 struct SavedListView: View {
     @EnvironmentObject private var appState: AppState
+    @Binding var batchExitTab: AppTab?
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .headline) private var filterTextHeight: CGFloat = 30
     @State private var searchText = ""
     @State private var grouping: StampGrouping = .country
     @State private var selectedCountry: String?
@@ -30,7 +32,6 @@ struct SavedListView: View {
     @State private var newCollectionName = ""
     @State private var selectedRecordID: StampRecord.ID?
     @State private var navigation = StampSplitNavigation()
-    @State private var lastHandledSavedStampRequestID: Int?
     @State private var lastHandledBrowseTopicRequestID: UUID?
     @State private var lastHandledBrowseCountryRequestID: UUID?
     @State private var errorMessage: String?
@@ -159,6 +160,14 @@ struct SavedListView: View {
     private var usesSidebarLayout: Bool { horizontalSizeClass == .regular }
     private var scrollsHeader: Bool { verticalSizeClass == .compact || dynamicTypeSize.isAccessibilitySize }
 
+    private func detailRecordIDs(in groups: [(String, [StampRecord])]) -> [StampRecord.ID] {
+        if let batchIDs = appState.batchNavigationIDs {
+            return appState.availableBatchIDs(batchIDs)
+        }
+        let browseIDs = groups.flatMap { $0.1.map(\.id) }
+        return browseIDs.isEmpty ? appState.savedStamps.map(\.id) : browseIDs
+    }
+
     var body: some View {
         let groups = groupedRecords
         NavigationSplitView(columnVisibility: $navigation.visibility, preferredCompactColumn: $navigation.compactColumn) {
@@ -170,12 +179,16 @@ struct SavedListView: View {
                let record = appState.savedStamps.first(where: { $0.id == selectedRecordID }) {
                 StampDetailView(
                     record: record,
-                    parentRecords: groups.flatMap(\.1),
+                    parentRecordIDs: detailRecordIDs(in: groups),
                     onSelectRecord: showRecord,
                     onCloseDetail: closeDetail
                 )
                 .id(record.id)
-                .stampDetailNavigation($navigation, compact: !usesSidebarLayout, title: "Browse")
+                .stampDetailNavigation(
+                    $navigation, compact: !usesSidebarLayout,
+                    title: appState.isBrowsingBatchStamp ? "Bulk Stamp ID" : "Browse",
+                    backAction: appState.isBrowsingBatchStamp ? returnToBatch : nil
+                )
             } else {
                 ContentUnavailableView("Select a Stamp", systemImage: "rectangle.stack")
             }
@@ -183,12 +196,17 @@ struct SavedListView: View {
         .stampSplitNavigation($navigation)
         .onAppear {
             appState.refreshSavedStamps()
-            handleSavedStampNavigationRequest(appState.savedStampNavigationRequestID)
+            handleSavedStampNavigationRequest()
             handleBrowseTopicSelectionRequest(appState.browseTopicSelectionRequest)
             handleBrowseCountrySelectionRequest(appState.browseCountrySelectionRequest)
         }
-        .onChange(of: appState.savedStampNavigationRequestID) { _, requestID in
-            handleSavedStampNavigationRequest(requestID)
+        .onChange(of: appState.savedStampNavigationRequestID) {
+            handleSavedStampNavigationRequest()
+        }
+        .onChange(of: batchExitTab) { _, tab in
+            guard let tab else { return }
+            batchExitTab = nil
+            leaveBatchDetail(for: tab)
         }
         .onChange(of: appState.browseTopicSelectionRequest) { _, request in
             handleBrowseTopicSelectionRequest(request)
@@ -199,9 +217,9 @@ struct SavedListView: View {
         .onChange(of: appState.savedStamps) { _, savedStamps in
             if isSelecting { selectedRecordIDs.formIntersection(savedStamps.map(\.id)) }
             if let selectedRecordID, !savedStamps.contains(where: { $0.id == selectedRecordID }) {
-                closeDetail()
+                handleRemovedRecord(selectedRecordID)
             }
-            handleSavedStampNavigationRequest(appState.savedStampNavigationRequestID)
+            handleSavedStampNavigationRequest()
         }
     }
 
@@ -494,7 +512,8 @@ struct SavedListView: View {
             } label: {
                 filterLabel(
                     selectedCountry.map(countryDisplayName) ?? String(localized: "Country"),
-                    isSelected: grouping == .country
+                    isSelected: grouping == .country,
+                    showsSelection: selectedCountry != nil
                 )
             }
             .disabled(assignedCountriesWithCounts.isEmpty)
@@ -561,7 +580,8 @@ struct SavedListView: View {
             } label: {
                 filterLabel(
                     selectedTopic.map(localizedTopicName) ?? String(localized: "Topic"),
-                    isSelected: grouping == .topic
+                    isSelected: grouping == .topic,
+                    showsSelection: selectedTopic != nil
                 )
             }
             .disabled(assignedTopicsWithCounts.isEmpty)
@@ -587,13 +607,17 @@ struct SavedListView: View {
         .buttonStyle(.plain)
     }
 
-    private func filterLabel(_ title: String, isSelected: Bool) -> some View {
+    private func filterLabel(_ title: String, isSelected: Bool, showsSelection: Bool = false) -> some View {
         Text(title)
             .font(.headline)
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
+            .lineLimit(showsSelection ? 2 : 1)
+            .minimumScaleFactor(showsSelection ? 0.55 : 0.75)
+            .allowsTightening(showsSelection)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, showsSelection ? 6 : 0)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
+            .frame(height: showsSelection ? filterTextHeight : nil)
+            .padding(.vertical, showsSelection ? 5 : 10)
             .background(isSelected ? Color.white.opacity(0.35) : Color.clear)
             .clipShape(Capsule())
     }
@@ -712,6 +736,7 @@ struct SavedListView: View {
                 .accessibilityAddTraits(selectedRecordIDs.contains(record.id) ? .isSelected : [])
             } else {
                 Button {
+                    appState.batchNavigationIDs = nil
                     showRecord(record.id)
                 } label: {
                     SavedStampRow(
@@ -861,17 +886,13 @@ struct SavedListView: View {
         selectedTopic = nil
     }
 
-    private func handleSavedStampNavigationRequest(_ requestID: Int?) {
-        guard let requestID, requestID != lastHandledSavedStampRequestID else { return }
-        guard appState.savedStamps.contains(where: { $0.id == requestID }) else { return }
+    private func handleSavedStampNavigationRequest() {
+        guard let requestID = appState.savedStampNavigationRequestID,
+              appState.savedStamps.contains(where: { $0.id == requestID }) else { return }
 
-        lastHandledSavedStampRequestID = requestID
-        searchText = ""
-        grouping = .country
-        selectedCountry = nil
-        selectedCategoryCountry = nil
-        selectedStampCategory = nil
-        selectedTopic = nil
+        // Consume the request so the same stamp can be opened again after Back.
+        appState.savedStampNavigationRequestID = nil
+        resetBrowseFilters()
         endSelecting()
         showRecord(requestID)
     }
@@ -904,10 +925,41 @@ struct SavedListView: View {
 
     private func showRecord(_ id: StampRecord.ID) {
         selectedRecordID = id
+        // The app may quit in detail, before the collector presses Back.
+        if appState.isBrowsingBatchStamp,
+           let row = appState.identifiedBatch?.rows.first(where: { $0.recordID == id }) {
+            appState.identifiedBatch?.selectedID = row.id
+        }
         navigation.showDetail()
     }
 
+    private func handleRemovedRecord(_ id: StampRecord.ID) {
+        guard let batch = appState.batchNavigationIDs, let index = batch.firstIndex(of: id) else {
+            closeDetail()
+            return
+        }
+
+        // Keep Back available after a deletion, even across several deletes in a row.
+        let remaining = Set(appState.savedStamps.map(\.id))
+        if let neighbor = batch[index...].first(where: remaining.contains)
+            ?? batch[..<index].last(where: remaining.contains) {
+            showRecord(neighbor)
+        } else {
+            returnToBatch()
+        }
+    }
+
+    private func returnToBatch() {
+        leaveBatchDetail(for: .bulkIdentification)
+    }
+
+    private func leaveBatchDetail(for tab: AppTab) {
+        appState.selectedTab = tab
+        closeDetail()
+    }
+
     private func closeDetail() {
+        appState.batchNavigationIDs = nil
         selectedRecordID = nil
         navigation.showSidebar()
     }

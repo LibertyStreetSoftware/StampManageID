@@ -51,7 +51,24 @@ struct BulkCapturedImagesRequest: Equatable {
 
 @MainActor
 final class AppState: ObservableObject {
-    @Published var selectedTab: AppTab = .browse
+    @Published var selectedTab: AppTab = .browse {
+        didSet {
+            if selectedTab != .browse, isBrowsingBatchStamp {
+                batchNavigationIDs = nil
+            }
+        }
+    }
+    @Published var batchNavigationIDs: [StampRecord.ID]?
+    private var activeBatch: IdentifiedBatch?
+    var identifiedBatch: IdentifiedBatch? {
+        get { activeBatch }
+        set {
+            guard newValue == nil || newValue?.collectionID == selectedCollectionID else { return }
+            IdentifiedBatch.store(newValue, replacing: activeBatch)
+            activeBatch = newValue
+        }
+    }
+    var isBrowsingBatchStamp: Bool { batchNavigationIDs != nil }
     @Published var bulkCapturedImagesRequest: BulkCapturedImagesRequest?
     @Published var savedStampNavigationRequestID: Int?
     @Published var browseTopicSelectionRequest: BrowseTopicSelectionRequest?
@@ -60,7 +77,16 @@ final class AppState: ObservableObject {
     @Published private(set) var hingeChecks: [Int: HingeCheckState] = [:]
     @Published var stampCollections: [StampCollection] = []
     @Published var stampAlbums: [StampAlbum] = []
-    @Published var selectedCollectionID: Int?
+    @Published var selectedCollectionID: Int? {
+        didSet {
+            guard selectedCollectionID != oldValue else { return }
+            // Loading another collection must not replace or discard the previous batch.
+            activeBatch = selectedCollectionID.flatMap { IdentifiedBatch.load(for: $0) }
+            batchNavigationIDs = nil
+            savedStampNavigationRequestID = nil
+            UserDefaults.standard.set(selectedCollectionID, forKey: lastCollectionKey)
+        }
+    }
     @Published var dailyStampStats: DailyStampStats = .empty
     @Published var countryNames: [String] = []
     @Published var databaseStatus = String(localized: "Not loaded")
@@ -72,6 +98,7 @@ final class AppState: ObservableObject {
 
     let database = StampDatabase()
     private let subscriptionService = SubscriptionService()
+    private let lastCollectionKey = "lastStampCollectionID"
     private let firstUseDateKey = "firstUseDate"
     private let lastSubscriptionExpirationDateKey = "lastSubscriptionExpirationDate"
     private let dailyStatsDateKey = "dailyStatsDate"
@@ -221,6 +248,10 @@ final class AppState: ObservableObject {
                 return
             }
             savedStamps = try database.fetchStamps(collectionID: selectedCollectionID)
+            if var batch = identifiedBatch {
+                batch.removeMissingRecords(available: Set(savedStamps.map(\.id)))
+                identifiedBatch = batch.rows.isEmpty ? nil : batch
+            }
         } catch {
             databaseStatus = error.localizedDescription
         }
@@ -232,7 +263,10 @@ final class AppState: ObservableObject {
             if let selectedCollectionID, stampCollections.contains(where: { $0.id == selectedCollectionID }) {
                 return
             }
-            selectedCollectionID = stampCollections.first?.id
+            let legacyID = IdentifiedBatch.migrateLegacyBatch()
+            let lastID = UserDefaults.standard.object(forKey: lastCollectionKey) as? Int ?? legacyID
+            selectedCollectionID = stampCollections.first { $0.id == lastID }?.id
+                ?? stampCollections.first?.id
         } catch {
             databaseStatus = error.localizedDescription
         }
@@ -280,6 +314,7 @@ final class AppState: ObservableObject {
         }
 
         let deletedRecords = try database.deleteStampCollection(collectionID: collection.id)
+        discardBatch(for: collection.id)
 
         for record in deletedRecords {
             if hingeChecks[record.id] != nil { hingeChecks[record.id] = nil }
@@ -491,9 +526,16 @@ final class AppState: ObservableObject {
         return recordID
     }
 
-    func showSavedStamp(id: Int) {
+    func showSavedStamp(id: StampRecord.ID, batchIDs: [StampRecord.ID]? = nil) {
+        batchNavigationIDs = batchIDs
         selectedTab = .browse
         savedStampNavigationRequestID = id
+    }
+
+    func availableBatchIDs(_ ids: [StampRecord.ID]) -> [StampRecord.ID] {
+        // Keep queue order after edits and skip records that have been deleted.
+        let available = Set(savedStamps.map(\.id))
+        return ids.filter(available.contains)
     }
 
     func showBrowseTopic(_ topic: String) {
@@ -538,6 +580,7 @@ final class AppState: ObservableObject {
     func resetDatabase() throws {
         let recordsToDelete = savedStamps
         try database.deleteAllStamps()
+        for collection in stampCollections { discardBatch(for: collection.id) }
         hingeChecks.removeAll()
 
         for record in recordsToDelete {
@@ -548,6 +591,14 @@ final class AppState: ObservableObject {
         try database.deleteAllDailyStats()
         refreshSavedStamps()
         refreshDailyStats()
+    }
+
+    private func discardBatch(for collectionID: Int) {
+        if collectionID == selectedCollectionID {
+            identifiedBatch = nil
+        } else {
+            IdentifiedBatch.store(nil, replacing: IdentifiedBatch.load(for: collectionID))
+        }
     }
 
     private func resetDailyStatsIfNeeded() {

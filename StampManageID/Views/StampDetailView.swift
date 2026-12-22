@@ -9,8 +9,8 @@ struct StampDetailView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AppStorage("saveCameraCapturesToPhotoLibrary") private var saveCameraCapturesToPhotoLibrary = false
 
-    let parentRecords: [StampRecord]
-    let onSelectRecord: ((StampRecord.ID) -> Void)?
+    let parentRecordIDs: [StampRecord.ID]
+    let onSelectRecord: (StampRecord.ID) -> Void
     let onCloseDetail: (() -> Void)?
     @State private var record: StampRecord
     @State private var selectedCountry: String
@@ -39,11 +39,11 @@ struct StampDetailView: View {
 
     init(
         record: StampRecord,
-        parentRecords: [StampRecord] = [],
-        onSelectRecord: ((StampRecord.ID) -> Void)? = nil,
+        parentRecordIDs: [StampRecord.ID],
+        onSelectRecord: @escaping (StampRecord.ID) -> Void,
         onCloseDetail: (() -> Void)? = nil
     ) {
-        self.parentRecords = parentRecords
+        self.parentRecordIDs = parentRecordIDs
         self.onSelectRecord = onSelectRecord
         self.onCloseDetail = onCloseDetail
         _record = State(initialValue: record)
@@ -77,7 +77,7 @@ struct StampDetailView: View {
         } controls: { split in
             if split { stampHeading }
 
-            if let backImage {
+            if let backImage, record.identification.manualHingeCondition.isEmpty {
                 HingeConditionView(condition: record.identification.hingeCondition,
                                    check: appState.hingeChecks[record.id]) {
                     guard appState.isIdentificationAccessAllowed else {
@@ -201,14 +201,13 @@ struct StampDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button("Edit", systemImage: "pencil") {
-                    isShowingEditSheet = true
+                Button("Edit") { isShowingEditSheet = true }
+                    .fontWeight(.semibold)
+                if let previousID = adjacentRecordID(offset: -1) {
+                    Button("Previous stamp", systemImage: "chevron.up") { onSelectRecord(previousID) }
                 }
-                if hasPreviousRecord {
-                    Button("Previous stamp", systemImage: "chevron.up", action: showPreviousRecord)
-                }
-                if hasNextRecord {
-                    Button("Next stamp", systemImage: "chevron.down", action: showNextRecord)
+                if let nextID = adjacentRecordID(offset: 1) {
+                    Button("Next stamp", systemImage: "chevron.down") { onSelectRecord(nextID) }
                 }
                 if backImage == nil {
                     addBackPhotoMenu
@@ -273,10 +272,9 @@ struct StampDetailView: View {
         .sheet(isPresented: $isShowingEditSheet) {
             StampEditView(
                 identification: record.identification,
-                frontURL: ImageStorage.url(for: record.obverseImagePath),
                 reverseImage: reverseImage
             ) { updatedIdentification, reverseImageChange in
-                saveEditedStamp(
+                try saveEditedStamp(
                     identification: updatedIdentification,
                     reverseImageChange: reverseImageChange
                 )
@@ -397,25 +395,10 @@ struct StampDetailView: View {
         record.recordGUID.isEmpty ? "Database ID \(record.id)" : record.recordGUID
     }
 
-    private var resolvedParentRecords: [StampRecord] {
-        let sourceRecords = parentRecords.isEmpty ? appState.savedStamps : parentRecords
-        return sourceRecords.compactMap { parentRecord in
-            appState.savedStamps.first(where: { $0.id == parentRecord.id }) ?? parentRecord
-        }
-    }
-
-    private var currentParentIndex: Int? {
-        resolvedParentRecords.firstIndex { $0.id == record.id }
-    }
-
-    private var hasPreviousRecord: Bool {
-        guard let currentParentIndex else { return false }
-        return resolvedParentRecords.indices.contains(currentParentIndex - 1)
-    }
-
-    private var hasNextRecord: Bool {
-        guard let currentParentIndex else { return false }
-        return resolvedParentRecords.indices.contains(currentParentIndex + 1)
+    private func adjacentRecordID(offset: Int) -> StampRecord.ID? {
+        guard let index = parentRecordIDs.firstIndex(of: record.id) else { return nil }
+        let target = index + offset
+        return parentRecordIDs.indices.contains(target) ? parentRecordIDs[target] : nil
     }
 
     private var detailSwipeGesture: some Gesture {
@@ -428,10 +411,8 @@ struct StampDetailView: View {
                     return
                 }
 
-                if horizontalDistance > 0 {
-                    showNextRecord()
-                } else {
-                    showPreviousRecord()
+                if let id = adjacentRecordID(offset: horizontalDistance > 0 ? 1 : -1) {
+                    onSelectRecord(id)
                 }
             }
     }
@@ -524,40 +505,6 @@ struct StampDetailView: View {
         .buttonStyle(.plain)
     }
 
-    private func showNextRecord() {
-        guard let currentParentIndex else { return }
-        let records = resolvedParentRecords
-        let nextIndex = currentParentIndex + 1
-        guard records.indices.contains(nextIndex) else { return }
-        showRecord(records[nextIndex])
-    }
-
-    private func showPreviousRecord() {
-        guard let currentParentIndex else { return }
-        let records = resolvedParentRecords
-        let previousIndex = currentParentIndex - 1
-        guard records.indices.contains(previousIndex) else { return }
-        showRecord(records[previousIndex])
-    }
-
-    private func showRecord(_ newRecord: StampRecord) {
-        guard newRecord.id != record.id else { return }
-        if let onSelectRecord {
-            onSelectRecord(newRecord.id)
-            return
-        }
-        record = newRecord
-        syncEditableState(with: newRecord)
-        shareSheetItem = nil
-        googleSearchPage = nil
-        selectedImage = nil
-        imageActionMenuTarget = nil
-        cropEditorTarget = nil
-        topicPendingDeletion = nil
-        isShowingDeleteConfirmation = false
-        imageRefreshID = UUID()
-    }
-
     private func syncEditableState(with record: StampRecord) {
         selectedCountry = record.identification.country
         selectedAlbumID = record.albumID
@@ -598,14 +545,16 @@ struct StampDetailView: View {
             "Denomination",
             "Year",
             "Color",
-            "Hinge & Gum",
             "Rarity",
             "Historical Notes",
             "Interesting Facts",
             "Personal Notes",
             "Stamp Size"
         ])
-        return record.identification.fieldRows.filter { !excludedLabels.contains($0.label) }
+        return record.identification.fieldRows.filter { row in
+            if row.label == "Hinge & Gum" { return !record.identification.manualHingeCondition.isEmpty }
+            return !excludedLabels.contains(row.label)
+        }
     }
 
     private func rows(withLabels labels: [String]) -> [StampFieldRow] {
@@ -804,21 +753,17 @@ struct StampDetailView: View {
     private func saveEditedStamp(
         identification: StampIdentification,
         reverseImageChange: StampReverseImageChange
-    ) {
-        do {
-            try appState.updateStamp(
-                record: record,
-                identification: identification,
-                reverseImageChange: reverseImageChange
-            )
-            if let updated = appState.savedStamps.first(where: { $0.id == record.id }) {
-                record = updated
-                syncEditableState(with: updated)
-            }
-            imageRefreshID = UUID()
-        } catch {
-            errorMessage = error.localizedDescription
+    ) throws {
+        try appState.updateStamp(
+            record: record,
+            identification: identification,
+            reverseImageChange: reverseImageChange
+        )
+        if let updated = appState.savedStamps.first(where: { $0.id == record.id }) {
+            record = updated
+            syncEditableState(with: updated)
         }
+        imageRefreshID = UUID()
     }
 
     private func saveMeasuredCentering(_ centering: String) {
@@ -942,8 +887,8 @@ struct StampDetailView: View {
 
     private func deleteCurrentRecord() {
         do {
+            // The parent observes savedStamps and decides which detail to show next.
             try appState.delete(records: [record])
-            closeDetail()
         } catch {
             errorMessage = error.localizedDescription
         }

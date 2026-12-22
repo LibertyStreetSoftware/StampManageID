@@ -14,12 +14,15 @@ struct BulkIdentificationView: View {
     @State private var isLoadingSelection = false
     @State private var isShowingPhotoPicker = false
     @State private var hasPresentedInitialPicker = false
+    @State private var batchCollectionID: Int?
     @State private var identifyingID: UUID?
     @State private var individualScanPhase: StampScanPhase = .idle
     @State private var batchProgress: BatchProgress?
     @State private var reviewsBatchResults = false
     @State private var batchID: UUID?
     @State private var selectedImageID: UUID?
+    @State private var queueListID = UUID()
+    @State private var pendingScrollID: UUID?
     @State private var isShowingCompactResult = false
     @State private var errorMessage: String?
     @State private var failedAIResponse: FailedAIResponse?
@@ -41,6 +44,10 @@ struct BulkIdentificationView: View {
         stampImages.first { $0.id == selectedImageID }
     }
 
+    private var savedBatchIDs: [StampRecord.ID] {
+        stampImages.compactMap(\.savedRecordID)
+    }
+
     private var unidentifiedImages: [BulkStampImage] {
         stampImages.filter { $0.resultTitle == nil && $0.savedRecordID == nil }
     }
@@ -59,6 +66,7 @@ struct BulkIdentificationView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 6) {
                 Button {
+                    resetBulkList()
                     appState.selectedTab = .browse
                 } label: {
                     Image(systemName: "xmark")
@@ -249,8 +257,20 @@ struct BulkIdentificationView: View {
             Task { await loadSelectedImages(from: newItems) }
         }
         .onChange(of: appState.bulkCapturedImagesRequest) { _, request in
-            guard let request else { return }
+            guard let request, appState.selectedTab == .bulkIdentification else { return }
             loadCapturedImages(request)
+        }
+        .onChange(of: appState.savedStamps) { _, records in
+            // On iPad a stamp can be edited or deleted alongside the queue.
+            guard showsSplitView, appState.selectedTab == .bulkIdentification,
+                  batchCollectionID == appState.selectedCollectionID,
+                  let index = stampImages.firstIndex(where: { $0.id == selectedImageID }),
+                  let id = stampImages[index].savedRecordID else { return }
+            if let record = records.first(where: { $0.id == id }) {
+                stampImages[index].refresh(from: record)
+            } else {
+                removeImage(at: index, selectNeighbor: true)
+            }
         }
         .task(id: batchID) { [batchID] in
             if let batchID {
@@ -260,22 +280,36 @@ struct BulkIdentificationView: View {
         .onChange(of: showsSplitView) { _, showsSplitView in
             isShowingCompactResult = !showsSplitView && selectedImage?.result != nil
         }
-        .onAppear {
-            if let request = appState.bulkCapturedImagesRequest {
-                hasPresentedInitialPicker = true
-                loadCapturedImages(request)
-                return
+        .onChange(of: selectedImageID) { _, id in
+            if let id, appState.identifiedBatch?.rows.contains(where: { $0.id == id }) == true {
+                appState.identifiedBatch?.selectedID = id
             }
-
-            guard !hasPresentedInitialPicker else { return }
-            hasPresentedInitialPicker = true
-            resetBulkList()
-            presentPhotoPickerIfNeeded()
+        }
+        .onAppear {
+            guard appState.selectedTab == .bulkIdentification else { return }
+            if let request = appState.bulkCapturedImagesRequest {
+                loadCapturedImages(request)
+            } else if !hasPresentedInitialPicker || batchCollectionID != appState.selectedCollectionID {
+                hasPresentedInitialPicker = true
+                batchCollectionID = appState.selectedCollectionID
+                if let batch = appState.identifiedBatch, batch.collectionID == batchCollectionID {
+                    restoreBatch(batch)
+                } else {
+                    resetBulkList()
+                    presentPhotoPickerIfNeeded()
+                }
+            } else {
+                restoreBatchSelection()
+            }
         }
         .onDisappear {
-            if appState.selectedTab != .bulkIdentification {
-                discardAllResults()
-            }
+            guard appState.selectedTab != .bulkIdentification else { return }
+            // Keep the queue and its review drafts, but don't restart interrupted scans.
+            if stampImages.isEmpty { hasPresentedInitialPicker = false }
+            if isProcessingBatch { batchProgress = nil }
+            batchID = nil
+            identifyingID = nil
+            individualScanPhase = .idle
         }
         .sheet(item: $failedAIResponse) { failedAIResponse in
             FailedAIResponseView(response: failedAIResponse.response)
@@ -292,7 +326,9 @@ struct BulkIdentificationView: View {
     }
 
     private func queue(inSidebar: Bool) -> some View {
-        VStack(spacing: 0) {
+        // Only completed batches open in Browse. Other rows still need review.
+        let canBrowse = !isLoadingSelection && stampImages.allSatisfy { $0.savedRecordID != nil }
+        return VStack(spacing: 0) {
             bulkHeader(inSidebar: inSidebar)
 
             if stampImages.isEmpty {
@@ -305,14 +341,20 @@ struct BulkIdentificationView: View {
                 ScrollViewReader { proxy in
                     List {
                         ForEach(stampImages) { item in
-                            if inSidebar {
-                                sidebarRow(for: item)
-                            } else {
-                                bulkRow(for: item)
-                            }
+                            let isSelected = (inSidebar || item.resultTitle != nil) && selectedImageID == item.id
+                            queueRow(for: item, inSidebar: inSidebar, canBrowse: canBrowse)
+                                .listRowBackground(Color.accentColor.opacity(isSelected ? 0.2 : 0))
+                                .accessibilityAddTraits(isSelected ? .isSelected : [])
                         }
                     }
                     .listStyle(.plain)
+                    .id(queueListID)
+                    .onChange(of: pendingScrollID, initial: true) { _, id in
+                        // Let the list apply deletions before resolving the row's new position.
+                        guard let id else { return }
+                        pendingScrollID = nil
+                        proxy.scrollTo(id, anchor: .center)
+                    }
                     .onChange(of: identifyingID) { _, id in
                         if isProcessingBatch, let id {
                             proxy.scrollTo(id)
@@ -333,8 +375,14 @@ struct BulkIdentificationView: View {
         if let item = selectedImage {
             if let savedRecordID = item.savedRecordID,
                let record = appState.savedStamps.first(where: { $0.id == savedRecordID }) {
-                StampDetailView(record: record)
-                    .id(record.id)
+                StampDetailView(
+                    record: record,
+                    parentRecordIDs: appState.availableBatchIDs(savedBatchIDs),
+                    onSelectRecord: { id in
+                        selectedImageID = stampImages.first { $0.savedRecordID == id }?.id
+                    }
+                )
+                .id(record.id)
             } else if let result = item.result {
                 identificationDetail(for: item, result: result)
                     .id(item.id)
@@ -466,29 +514,52 @@ struct BulkIdentificationView: View {
                 },
                 discard: {
                     removeResult(for: item.id)
+                    rememberBatch()
                     isShowingCompactResult = false
                 }
             )
         )
+        .onChange(of: item.draft?.identifications) { saveReview(item) }
+        .onChange(of: item.draft?.frontOverride) { saveReview(item) }
+        .onChange(of: item.draft?.reverseImage) { saveReview(item) }
     }
 
-    private func sidebarRow(for item: BulkStampImage) -> some View {
-        let isSelected = selectedImageID == item.id
-        return Button {
-            selectedImageID = item.id
-            navigation.showDetail()
-        } label: {
-            HStack(spacing: 10) {
-                thumbnail(for: item, size: 52)
-                rowDescription(for: item)
-                Spacer(minLength: 0)
+    @ViewBuilder
+    private func queueRow(for item: BulkStampImage, inSidebar: Bool, canBrowse: Bool) -> some View {
+        if canBrowse, let recordID = item.savedRecordID {
+            Button {
+                appState.showSavedStamp(id: recordID, batchIDs: savedBatchIDs)
+            } label: {
+                if inSidebar {
+                    sidebarRowLabel(for: item)
+                } else {
+                    bulkRow(for: item)
+                        .contentShape(Rectangle())
+                }
             }
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityHint("Stamp Details")
+        } else if inSidebar {
+            Button {
+                selectedImageID = item.id
+                navigation.showDetail()
+            } label: {
+                sidebarRowLabel(for: item)
+            }
+            .buttonStyle(.plain)
+        } else {
+            bulkRow(for: item)
         }
-        .buttonStyle(.plain)
+    }
+
+    private func sidebarRowLabel(for item: BulkStampImage) -> some View {
+        HStack(spacing: 10) {
+            thumbnail(for: item, size: 52)
+            rowDescription(for: item)
+            Spacer(minLength: 0)
+        }
         .padding(.vertical, 4)
-        .listRowBackground(isSelected ? Color.accentColor.opacity(0.17) : Color.clear)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .contentShape(Rectangle())
     }
 
     private func presentPhotoPickerIfNeeded() {
@@ -505,6 +576,7 @@ struct BulkIdentificationView: View {
     }
 
     private func resetBulkList() {
+        if batchCollectionID == appState.selectedCollectionID { appState.identifiedBatch = nil }
         batchID = nil
         reviewsBatchResults = false
         discardAllResults()
@@ -514,6 +586,7 @@ struct BulkIdentificationView: View {
         individualScanPhase = .idle
         batchProgress = nil
         selectedImageID = nil
+        pendingScrollID = nil
         navigation.showSidebar()
         isShowingCompactResult = false
         errorMessage = nil
@@ -672,13 +745,21 @@ struct BulkIdentificationView: View {
     private func removeImage(id: UUID, selectNeighbor: Bool = false) {
         guard !isBusy, let index = stampImages.firstIndex(where: { $0.id == id }),
               stampImages[index].resultTitle == nil, stampImages[index].savedRecordID == nil else { return }
-        stampImages.remove(at: index)
+        removeImage(at: index, selectNeighbor: selectNeighbor)
+    }
+
+    private func removeImage(at index: Int, selectNeighbor: Bool) {
+        let id = stampImages.remove(at: index).id
+        if stampImages.isEmpty {
+            resetBulkList()
+            return
+        }
         if batchProgress?.failedIDs.remove(id) != nil {
             batchProgress?.total -= 1
             if batchProgress?.failedIDs.isEmpty == true { batchProgress = nil }
         }
         if selectedImageID == id {
-            if selectNeighbor, !stampImages.isEmpty {
+            if selectNeighbor {
                 selectedImageID = stampImages[min(index, stampImages.count - 1)].id
             } else {
                 selectedImageID = nil
@@ -705,6 +786,8 @@ struct BulkIdentificationView: View {
             }
         }
 
+        guard !loadedImages.isEmpty, batchCollectionID == appState.selectedCollectionID else { return }
+        appState.identifiedBatch = nil
         discardAllResults()
         batchProgress = nil
         stampImages = loadedImages
@@ -714,6 +797,8 @@ struct BulkIdentificationView: View {
     }
 
     private func loadCapturedImages(_ request: BulkCapturedImagesRequest) {
+        hasPresentedInitialPicker = true
+        batchCollectionID = appState.selectedCollectionID
         resetBulkList()
         stampImages = request.images.enumerated().map { index, image in
             BulkStampImage(title: localizedStampTitle(index: index), image: image.normalizedForBulkIdentification())
@@ -845,12 +930,7 @@ struct BulkIdentificationView: View {
                         reverse: nil,
                         rawResponse: result.rawResponse
                     )
-                    updateIdentificationSummary(
-                        imageID: item.id,
-                        resultTitle: result.identification.displayTitle,
-                        estimatedValue: result.identification.estimatedValue,
-                        rarity: result.identification.rarity
-                    )
+                    stampImages[index].updateSummary(from: result.identification)
                     markSaved(imageID: item.id, recordID: recordID, front: front)
                 } catch {
                     // A storage error needs attention before more stamps are added.
@@ -875,12 +955,11 @@ struct BulkIdentificationView: View {
     }
 
     private func storeResult(_ result: IdentificationResult, at index: Int) {
-        stampImages[index].identificationFailed = false
         stampImages[index].result = result
         stampImages[index].draft = IdentificationResultView.Draft(result: result, reverseImage: nil)
-        stampImages[index].resultTitle = result.identification.displayTitle
-        stampImages[index].estimatedValue = result.identification.estimatedValue
-        stampImages[index].rarity = result.identification.rarity
+        stampImages[index].updateSummary(from: result.identification)
+        saveReview(stampImages[index])
+        rememberBatch()
     }
 
     private func finishBatch() async {
@@ -889,18 +968,104 @@ struct BulkIdentificationView: View {
         try? await Task.sleep(for: .seconds(2))
     }
 
-    private func updateIdentificationSummary(imageID: UUID, resultTitle: String, estimatedValue: String, rarity: Int) {
-        guard let index = stampImages.firstIndex(where: { $0.id == imageID }) else { return }
-        stampImages[index].identificationFailed = false
-        stampImages[index].resultTitle = resultTitle
-        stampImages[index].estimatedValue = estimatedValue
-        stampImages[index].rarity = rarity
+    private func rememberBatch() {
+        guard let collectionID = batchCollectionID, collectionID == appState.selectedCollectionID else { return }
+        let rows = stampImages.compactMap { item -> IdentifiedBatch.Row? in
+            guard item.savedRecordID != nil || item.result != nil else { return nil }
+            return IdentifiedBatch.Row(id: item.id, recordID: item.savedRecordID)
+        }
+        let selection = rows.first { $0.id == selectedImageID }?.id
+        appState.identifiedBatch = rows.isEmpty ? nil : IdentifiedBatch(
+            collectionID: collectionID, rows: rows, selectedID: selection
+        )
+    }
+
+    private func saveReview(_ item: BulkStampImage) {
+        guard let draft = item.draft, let result = item.result else { return }
+        do {
+            let review = BatchReview(
+                identifications: draft.identifications, response: result.rawResponse,
+                backResponse: draft.backResponse, front: try ImageStorage.storedJPEGData(for: item.displayImage),
+                reverse: try draft.reverseImage.map { try ImageStorage.storedJPEGData(for: $0) }
+            )
+            let url = IdentifiedBatch.reviewURL(for: item.id)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try PropertyListEncoder().encode(review).write(to: url, options: .atomic)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func restoreBatch(_ batch: IdentifiedBatch) {
+        let records = appState.savedStamps
+        let indices = Dictionary(uniqueKeysWithValues: records.indices.map { (records[$0].id, $0) })
+        stampImages = batch.rows.enumerated().compactMap { index, row in
+            let title = localizedStampTitle(index: index)
+            if let id = row.recordID {
+                guard let index = indices[id] else { return nil }
+                var item = BulkStampImage(id: row.id, title: title, image: UIImage(systemName: "photo") ?? UIImage())
+                item.savedRecordID = id
+                item.refresh(from: records[index])
+                return item
+            }
+            do {
+                let data = try Data(contentsOf: IdentifiedBatch.reviewURL(for: row.id))
+                let review = try PropertyListDecoder().decode(BatchReview.self, from: data)
+                guard let image = UIImage(data: review.front) else { throw CocoaError(.fileReadCorruptFile) }
+                var item = BulkStampImage(id: row.id, title: title, image: image)
+                let result = IdentificationResult(identifications: review.identifications, rawResponse: review.response)
+                item.result = result
+                item.draft = IdentificationResultView.Draft(result: result, reverseImage: review.reverse.flatMap { UIImage(data: $0) })
+                item.draft?.backResponse = review.backResponse
+                item.updateSummary(from: result.identification)
+                return item
+            } catch {
+                errorMessage = error.localizedDescription
+                return nil
+            }
+        }
+        selectedImageID = stampImages.first { $0.id == batch.selectedID }?.id
+        pendingScrollID = selectedImageID
+    }
+
+    private func restoreBatchSelection() {
+        // Back, tab switches and relaunches share the same remembered row.
+        if let id = appState.identifiedBatch?.selectedID { selectedImageID = id }
+        refreshSavedRows()
+        guard let selectedImageID, selectedImage != nil else { return }
+        navigation.showSidebar()
+        pendingScrollID = selectedImageID
+    }
+
+    private func refreshSavedRows() {
+        guard stampImages.contains(where: { $0.savedRecordID != nil }) else { return }
+        let records = appState.savedStamps
+        let indices = Dictionary(uniqueKeysWithValues: records.indices.map { (records[$0].id, $0) })
+        let originalCount = stampImages.count
+        stampImages = stampImages.compactMap { item in
+            guard let id = item.savedRecordID else { return item }
+            guard let index = indices[id] else { return nil }
+            var updated = item
+            updated.refresh(from: records[index])
+            return updated
+        }
+        if stampImages.isEmpty {
+            resetBulkList()
+        } else if stampImages.count != originalCount {
+            // The offscreen list can still reference old row indexes when edits and deletes coincide.
+            queueListID = UUID()
+        }
     }
 
     private func markSaved(imageID: UUID, recordID: Int, front: UIImage? = nil) {
         guard let index = stampImages.firstIndex(where: { $0.id == imageID }) else { return }
         stampImages[index].image = front ?? stampImages[index].displayImage
+        if let record = appState.savedStamps.first(where: { $0.id == recordID }) {
+            // Retain a thumbnail while other tabs are active. The full photo is saved on disk.
+            stampImages[index].refresh(from: record)
+        }
         stampImages[index].savedRecordID = recordID
+        rememberBatch()
     }
 
     private func removeResult(for imageID: UUID) {
@@ -940,8 +1105,16 @@ struct BulkIdentificationView: View {
     }
 }
 
+private struct BatchReview: Codable {
+    let identifications: [StampIdentification]
+    let response: String
+    let backResponse: String?
+    let front: Data
+    let reverse: Data?
+}
+
 private struct BulkStampImage: Identifiable {
-    let id = UUID()
+    var id = UUID()
     let title: String
     var image: UIImage
     var identificationFailed = false
@@ -949,11 +1122,30 @@ private struct BulkStampImage: Identifiable {
     var estimatedValue: String?
     var rarity: Int?
     var savedRecordID: Int?
+    private(set) var frontModifiedAt: Date?
     var result: IdentificationResult?
     var draft: IdentificationResultView.Draft?
 
     var displayImage: UIImage {
         draft?.frontOverride ?? result?.framedObverse ?? image
+    }
+
+    mutating func updateSummary(from stamp: StampIdentification) {
+        identificationFailed = false
+        resultTitle = stamp.displayTitle
+        estimatedValue = stamp.estimatedValue
+        rarity = stamp.rarity
+    }
+
+    mutating func refresh(from record: StampRecord) {
+        updateSummary(from: record.identification)
+        // Cropping and rotating overwrite the same JPEG. Decode only changed fronts.
+        guard let url = ImageStorage.url(for: record.obverseImagePath),
+              let modified = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+              modified != frontModifiedAt,
+              let front = ImageStorage.previewImage(from: url, maxDimension: 360) else { return }
+        image = front
+        frontModifiedAt = modified
     }
 }
 

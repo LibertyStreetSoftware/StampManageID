@@ -84,7 +84,10 @@ struct IdentificationResultView: View {
     }
 
     private var selectedRows: [StampFieldRow] {
-        selectedIdentification.fieldRows.filter { $0.label != "Stamp Size" && $0.label != "Hinge & Gum" }
+        selectedIdentification.fieldRows.filter { row in
+            if row.label == "Hinge & Gum" { return !selectedIdentification.manualHingeCondition.isEmpty }
+            return row.label != "Stamp Size"
+        }
     }
 
     private func isBackDetail(_ row: StampFieldRow) -> Bool {
@@ -125,19 +128,9 @@ struct IdentificationResultView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 12) {
-                        previewImage(selectedPreviewImage, expanded: split)
-                            .frame(maxWidth: .infinity)
-                        if !result.hasMultipleIdentifications, let reverse = draft.reverseImage {
-                            previewImage(reverse, expanded: split)
-                                .frame(maxWidth: .infinity)
-                        }
-                    }
-                    if !result.hasMultipleIdentifications, draft.reverseImage != nil {
+                    photoRow(expanded: split)
+                    if !result.hasMultipleIdentifications, draft.reverseImage != nil, selectedIdentification.manualHingeCondition.isEmpty {
                         HingeConditionView(condition: selectedIdentification.hingeCondition)
-                    }
-                    if !result.hasMultipleIdentifications, result.obverseImageURL(at: 0) == nil, let originalFront {
-                        frontPhotoControls(original: originalFront)
                     }
                     VStack(alignment: .leading, spacing: 6) {
                         Text(selectedIdentification.displayTitle)
@@ -351,8 +344,6 @@ struct IdentificationResultView: View {
             .sheet(isPresented: $isShowingEditSheet) {
                 StampEditView(
                     identification: selectedIdentification,
-                    frontURL: result.obverseImageURL(at: draft.selectedIndex),
-                    frontImage: result.hasMultipleIdentifications ? nil : obverseImage,
                     reverseImage: result.hasMultipleIdentifications ? nil : draft.reverseImage,
                     allowsReversePhotoEditing: !result.hasMultipleIdentifications
                 ) { updatedIdentification, reverseImageChange in
@@ -382,8 +373,52 @@ struct IdentificationResultView: View {
         }
     }
 
+    private func photoRow(expanded: Bool) -> some View {
+        let reverse = result.hasMultipleIdentifications ? nil : draft.reverseImage
+        let cropSource = !result.hasMultipleIdentifications && result.obverseImageURL(at: 0) == nil ? originalFront : nil
+        let singleThumbnail = !expanded && onScanNext == nil && reverse == nil && cropSource != nil
+
+        return HStack(spacing: 6) {
+            if singleThumbnail {
+                // Balance the flexible controls column so the thumbnail stays centered.
+                Color.clear
+            }
+            previewImage(selectedPreviewImage, expanded: expanded)
+                .frame(maxWidth: singleThumbnail ? nil : .infinity)
+            if let reverse {
+                previewImage(reverse, expanded: expanded)
+                    .frame(maxWidth: .infinity)
+            }
+            if let cropSource {
+                ViewThatFits {
+                    if singleThumbnail {
+                        frontPhotoControls(original: cropSource)
+                            .font(.subheadline)
+                            .buttonStyle(.bordered)
+                    }
+                    frontPhotoControls(original: cropSource)
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(PhotoIconButtonStyle())
+                }
+                .frame(minWidth: singleThumbnail ? 0 : 44, maxWidth: singleThumbnail ? .infinity : 44,
+                       maxHeight: 96, alignment: .trailing)
+            }
+        }
+    }
+
+    private struct PhotoIconButtonStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .font(.system(size: 19))
+                .foregroundStyle(.tint)
+                .frame(width: 44, height: 44)
+                .background(Color(.tertiarySystemFill), in: Circle())
+                .opacity(configuration.isPressed ? 0.5 : 1)
+        }
+    }
+
     private func frontPhotoControls(original: UIImage) -> some View {
-        HStack(spacing: 12) {
+        VStack(spacing: 8) {
             Button {
                 isCroppingFront = true
             } label: {
@@ -403,10 +438,7 @@ struct IdentificationResultView: View {
                 }
             }
         }
-        .font(.subheadline)
-        .buttonStyle(.bordered)
         .disabled(draft.isSaving || isCheckingBack)
-        .frame(maxWidth: .infinity)
     }
 
     private func chooseFront(_ image: UIImage?) {
@@ -559,28 +591,47 @@ struct IdentificationResultView: View {
     private func applyPreSavePerforation(_ perforation: String) {
         guard draft.identifications.indices.contains(draft.selectedIndex) else { return }
         draft.identifications[draft.selectedIndex].perforation = perforation
-        let stamp = selectedIdentification
-        draft.identifications[draft.selectedIndex].scottMatch = nil
-        let pending = selectedIdentification
-        let frontURL = result.obverseImageURL(at: draft.selectedIndex)
+        refreshCatalogMatch()
+        shareItem = nil
+    }
+
+    // Only the identification screen displays catalog suggestions. Keep the
+    // collector's Scott number untouched when refreshing the evidence.
+    private func refreshCatalogMatch() {
+        let index = draft.selectedIndex
+        guard draft.identifications.indices.contains(index) else { return }
+        let stamp = draft.identifications[index]
+        draft.identifications[index].scottMatch = nil
+        let pending = draft.identifications[index]
+        let frontURL = result.obverseImageURL(at: index)
         Task {
             let match = await StampCatalog.suggestions(
                 for: stamp, frontURL: frontURL,
                 frontImage: result.hasMultipleIdentifications ? nil : obverseImage)
-            guard selectedIdentification == pending else { return }
-            draft.identifications[draft.selectedIndex].scottMatch = match
+            guard draft.identifications.indices.contains(index), draft.identifications[index] == pending else { return }
+            draft.identifications[index].scottMatch = match
         }
-        shareItem = nil
     }
 
     private func applyPreSaveEdit(
         identification: StampIdentification,
         reverseImageChange: StampReverseImageChange
     ) {
+        let previous = selectedIdentification
         if draft.identifications.indices.contains(draft.selectedIndex) {
             draft.identifications[draft.selectedIndex] = identification
         } else if draft.identifications.isEmpty {
             draft.identifications = [identification]
+        }
+        if previous.scottMatch == nil || previous.country != identification.country ||
+            previous.year != identification.year || previous.denomination != identification.denomination ||
+            previous.designSubject != identification.designSubject || previous.shortDesc != identification.shortDesc ||
+            previous.perforation != identification.perforation || previous.textOnStamp != identification.textOnStamp ||
+            previous.color != identification.color || previous.variety != identification.variety ||
+            previous.issuerType != identification.issuerType || previous.stampCategory != identification.stampCategory ||
+            previous.plateNumber != identification.plateNumber || previous.format != identification.format ||
+            previous.isPostalStationery != identification.isPostalStationery {
+            refreshCatalogMatch()
         }
 
         if !result.hasMultipleIdentifications {

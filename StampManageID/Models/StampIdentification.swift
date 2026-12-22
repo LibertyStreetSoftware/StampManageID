@@ -122,6 +122,8 @@ struct StampIdentification: Codable, Identifiable, Hashable {
     var stampSizeMM: String
     var gumType: String
     var hingeCondition: HingeCondition?
+    // A collector's description is independent of any back-photo assessment.
+    var manualHingeCondition: String
     var topic1: String
     var topic2: String
     var topic3: String
@@ -167,6 +169,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         case stampSizeMM = "stamp_size_mm"
         case gumType = "gum_type"
         case hingeCondition = "hinge_condition"
+        case manualHingeCondition = "manual_hinge_condition"
         case topic1
         case topic2
         case topic3
@@ -213,6 +216,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         stampSizeMM: String = "",
         gumType: String = "",
         hingeCondition: HingeCondition? = nil,
+        manualHingeCondition: String = "",
         topic1: String = "",
         topic2: String = "",
         topic3: String = "",
@@ -257,6 +261,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         self.stampSizeMM = stampSizeMM
         self.gumType = gumType
         self.hingeCondition = hingeCondition
+        self.manualHingeCondition = manualHingeCondition
         self.topic1 = topic1
         self.topic2 = topic2
         self.topic3 = topic3
@@ -306,6 +311,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         stampSizeMM = try values.decodeFallbackString(forKey: .stampSizeMM)
         gumType = try values.decodeFallbackString(forKey: .gumType)
         hingeCondition = try? values.decode(HingeCondition.self, forKey: .hingeCondition)
+        manualHingeCondition = try values.decodeFallbackString(forKey: .manualHingeCondition)
         topic1 = try values.decodeFallbackString(forKey: .topic1)
         topic2 = try values.decodeFallbackString(forKey: .topic2)
         topic3 = try values.decodeFallbackString(forKey: .topic3)

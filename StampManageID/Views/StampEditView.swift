@@ -8,23 +8,22 @@ struct StampEditView: View {
     @AppStorage("saveCameraCapturesToPhotoLibrary") private var saveCameraCapturesToPhotoLibrary = false
 
     private let original: StampIdentification
-    private let frontURL: URL?
-    private let frontImage: UIImage?
     private let initialDisplayValues: [String: String]
     private let allowsReversePhotoEditing: Bool
-    private let onSave: (StampIdentification, StampReverseImageChange) -> Void
+    private let onSave: (StampIdentification, StampReverseImageChange) throws -> Void
+    @State private var errorMessage: String?
 
     // Basic Info
     @State private var shortDesc: String
     @State private var country: String
     @State private var year: String
+    @State private var isChoosingYear = false
     @State private var denomination: String
     @State private var color: String
     @State private var stampCategory: String
     @State private var category: String
     @State private var designSubject: String
     @State private var scottNumber: String
-    @State private var scottMatch: ScottMatch?
     @State private var michelNumber: String
     @State private var gibbonsNumber: String
 
@@ -34,6 +33,7 @@ struct StampEditView: View {
     @State private var condition: String
     @State private var isUsed: Bool
     @State private var centering: String
+    @State private var manualHingeCondition: String
     @State private var gumType: String
     @State private var faults: String
     @State private var cancelType: String
@@ -56,7 +56,6 @@ struct StampEditView: View {
     @State private var isShowingCamera = false
     @State private var cameraCapturedImage: UIImage?
     @State private var reversePhotoPickerItem: PhotosPickerItem?
-    @State private var reversePhotoLoadFailed = false
 
     // Philatelic Details
     @State private var format: String
@@ -79,15 +78,11 @@ struct StampEditView: View {
 
     init(
         identification: StampIdentification,
-        frontURL: URL? = nil,
-        frontImage: UIImage? = nil,
         reverseImage: UIImage?,
         allowsReversePhotoEditing: Bool = true,
-        onSave: @escaping (StampIdentification, StampReverseImageChange) -> Void
+        onSave: @escaping (StampIdentification, StampReverseImageChange) throws -> Void
     ) {
         self.original = identification
-        self.frontURL = frontURL
-        self.frontImage = frontImage
         self.allowsReversePhotoEditing = allowsReversePhotoEditing
         self.onSave = onSave
 
@@ -153,6 +148,7 @@ struct StampEditView: View {
         _condition = State(initialValue: displayCondition)
         _isUsed = State(initialValue: identification.isUsed)
         _centering = State(initialValue: displayCentering)
+        _manualHingeCondition = State(initialValue: identification.manualHingeCondition)
         _gumType = State(initialValue: displayGumType)
         _faults = State(initialValue: displayFaults)
         _cancelType = State(initialValue: displayCancelType)
@@ -173,7 +169,6 @@ struct StampEditView: View {
         _designers = State(initialValue: displayDesigners)
         _stampSizeMM = State(initialValue: identification.stampSizeMM)
         _scottNumber = State(initialValue: identification.scottNumber ?? "")
-        _scottMatch = State(initialValue: identification.scottMatch)
         _michelNumber = State(initialValue: identification.michelNumber ?? "")
         _gibbonsNumber = State(initialValue: identification.gibbonsNumber ?? "")
         _textOnStamp = State(initialValue: identification.textOnStamp)
@@ -200,24 +195,6 @@ struct StampEditView: View {
                 backgroundNotesSection
             }
             .navigationTitle("Edit Stamp")
-            .task(id: [country, year, denomination, designSubject, shortDesc, perforation, textOnStamp, format,
-                       color, variety, issuerType, stampCategory, plateNumber, String(isPostalStationery)]) {
-                let stamp = editedIdentification()
-                if let match = original.scottMatch, stamp.country == original.country,
-                   stamp.year == original.year, stamp.denomination == original.denomination,
-                   stamp.designSubject == original.designSubject, stamp.shortDesc == original.shortDesc,
-                   stamp.perforation == original.perforation, stamp.textOnStamp == original.textOnStamp,
-                   stamp.color == original.color, stamp.variety == original.variety, stamp.issuerType == original.issuerType,
-                   stamp.stampCategory == original.stampCategory, stamp.plateNumber == original.plateNumber,
-                   stamp.format == original.format, stamp.isPostalStationery == original.isPostalStationery {
-                    scottMatch = match
-                    return
-                }
-                scottMatch = nil
-                do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
-                let match = await StampCatalog.suggestions(for: stamp, frontURL: frontURL, frontImage: frontImage)
-                if !Task.isCancelled { scottMatch = match }
-            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -233,6 +210,10 @@ struct StampEditView: View {
                     .fontWeight(.semibold)
                     .disabled(isCheckingHinge || reversePhotoPickerItem != nil)
                 }
+            }
+            .sheet(isPresented: $isChoosingYear) {
+                StampYearPicker(year: $year)
+                    .presentationDetents([.medium, .large])
             }
             .fullScreenCover(isPresented: $isShowingCamera) {
                 ImagePicker(
@@ -265,13 +246,16 @@ struct StampEditView: View {
                 if let data, let image = UIImage(data: data) {
                     setReversePhoto(image)
                 } else {
-                    reversePhotoLoadFailed = true
+                    errorMessage = CocoaError(.fileReadCorruptFile).localizedDescription
                 }
             }
-            .alert("Could Not Complete Action", isPresented: $reversePhotoLoadFailed) {
+            .alert("Could Not Complete Action", isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
+            )) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text(CocoaError(.fileReadCorruptFile).localizedDescription)
+                Text(errorMessage ?? "")
             }
             .onChange(of: original.hingeCondition) { previous, current in
                 if case .unchanged = reverseImageChange, hingeCondition == previous {
@@ -301,6 +285,24 @@ struct StampEditView: View {
     private var basicInfoSection: some View {
         Section("Basic Info") {
             labeledTextField("Short Description", text: $shortDesc, axis: .vertical)
+            let displayedYear = year.isEmpty ? String(localized: "Not Set") : year
+            Button {
+                isChoosingYear = true
+            } label: {
+                HStack {
+                    Text("Year").foregroundStyle(.primary)
+                    Spacer()
+                    Text(displayedYear).monospacedDigit()
+                    Image(systemName: "calendar")
+                }
+            }
+            .accessibilityLabel("Year")
+            .accessibilityValue(displayedYear)
+
+            conditionField
+            labeledTextField("Scott #", text: $scottNumber)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
 
             HStack(spacing: 8) {
                 labeledTextField("Country", text: $country)
@@ -319,19 +321,12 @@ struct StampEditView: View {
                             }
                         }
                     } label: {
-                        Image(systemName: "chevron.up.chevron.down.circle")
-                            .font(.title3)
-                            .foregroundStyle(.secondary)
+                        choiceIcon
                     }
                     .accessibilityLabel("Choose Country")
                 }
             }
 
-            labeledTextField("Year", text: $year)
-            labeledTextField("Scott # (Est.)", text: $scottNumber)
-            if let scottMatch {
-                ScottCatalogChoices(match: scottMatch, selection: scottNumber) { scottNumber = $0 }
-            }
             labeledTextField("Michel #", text: $michelNumber)
             labeledTextField("Gibbons #", text: $gibbonsNumber)
             labeledTextField("Denomination", text: $denomination)
@@ -342,16 +337,124 @@ struct StampEditView: View {
         }
     }
 
+    private var choiceIcon: some View {
+        Image(systemName: "chevron.down.circle")
+            .font(.title3)
+            .frame(minWidth: 44, minHeight: 44)
+    }
+
+    private var conditionField: some View {
+        HStack(spacing: 8) {
+            labeledTextField("Condition", text: Binding(get: { condition }, set: editConditionText))
+            Menu {
+                conditionOption(String(localized: "Mint")) {
+                    updateCondition(changing: .usage)
+                }
+                conditionOption(String(localized: "Used"), used: true) {
+                    updateCondition(changing: .usage)
+                }
+                reverseConditionOption(StampTerms.neverHinged)
+                Divider()
+                Menu("Mint Grades") { conditionGrades(used: false) }
+                Menu("Used Grades") { conditionGrades(used: true) }
+                Menu("Hinge & Gum") {
+                    Section("Hinging") {
+                        ForEach(StampTerms.hingeChoices, id: \.value) { reverseConditionOption($0) }
+                    }
+                    Section("Gum Condition") {
+                        ForEach(StampTerms.gumChoices, id: \.value) { reverseConditionOption($0) }
+                    }
+                    conditionOption(String(localized: "Unused"))
+                }
+                Divider()
+                Button("Clear") { editConditionText("") }
+            } label: {
+                choiceIcon
+            }
+            .menuOrder(.fixed)
+            .accessibilityLabel("Condition")
+            .accessibilityValue(condition)
+        }
+    }
+
+    private func conditionGrades(used: Bool) -> some View {
+        ForEach(StampTerms.grades, id: \.centering) { grade in
+            let title = used ? grade.usedTitle : grade.mintTitle
+            conditionOption(title, used: used, alternateTitle: used ? grade.usedSummary : nil) {
+                centering = grade.centering
+            }
+        }
+    }
+
+    private func reverseConditionOption(_ term: StampTerms.ReverseTerm) -> some View {
+        conditionOption(term.condition, used: term.used) {
+            manualHingeCondition = StampTerms.setting(term.value, in: manualHingeCondition, assessment: hingeCondition)
+        }
+    }
+
+    private func conditionOption(_ title: String, used: Bool? = false, alternateTitle: String? = nil,
+                                 applyDetails: @escaping () -> Void = {}) -> some View {
+        Button {
+            condition = title
+            if let used { isUsed = used }
+            // Fill the draft only here so subsequent manual edits take precedence.
+            applyDetails()
+        } label: {
+            if condition == title || condition == alternateTitle {
+                Label(title, systemImage: "checkmark")
+            } else {
+                Text(title)
+            }
+        }
+    }
+
+    private func editConditionText(_ value: String) {
+        condition = value
+        // Keep the existing usage for free-form descriptions without a usage term.
+        let firstWord = value.lowercased().split(whereSeparator: { !$0.isLetter }).first.map(String.init) ?? ""
+        if ["used", String(localized: "Used").lowercased()].contains(firstWord) {
+            isUsed = true
+        } else if ["mint", "unused", "mnh", "mlh", "mh", String(localized: "Mint").lowercased(),
+                   String(localized: "Unused").lowercased()].contains(firstWord) {
+            isUsed = false
+        } else {
+            isUsed = original.isUsed
+        }
+    }
+
+    private func updateCondition(changing field: StampTerms.GradingField) {
+        if let summary = StampTerms.conditionSummary(for: condition, isUsed: isUsed, cancelType: cancelType,
+                                                     hingeAndGum: manualHingeCondition, centering: centering,
+                                                     changing: field) {
+            condition = summary
+        }
+    }
+
     private var valueAndConditionSection: some View {
         Section("Value & Condition") {
             labeledTextField("Estimated Value", text: $estimatedValue)
             labeledTextField("Asking Price", text: $askingPrice)
-            labeledTextField("Condition", text: $condition)
-            Toggle("Used", isOn: $isUsed)
-            labeledTextField("Centering", text: $centering)
-            labeledTextField("Gum Type", text: $gumType)
-            labeledTextField("Faults", text: $faults, axis: .vertical)
-            labeledTextField("Cancel Type", text: $cancelType)
+            termField("Centering", text: $centering, onSelection: { updateCondition(changing: .centering) }) {
+                termOptions(StampTerms.centering, text: $0)
+            }
+            termField("Hinge & Gum", text: $manualHingeCondition, prompt: hingeCondition?.localizedTitle,
+                      onSelection: { updateCondition(changing: .hingeAndGum) }) { selection in
+                Menu("Hinging") {
+                    termOptions(StampTerms.hinging, text: selection, mode: .onePerGroup)
+                }
+                Menu("Gum Condition") {
+                    termOptions(StampTerms.gumCondition, text: selection, mode: .onePerGroup)
+                }
+            }
+            termField("Gum Type", text: $gumType) {
+                termOptions(StampTerms.gumType, text: $0)
+            }
+            termField("Faults", text: $faults) {
+                termOptions(StampTerms.faults, text: $0, mode: .multiple)
+            }
+            termField("Cancel Type", text: $cancelType) {
+                termOptions(StampTerms.cancelType, text: $0)
+            }
             labeledTextField("Condition Notes", text: $conditionComments, axis: .vertical)
 
             Stepper(value: $rarity, in: 0...10) {
@@ -462,19 +565,11 @@ struct StampEditView: View {
                         Button("Skip") { hingeCheck = nil }
                             .buttonStyle(.borderless)
                     }
-                } else {
-                    Picker("Hinge & Gum", selection: $hingeCondition) {
-                        if hingeCondition == nil {
-                            Text("Not assessed").tag(nil as HingeCondition?)
-                        }
-                        ForEach(HingeCondition.allCases, id: \.self) { condition in
-                            Text(condition.localizedTitle).tag(Optional(condition))
-                        }
-                    }
-                    if hingeCheck == .failed && hingeCondition == nil {
-                        Text("Couldn’t assess this photo.")
-                            .foregroundStyle(.secondary)
-                    }
+                } else if hingeCheck == .failed && hingeCondition == nil {
+                    Text("Couldn’t assess this photo.")
+                        .foregroundStyle(.secondary)
+                } else if let hingeCondition, manualHingeCondition.isEmpty {
+                    HingeConditionView(condition: hingeCondition)
                 }
             } else {
                 Text("No back photo attached.")
@@ -534,17 +629,73 @@ struct StampEditView: View {
         }
     }
 
+    private func termField<Options: View>(
+        _ label: LocalizedStringKey,
+        text: Binding<String>,
+        prompt: String? = nil,
+        onSelection: (() -> Void)? = nil,
+        @ViewBuilder options: (Binding<String>) -> Options
+    ) -> some View {
+        // Only menu actions recompute Condition. Typing and forward fills stay independent.
+        let selection = Binding(get: { text.wrappedValue }, set: { value in
+            text.wrappedValue = value
+            onSelection?()
+        })
+        return HStack(spacing: 8) {
+            labeledTextField(label, text: text, axis: .vertical, prompt: prompt.map { Text($0) }, minimumLines: 1)
+            Menu {
+                options(selection)
+                Divider()
+                Button("Clear") { selection.wrappedValue = "" }
+                    .disabled(text.wrappedValue.isEmpty)
+            } label: {
+                choiceIcon
+            }
+            .menuOrder(.fixed)
+            .accessibilityLabel(label)
+            .accessibilityValue(text.wrappedValue.isEmpty ? prompt ?? "" : text.wrappedValue)
+        }
+    }
+
+    private enum TermSelection { case single, onePerGroup, multiple }
+
+    private func termOptions(_ options: [String], text: Binding<String>, mode: TermSelection = .single) -> some View {
+        let parts = text.wrappedValue.components(separatedBy: ", ").filter { !$0.isEmpty }
+        return ForEach(options, id: \.self) { option in
+            Button {
+                switch mode {
+                case .single:
+                    text.wrappedValue = option
+                case .onePerGroup:
+                    text.wrappedValue = StampTerms.setting(option, in: text.wrappedValue,
+                                                          assessment: hingeCondition, toggle: true)
+                case .multiple:
+                    let values = parts.contains(option) ? parts.filter { $0 != option } : parts + [option]
+                    text.wrappedValue = values.joined(separator: ", ")
+                }
+            } label: {
+                if parts.contains(option) {
+                    Label(option, systemImage: "checkmark")
+                } else {
+                    Text(option)
+                }
+            }
+        }
+    }
+
     private func labeledTextField(
         _ label: LocalizedStringKey,
         text: Binding<String>,
-        axis: Axis = .horizontal
+        axis: Axis = .horizontal,
+        prompt: Text? = nil,
+        minimumLines: Int = 2
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            TextField(label, text: text, axis: axis)
-                .lineLimit(axis == .vertical ? 2...6 : 1...1)
+            TextField(label, text: text, prompt: prompt, axis: axis)
+                .lineLimit(axis == .vertical ? minimumLines...6 : 1...1)
         }
         .padding(.vertical, 2)
     }
@@ -600,18 +751,22 @@ struct StampEditView: View {
 
     private func saveChanges() {
         var updated = editedIdentification()
-        updated.scottMatch = scottMatch
         updated.hingeCondition = hingeCondition
         switch reverseImageChange {
         case .unchanged: break
         case .set, .remove: updated.reverseEvidence = nil
         }
-        onSave(updated, reverseImageChange)
-        dismiss()
+        do {
+            try onSave(updated, reverseImageChange)
+            dismiss()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     private func editedIdentification() -> StampIdentification {
         var updated = original
+        updated.manualHingeCondition = manualHingeCondition.trimmingCharacters(in: .whitespacesAndNewlines)
         var updatedLocalizations = original.localizations
 
         func applyLocalizedField(
@@ -683,6 +838,341 @@ struct StampEditView: View {
         updated.localizations = updatedLocalizations
 
         return updated
+    }
+}
+
+private enum StampTerms {
+    struct ReverseTerm {
+        let value: String
+        let condition: String
+        let used: Bool?
+        let code: String
+
+        init(_ code: String, _ value: String, condition: String? = nil, used: Bool? = nil) {
+            self.code = code
+            self.value = value
+            self.condition = condition ?? value
+            self.used = used
+        }
+
+        var mintPrefix: String {
+            switch code {
+            case "NH", "LH", "H": return "M" + code
+            default: return String(localized: "Mint \(code)")
+            }
+        }
+    }
+
+    static let neverHinged = ReverseTerm("NH", String(localized: "Never Hinged (NH)"),
+                                        condition: String(localized: "Mint Never Hinged (MNH)"), used: false)
+    static let hingeChoices = [
+        ReverseTerm("VLH", String(localized: "Very Lightly Hinged (VLH)"), used: false),
+        ReverseTerm("LH", String(localized: "Lightly Hinged (LH)"), condition: String(localized: "Mint Lightly Hinged (MLH)"), used: false),
+        ReverseTerm("H", String(localized: "Hinged (H)"), condition: String(localized: "Mint Hinged (MH)"), used: false),
+        ReverseTerm("HR", String(localized: "Hinge Remnant (HR)")),
+        ReverseTerm("HH", String(localized: "Heavily Hinged (HH)"), condition: String(localized: "Mint Heavily Hinged (HH)"), used: false)
+    ]
+    static let gumChoices = [
+        ReverseTerm("OG", String(localized: "Original Gum (OG)")),
+        ReverseTerm("DG", String(localized: "Disturbed Gum (DG)")),
+        ReverseTerm("POG", String(localized: "Part Original Gum (POG)")),
+        ReverseTerm("NG", String(localized: "No Gum (NG)"), condition: String(localized: "Mint No Gum (NG)"), used: false),
+        ReverseTerm("NGAI", String(localized: "No Gum as Issued (NGAI)"), used: false),
+        ReverseTerm("RG", String(localized: "Regummed (RG)"), condition: String(localized: "Mint Regummed (RG)"), used: false)
+    ]
+
+    static let hinging = [neverHinged.value] + hingeChoices.map(\.value) + [
+        String(localized: "Partially Hinged"),
+        String(localized: "Hinge Mark"),
+        String(localized: "Hinge Thin")
+    ]
+
+    static let gumCondition = gumChoices.map(\.value) + [
+        String(localized: "Full Original Gum"),
+        String(localized: "Glazed Gum"),
+        String(localized: "Toned Gum"),
+        String(localized: "Gum Crease"),
+        String(localized: "Gum Skip"),
+        String(localized: "Gum Stain"),
+        String(localized: "Paper Adherence")
+    ]
+
+    // Keep earlier saved labels, common abbreviations and photo findings in
+    // the same groups as the current menu choices. Leave free-form notes alone.
+    private static let neverHingedNames = Set([
+        neverHinged.value, HingeCondition.neverHinged.localizedTitle, "MNH", "NH"
+    ].map { $0.lowercased() })
+    private static let intactGumNames = Set([
+        String(localized: "Original Gum (OG)"), String(localized: "Full Original Gum"), "OG"
+    ].map { $0.lowercased() })
+
+    private static let hingeNames = Set((hinging + [
+        "VLH", "MLH", "LH", "MH", "H", "HH", "HR", HingeCondition.lightlyHinged.localizedTitle,
+        HingeCondition.hinged.localizedTitle, HingeCondition.heavilyHinged.localizedTitle,
+        HingeCondition.hingeRemnant.localizedTitle
+    ]).map { $0.lowercased() }).union(neverHingedNames)
+
+    private static let gumNames = Set((gumCondition + [
+        "OG", "DG", "DOG", "POG", "NG", "NGAI", "RG",
+        String(localized: "Partial Original Gum (POG)"), String(localized: "Disturbed Original Gum (DOG)"),
+        HingeCondition.partialGum.localizedTitle, HingeCondition.disturbedGum.localizedTitle,
+        HingeCondition.noGum.localizedTitle
+    ]).map { $0.lowercased() })
+
+    static func setting(_ value: String, in current: String, assessment: HingeCondition?, toggle: Bool = false) -> String {
+        var parts = current.components(separatedBy: ", ").filter { !$0.isEmpty }
+        if toggle && parts.contains(value) {
+            return parts.filter { $0 != value }.joined(separator: ", ")
+        }
+        if parts.isEmpty, let assessment, assessment != .unclear {
+            parts = [assessment.localizedTitle]
+        }
+
+        let isHinge = hinging.contains(value)
+        let isIntactGum = intactGumNames.contains(value.lowercased())
+        // MNH requires intact original gum. OG alone says nothing about hinging.
+        parts.removeAll { part in
+            let key = part.lowercased()
+            if isHinge {
+                return hingeNames.contains(key) ||
+                    (value == neverHinged.value && gumNames.contains(key) && !intactGumNames.contains(key))
+            }
+            return gumNames.contains(key) || (!isIntactGum && neverHingedNames.contains(key))
+        }
+        if isHinge { parts.insert(value, at: 0) } else { parts.append(value) }
+        return parts.joined(separator: ", ")
+    }
+
+    static let gumType = [
+        String(localized: "Water-Activated"),
+        String(localized: "Self-Adhesive"),
+        String(localized: "Gum Arabic"),
+        String(localized: "Dextrin"),
+        String(localized: "PVA"),
+        String(localized: "Synthetic Gum"),
+        String(localized: "Ridged Gum"),
+        String(localized: "No Gum as Issued (NGAI)")
+    ]
+
+    struct Grade {
+        let mint: String
+        let used: String
+        let centering: String
+        let code: String
+        var mintTitle: String { String(localized: "Mint \(mint)") }
+        var usedTitle: String { String(localized: "Used \(used)") }
+        var usedSummary: String { String(localized: "Used \(code)") }
+
+        init(_ name: String, used: String? = nil, centering: String? = nil, code: String? = nil) {
+            self.mint = name
+            self.used = used ?? name
+            self.centering = centering ?? name
+            self.code = code ?? name
+        }
+    }
+
+    static let grades = [
+        Grade(String(localized: "Superb"), code: "Sup"),
+        Grade("XF", used: String(localized: "Extremely Fine"), centering: String(localized: "Extremely Fine (XF)")),
+        Grade("VF–XF", centering: String(localized: "Very Fine to Extremely Fine (VF–XF)")),
+        Grade("VF", used: String(localized: "Very Fine"), centering: String(localized: "Very Fine (VF)")),
+        Grade("F–VF", centering: String(localized: "Fine to Very Fine (F–VF)")),
+        Grade(String(localized: "Fine"), centering: String(localized: "Fine (F)"), code: "F"),
+        Grade("VG–F", centering: String(localized: "Very Good to Fine (VG–F)")),
+        Grade(String(localized: "Very Good"), centering: String(localized: "Very Good (VG)"), code: "VG"),
+        Grade(String(localized: "Good"), code: "G"),
+        Grade(String(localized: "Fair")),
+        Grade(String(localized: "Poor"))
+    ]
+
+    private static let centeringGrades = [Grade(String(localized: "Gem"), code: "Gem")] + grades + [
+        Grade(String(localized: "Average (Avg)"), code: "Avg")
+    ]
+
+    static let centering = centeringGrades.map(\.centering) + [
+        String(localized: "Centered"),
+        String(localized: "Off Center"),
+        String(localized: "Wide Margins"),
+        String(localized: "Jumbo Margins"),
+        String(localized: "Four Margins"),
+        String(localized: "Cut Into Design")
+    ]
+
+    enum GradingField { case usage, hingeAndGum, centering }
+
+    private static func key(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            .replacingOccurrences(of: "–", with: "-")
+    }
+
+    // Recognize complete presets and our own summaries, never a substring of a collector's notes.
+    private static let mintConditions: [String: (prefix: String, grade: String?)] = {
+        var known: [String: (String, String?)] = [:]
+        let mint = String(localized: "Mint")
+        let unused = String(localized: "Unused")
+        let terms = [neverHinged] + hingeChoices + gumChoices
+        for prefix in [mint, unused] + terms.map(\.mintPrefix) {
+            known[key(prefix)] = (prefix, nil)
+            for grade in centeringGrades {
+                known[key("\(prefix) \(grade.code)")] = (prefix, grade.code)
+            }
+        }
+        known["mint"] = (mint, nil)
+        known["unused"] = (unused, nil)
+        for grade in grades {
+            known[key(grade.mintTitle)] = (mint, grade.code)
+            known[key("Mint \(grade.code)")] = (mint, grade.code)
+            known[key("Mint \(grade.used)")] = (mint, grade.code)
+        }
+        // A standalone observation such as "No Gum as Issued" doesn't establish usage.
+        for term in terms where term.used == false && term.condition != term.value {
+            known[key(term.condition)] = (term.mintPrefix, nil)
+        }
+        known["mint never hinged"] = ("MNH", nil)
+        known["mint lightly hinged"] = ("MLH", nil)
+        known["mint hinged"] = ("MH", nil)
+        return known
+    }()
+
+    // Include imported grades such as Used-F-VF, but preserve free-form descriptions.
+    private static let usedConditions: Set<String> = {
+        var known: Set<String> = ["", "used", key(String(localized: "Used"))]
+        for grade in centeringGrades {
+            known.formUnion([grade.usedTitle, grade.usedSummary, "Used \(grade.code)", "Used-\(grade.code)",
+                             grade.centering, grade.used, grade.code].map(key))
+        }
+        return known
+    }()
+
+    static func conditionSummary(for condition: String, isUsed: Bool, cancelType: String,
+                                 hingeAndGum: String, centering: String, changing field: GradingField) -> String? {
+        let center = key(centering)
+        let grade = centeringGrades.first { [key($0.centering), key($0.code), key($0.used)].contains(center) }
+        if isUsed {
+            guard field != .hingeAndGum, usedConditions.contains(key(condition)) else { return nil }
+            return grade?.usedSummary ?? String(localized: "Used")
+        }
+
+        // An explicit Mint selection takes precedence over an old cancellation entry.
+        // Keep the cancellation safeguard when editing only the grading details.
+        guard let current = mintConditions[key(condition)],
+              field == .usage || ["", "none", "n/a", "no cancellation", "aucune", "sans oblitération"].contains(key(cancelType))
+        else { return nil }
+
+        let parts = Set(hingeAndGum.components(separatedBy: ",").map(key))
+        let hinge = ([neverHinged] + hingeChoices).first { parts.contains(key($0.value)) || parts.contains(key($0.code)) }
+        let gum = gumChoices.first { parts.contains(key($0.value)) || parts.contains(key($0.code)) }
+
+        // Records from identification may only have a summary. Keep its untouched component.
+        var prefix = String(localized: "Mint")
+        if field == .centering && hingeAndGum.isEmpty {
+            prefix = current.prefix
+        } else if let gum, gum.code != "OG" {
+            prefix = gum.mintPrefix
+        } else if let hinge {
+            prefix = hinge.mintPrefix
+        } else if !parts.isDisjoint(with: neverHingedNames) {
+            prefix = neverHinged.mintPrefix
+        } else if let gum {
+            prefix = gum.mintPrefix
+        }
+        let code = field == .hingeAndGum && centering.isEmpty ? current.grade : grade?.code
+        return [prefix, code].compactMap { $0 }.joined(separator: " ")
+    }
+
+    static let faults = [
+        String(localized: "Thin Spot"),
+        String(localized: "Crease"),
+        String(localized: "Light Crease"),
+        String(localized: "Tear"),
+        String(localized: "Pinhole"),
+        String(localized: "Short Perforation"),
+        String(localized: "Pulled Perforation"),
+        String(localized: "Straight Edge (SE)"),
+        String(localized: "Scuff"),
+        String(localized: "Stain"),
+        String(localized: "Toning"),
+        String(localized: "Foxing"),
+        String(localized: "Fading"),
+        String(localized: "Heavy Cancel"),
+        String(localized: "Repaired"),
+        String(localized: "Reperforated")
+    ]
+
+    static let cancelType = [
+        String(localized: "Circular Date Stamp (CDS)"),
+        String(localized: "Handstamp"),
+        String(localized: "Machine Cancel"),
+        String(localized: "Slogan Cancel"),
+        String(localized: "Fancy Cancel"),
+        String(localized: "Grid Cancel"),
+        String(localized: "Barred Cancel"),
+        String(localized: "Duplex Cancel"),
+        String(localized: "Bullseye (SON)"),
+        String(localized: "Cork Cancel"),
+        String(localized: "Pen Cancel"),
+        String(localized: "Precancel"),
+        String(localized: "Cancelled to Order (CTO)"),
+        String(localized: "Fiscal Cancel"),
+        String(localized: "Light Cancel"),
+        String(localized: "Heavy Cancel")
+    ]
+}
+
+private struct StampYearPicker: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding private var year: String
+    @State private var selection: String
+
+    private static let years: [String] = {
+        let currentYear = Calendar(identifier: .gregorian).component(.year, from: Date())
+        return (1840...currentYear).reversed().map { String($0) }
+    }()
+
+    init(year: Binding<String>) {
+        _year = year
+        _selection = State(initialValue: year.wrappedValue)
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 8) {
+                HStack {
+                    TextField("Year", text: $selection)
+                        .font(.title2.monospacedDigit())
+                        .keyboardType(.numbersAndPunctuation)
+                        .autocorrectionDisabled()
+                        .textFieldStyle(.roundedBorder)
+                    Button("Clear") { selection = "" }
+                        .disabled(selection.isEmpty)
+                }
+                Picker("Year", selection: $selection) {
+                    Text("Not Set").tag("")
+                    // Keep ranges and approximate dates intact until a new year is chosen.
+                    if !selection.isEmpty && !Self.years.contains(selection) {
+                        Text(verbatim: selection).tag(selection)
+                    }
+                    ForEach(Self.years, id: \.self) { value in
+                        Text(verbatim: value).font(.title2.monospacedDigit())
+                    }
+                }
+                .pickerStyle(.wheel)
+            }
+            .padding(.horizontal, 20)
+            .navigationTitle("Year")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        year = selection.trimmingCharacters(in: .whitespacesAndNewlines)
+                        dismiss()
+                    }
+                }
+            }
+        }
     }
 }
 

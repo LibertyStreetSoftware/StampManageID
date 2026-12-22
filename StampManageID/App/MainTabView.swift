@@ -3,6 +3,7 @@ import SwiftUI
 struct MainTabView: View {
     @EnvironmentObject private var appState: AppState
     @State private var scanDraft: StampScanDraft?
+    @State private var batchExitTab: AppTab?
 
     var body: some View {
         let locked = !appState.isIdentificationAccessAllowed
@@ -10,7 +11,7 @@ struct MainTabView: View {
             if #available(iOS 18.4, *) {
                 TabView(selection: selection) {
                     Tab("Browse", systemImage: "rectangle.stack", value: AppTab.browse) {
-                        SavedListView()
+                        SavedListView(batchExitTab: $batchExitTab)
                     }
                     Tab("Identify", systemImage: "viewfinder", value: AppTab.identification) {
                         identification
@@ -26,7 +27,7 @@ struct MainTabView: View {
                 }
             } else {
                 TabView(selection: selection) {
-                    SavedListView()
+                    SavedListView(batchExitTab: $batchExitTab)
                         .tabItem { Label("Browse", systemImage: "rectangle.stack") }
                         .tag(AppTab.browse)
                     identification
@@ -53,6 +54,11 @@ struct MainTabView: View {
             if tab == .identification || tab == .bulkIdentification {
                 guard appState.isIdentificationAccessAllowed else { return }
             }
+            // Close the batch detail before leaving Browse, including detours to other tabs.
+            if tab != .browse, appState.isBrowsingBatchStamp {
+                batchExitTab = tab
+                return
+            }
             appState.selectedTab = tab
         }
     }
@@ -67,11 +73,9 @@ struct MainTabView: View {
     }
 
     private var bulkIdentification: some View {
-        ZStack {
-            if appState.selectedTab == .bulkIdentification {
-                BulkIdentificationView()
-            }
-        }
+        // Each collection restores its own list, scroll position and review state.
+        BulkIdentificationView()
+            .id(appState.selectedCollectionID)
     }
 }
 
@@ -114,14 +118,23 @@ struct StampSplitNavigation {
 extension View {
     // A detail shown by hiding a floating sidebar may have no system Back
     // button when it becomes the only column on the outer display.
-    func stampDetailNavigation(_ navigation: Binding<StampSplitNavigation>, compact: Bool, title: LocalizedStringKey) -> some View {
-        let needsBack = compact && navigation.wrappedValue.usedTabletopDetail
+    func stampDetailNavigation(
+        _ navigation: Binding<StampSplitNavigation>,
+        compact: Bool,
+        title: LocalizedStringKey,
+        backAction: (() -> Void)? = nil
+    ) -> some View {
+        let needsBack = backAction != nil || (compact && navigation.wrappedValue.usedTabletopDetail)
         return navigationBarBackButtonHidden(needsBack)
             .toolbar {
                 if needsBack {
                     ToolbarItem(placement: .topBarLeading) {
                         Button(title, systemImage: "chevron.backward") {
-                            navigation.wrappedValue.showSidebar()
+                            if let backAction {
+                                backAction()
+                            } else {
+                                navigation.wrappedValue.showSidebar()
+                            }
                         }
                     }
                 }

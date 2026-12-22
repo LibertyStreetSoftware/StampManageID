@@ -101,8 +101,8 @@ final class StampDatabase {
             condition_comments, plate_number, variety, text_on_stamp, asking_price,
             estimated_value, short_desc, rarity, historical_notes, interesting_facts, condition,
             designers, stamp_size_mm, gum_type, topic1, topic2, topic3, AlbumPage, xColumn, yRow, localizations_json, personal_notes,
-            scott_number, michel_number, gibbons_number, hinge_condition
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            scott_number, michel_number, gibbons_number, hinge_condition, manual_hinge_condition
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
         """
 
         var statement: OpaquePointer?
@@ -165,6 +165,7 @@ final class StampDatabase {
         bind(identification.michelNumber ?? "", to: statement, at: &index)
         bind(identification.gibbonsNumber ?? "", to: statement, at: &index)
         bind(reversePath.isEmpty ? "" : identification.hingeCondition?.rawValue ?? "", to: statement, at: &index)
+        bind(identification.manualHingeCondition, to: statement, at: &index)
 
         guard sqlite3_step(statement) == SQLITE_DONE else {
             throw StampDatabaseError.executeFailed(lastError)
@@ -185,7 +186,7 @@ final class StampDatabase {
                condition_comments, plate_number, variety, text_on_stamp, asking_price,
                estimated_value, short_desc, rarity, historical_notes, interesting_facts, condition,
                designers, stamp_size_mm, gum_type, topic1, topic2, topic3, AlbumPage, xColumn, yRow, localizations_json, personal_notes,
-               scott_number, michel_number, gibbons_number, hinge_condition
+               scott_number, michel_number, gibbons_number, hinge_condition, manual_hinge_condition
         FROM stamps
         WHERE collectionid = ?
         ORDER BY datetime(created_at) DESC;
@@ -240,6 +241,7 @@ final class StampDatabase {
                 stampSizeMM: text(statement, 39),
                 gumType: text(statement, 40),
                 hingeCondition: HingeCondition(rawValue: text(statement, 52)),
+                manualHingeCondition: text(statement, 53),
                 topic1: text(statement, 41),
                 topic2: text(statement, 42),
                 topic3: text(statement, 43),
@@ -590,6 +592,7 @@ final class StampDatabase {
             short_desc = ?, rarity = ?, historical_notes = ?, interesting_facts = ?, condition = ?,
             designers = ?, stamp_size_mm = ?, gum_type = ?, topic1 = ?, topic2 = ?, topic3 = ?,
             personal_notes = ?, scott_number = ?, michel_number = ?, gibbons_number = ?, hinge_condition = ?,
+            manual_hinge_condition = ?,
             localizations_json = ?, updated_at = ?\(reverseClause)
         WHERE id = ?;
         """
@@ -642,6 +645,7 @@ final class StampDatabase {
         bind(identification.michelNumber ?? "", to: statement, at: &index)
         bind(identification.gibbonsNumber ?? "", to: statement, at: &index)
         bind(reverseImagePath == "" ? "" : identification.hingeCondition?.rawValue ?? "", to: statement, at: &index)
+        bind(identification.manualHingeCondition, to: statement, at: &index)
         bind(Self.localizationJSON(for: identification.localizations), to: statement, at: &index)
         bind(now, to: statement, at: &index)
         if let reverseImagePath {
@@ -974,7 +978,8 @@ final class StampDatabase {
             scott_number TEXT,
             michel_number TEXT,
             gibbons_number TEXT,
-            hinge_condition TEXT
+            hinge_condition TEXT,
+            manual_hinge_condition TEXT
         );
         """
 
@@ -1308,6 +1313,7 @@ final class StampDatabase {
         try addColumnIfNeeded(named: "michel_number", definition: "TEXT")
         try addColumnIfNeeded(named: "gibbons_number", definition: "TEXT")
         try addColumnIfNeeded(named: "hinge_condition", definition: "TEXT")
+        try addColumnIfNeeded(named: "manual_hinge_condition", definition: "TEXT")
         try backfillAlbumPositionDefaultsIfNeeded()
         try backfillStampCollectionIDsIfNeeded()
     }
