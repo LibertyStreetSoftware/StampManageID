@@ -1124,12 +1124,6 @@ struct SavedListView: View {
                     }
                     .disabled(matchingIDs.isEmpty)
 
-                    Button {
-                        isShowingCenteringTool = true
-                    } label: {
-                        Label("Measure Centering", systemImage: "viewfinder")
-                    }
-
                     Divider()
 
                     Button {

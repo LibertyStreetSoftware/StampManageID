@@ -396,7 +396,7 @@ struct StampEditView: View {
                                  applyDetails: @escaping () -> Void = {}) -> some View {
         Button {
             condition = title
-            if let used { isUsed = used }
+            if let used { setUsage(used) }
             // Fill the draft only here so subsequent manual edits take precedence.
             applyDetails()
         } label: {
@@ -408,15 +408,22 @@ struct StampEditView: View {
         }
     }
 
+    private func setUsage(_ used: Bool) {
+        if isUsed && !used {
+            cancelType = ""
+        }
+        isUsed = used
+    }
+
     private func editConditionText(_ value: String) {
         condition = value
         // Keep the existing usage for free-form descriptions without a usage term.
         let firstWord = value.lowercased().split(whereSeparator: { !$0.isLetter }).first.map(String.init) ?? ""
         if ["used", String(localized: "Used").lowercased()].contains(firstWord) {
-            isUsed = true
+            setUsage(true)
         } else if ["mint", "unused", "mnh", "mlh", "mh", String(localized: "Mint").lowercased(),
                    String(localized: "Unused").lowercased()].contains(firstWord) {
-            isUsed = false
+            setUsage(false)
         } else {
             isUsed = original.isUsed
         }
@@ -452,7 +459,11 @@ struct StampEditView: View {
             termField("Faults", text: $faults) {
                 termOptions(StampTerms.faults, text: $0, mode: .multiple)
             }
-            termField("Cancel Type", text: $cancelType) {
+            termField("Cancel Type", text: $cancelType, onSelection: {
+                guard !cancelType.isEmpty else { return }
+                setUsage(true)
+                updateCondition(changing: .usage)
+            }) {
                 termOptions(StampTerms.cancelType, text: $0)
             }
             labeledTextField("Condition Notes", text: $conditionComments, axis: .vertical)
@@ -1049,11 +1060,11 @@ private enum StampTerms {
         let center = key(centering)
         let grade = centeringGrades.first { [key($0.centering), key($0.code), key($0.used)].contains(center) }
         if isUsed {
-            guard field != .hingeAndGum, usedConditions.contains(key(condition)) else { return nil }
+            // Selecting a cancellation explicitly changes usage, even from a Mint grade.
+            guard field == .usage || (field == .centering && usedConditions.contains(key(condition))) else { return nil }
             return grade?.usedSummary ?? String(localized: "Used")
         }
 
-        // An explicit Mint selection takes precedence over an old cancellation entry.
         // Keep the cancellation safeguard when editing only the grading details.
         guard let current = mintConditions[key(condition)],
               field == .usage || ["", "none", "n/a", "no cancellation", "aucune", "sans oblitération"].contains(key(cancelType))
