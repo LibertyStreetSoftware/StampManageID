@@ -588,9 +588,19 @@ struct BulkIdentificationView: View {
 
     private func rowDescription(for item: BulkStampImage) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(item.displayTitle)
-                .font(.headline)
-                .lineLimit(1)
+            if let rarity = item.rarity, (1...10).contains(rarity) {
+                HStack(spacing: 6) {
+                    Text("Rarity")
+                        .font(.headline)
+                        .lineLimit(1)
+                    RarityBadge(value: rarity)
+                }
+                .accessibilityElement(children: .combine)
+            } else {
+                Text(item.title)
+                    .font(.headline)
+                    .lineLimit(1)
+            }
 
             if identifyingID == item.id, item.resultTitle == nil {
                 Text(individualScanPhase == .identified ? "Identified" : "Identifying...")
@@ -944,11 +954,6 @@ private struct BulkStampImage: Identifiable {
 
     var displayImage: UIImage {
         draft?.frontOverride ?? result?.framedObverse ?? image
-    }
-
-    var displayTitle: String {
-        guard let rarity else { return title }
-        return "Rarity \(min(max(rarity, 1), 10))/10"
     }
 }
 

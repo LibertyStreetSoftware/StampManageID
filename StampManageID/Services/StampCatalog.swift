@@ -112,7 +112,7 @@ enum StampCatalog {
                 let text = lookup(stamp, face: face, country: country, db: db, front: singleFront,
                                   hasReverse: hasReverse && stamps.count == 1, photos: &photos, search: search)
                 let printed = stamps.count == 1 && !hasReverse && printedSingleValue(stamp, face: face)
-                let original = (stamp.scottNumber ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "# "))
+                let original = ScottConfidence.clean(stamp.scottNumber)
                 let conflict = printed && original.allSatisfy(\.isNumber)
                     && contradictsFace(original, face: face, inscription: stamp.textOnStamp, country: country, db: db)
                 var resolved = text
@@ -172,10 +172,47 @@ enum StampCatalog {
                         match.uncertainMarkingNumber = ScottConfidence.clean(number)
                     }
                 }
+                if let candidate = match.strongerCandidate,
+                   supportsDefault(candidate, for: stamp, match: match, face: face, country: country) {
+                    // A price printed without its currency (e.g. "CANADA 95")
+                    // is useful here only after the design and value also agree.
+                    if !hasReverse && contradictsFace(original, face: face, inscription: stamp.textOnStamp,
+                                                     country: country, db: db) {
+                        match.hasDenominationConflict = true
+                    }
+                    result.scottNumber = candidate.number
+                }
                 result.scottMatch = match
                 return result
             }
         } ?? stamps
+    }
+
+    // A short list can also contain review-only entries (a color, a similar
+    // printing, or an overprint). Don't turn those into automatic corrections.
+    private static func supportsDefault(_ item: ScottMatch.Candidate, for stamp: StampIdentification,
+                                        match: ScottMatch, face: String, country: Issuer) -> Bool {
+        let original = ScottConfidence.clean(match.originalNumber)
+        guard original.allSatisfy(\.isNumber), item.number.allSatisfy(\.isNumber),
+              !StampVisualMatcher.Service.requiresRestriction(stamp),
+              StampVisualMatcher.clearMarking(stamp),
+              !face.isEmpty, !face.contains("?"), !face.contains(" on "), !face.contains("+"),
+              catalogDenomination(item.denomination, issuer: country.name,
+                                  oldPence: country.usesOldPence(year: item.year)) == face,
+              !words(stamp.variety).contains(where: { $0.hasPrefix("overprint") || $0.hasPrefix("surcharg") })
+        else { return false }
+        if let observed = edge(stamp.perforation), let catalog = edge(item.perforation), observed != catalog {
+            return false
+        }
+        if let observed = gauge(stamp.perforation), let catalog = gauge(item.perforation),
+           observed.lowerBound > catalog.upperBound + 1 || catalog.lowerBound > observed.upperBound + 1 {
+            return false
+        }
+        if match.visualNumber == item.number { return true }
+        guard let year = issueYear(stamp.year), year == issueYear(item.year) else { return false }
+        let terms = words(item.description).subtracting(words(country.name))
+        let evidence = words(stamp.designSubject).union(words(stamp.textOnStamp))
+        return !terms.isDisjoint(with: evidence)
     }
 
     // Do not promote a lone text listing when the price filter hid a nearly

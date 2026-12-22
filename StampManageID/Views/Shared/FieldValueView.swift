@@ -1,5 +1,49 @@
 import SwiftUI
 
+struct HingeConditionView: View {
+    let condition: HingeCondition?
+    var check: HingeCheckState?
+    var onCheck: (() -> Void)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("Hinge & Gum")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .textCase(.uppercase)
+            if case .checking = check {
+                ProgressView("Checking the Back…")
+            } else {
+                if let condition {
+                    Text(condition.localizedTitle)
+                        .font(.headline)
+                }
+                if check == .failed {
+                    Text("Couldn’t assess this photo.")
+                        .foregroundStyle(.secondary)
+                } else if condition == .unclear {
+                    Text("Try a sharper photo with light from the side.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else if condition == .neverHinged || condition == .noGum {
+                    Text("Check the gum under angled light to confirm.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                if let onCheck, condition == nil || condition == .unclear {
+                    Button("Check Hinge & Gum", action: onCheck)
+                        .buttonStyle(.bordered)
+                } else if condition == nil {
+                    Text("Not assessed")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 8)
+    }
+}
+
 struct FieldValueView: View {
     let row: StampFieldRow
 
@@ -9,7 +53,9 @@ struct FieldValueView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .textCase(.uppercase)
-            if let confidence = row.confidence {
+            if let rarity = row.rarity, (1...10).contains(rarity) {
+                RarityBadge(value: rarity)
+            } else if let confidence = row.confidence {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 10) {
                         value

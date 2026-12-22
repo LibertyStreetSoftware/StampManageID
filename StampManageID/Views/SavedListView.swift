@@ -537,6 +537,10 @@ struct SavedListView: View {
                     Text("No topics")
                 } else {
                     ForEach(assignedTopicsWithCounts, id: \.topic) { item in
+                        let title = "\(localizedTopicName(item.topic)) (\(item.count))"
+                        // A menu's system image can appear on the trailing edge. Keep the
+                        // topic graphic with the name and reserve that image for selection.
+                        let displayTitle = "\(TopicIcon.symbol(for: item.topic))\u{00A0}\(title)"
                         Button {
                             grouping = .topic
                             selectedCountry = nil
@@ -544,13 +548,14 @@ struct SavedListView: View {
                             selectedStampCategory = nil
                             selectedTopic = item.topic
                         } label: {
-                            let title = "\(localizedTopicName(item.topic)) (\(item.count))"
                             if selectedTopic == item.topic {
-                                Label(title, systemImage: "checkmark")
+                                Label(displayTitle, systemImage: "checkmark")
                             } else {
-                                Text(title)
+                                Text(displayTitle)
                             }
                         }
+                        .accessibilityLabel(Text(title))
+                        .accessibilityAddTraits(selectedTopic == item.topic ? .isSelected : [])
                     }
                 }
             } label: {

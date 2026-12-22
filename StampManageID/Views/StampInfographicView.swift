@@ -101,7 +101,7 @@ struct StampInfographicView: View {
                 }
             }
             .sheet(item: $shareFiles) { files in
-                InfographicShareSheet(urls: files.urls)
+                FileShareSheet(urls: files.urls)
             }
             .quickLookPreview($reviewURL, in: reviewFiles?.urls ?? [])
             .onChange(of: reviewURL) { _, url in
@@ -470,7 +470,7 @@ struct StampInfographicView: View {
 
 extension InfographicFiles: Identifiable {}
 
-private struct InfographicShareSheet: UIViewControllerRepresentable {
+struct FileShareSheet: UIViewControllerRepresentable {
     let urls: [URL]
 
     func makeUIViewController(context: Context) -> UIActivityViewController {

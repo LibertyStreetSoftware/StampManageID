@@ -101,8 +101,8 @@ final class StampDatabase {
             condition_comments, plate_number, variety, text_on_stamp, asking_price,
             estimated_value, short_desc, rarity, historical_notes, interesting_facts, condition,
             designers, stamp_size_mm, gum_type, topic1, topic2, topic3, AlbumPage, xColumn, yRow, localizations_json, personal_notes,
-            scott_number, michel_number, gibbons_number
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            scott_number, michel_number, gibbons_number, hinge_condition
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
         """
 
         var statement: OpaquePointer?
@@ -164,6 +164,7 @@ final class StampDatabase {
         bind(identification.scottNumber ?? "", to: statement, at: &index)
         bind(identification.michelNumber ?? "", to: statement, at: &index)
         bind(identification.gibbonsNumber ?? "", to: statement, at: &index)
+        bind(reversePath.isEmpty ? "" : identification.hingeCondition?.rawValue ?? "", to: statement, at: &index)
 
         guard sqlite3_step(statement) == SQLITE_DONE else {
             throw StampDatabaseError.executeFailed(lastError)
@@ -184,7 +185,7 @@ final class StampDatabase {
                condition_comments, plate_number, variety, text_on_stamp, asking_price,
                estimated_value, short_desc, rarity, historical_notes, interesting_facts, condition,
                designers, stamp_size_mm, gum_type, topic1, topic2, topic3, AlbumPage, xColumn, yRow, localizations_json, personal_notes,
-               scott_number, michel_number, gibbons_number
+               scott_number, michel_number, gibbons_number, hinge_condition
         FROM stamps
         WHERE collectionid = ?
         ORDER BY datetime(created_at) DESC;
@@ -238,6 +239,7 @@ final class StampDatabase {
                 designers: text(statement, 38),
                 stampSizeMM: text(statement, 39),
                 gumType: text(statement, 40),
+                hingeCondition: HingeCondition(rawValue: text(statement, 52)),
                 topic1: text(statement, 41),
                 topic2: text(statement, 42),
                 topic3: text(statement, 43),
@@ -587,7 +589,8 @@ final class StampDatabase {
             plate_number = ?, variety = ?, text_on_stamp = ?, asking_price = ?, estimated_value = ?,
             short_desc = ?, rarity = ?, historical_notes = ?, interesting_facts = ?, condition = ?,
             designers = ?, stamp_size_mm = ?, gum_type = ?, topic1 = ?, topic2 = ?, topic3 = ?,
-            personal_notes = ?, scott_number = ?, michel_number = ?, gibbons_number = ?, localizations_json = ?, updated_at = ?\(reverseClause)
+            personal_notes = ?, scott_number = ?, michel_number = ?, gibbons_number = ?, hinge_condition = ?,
+            localizations_json = ?, updated_at = ?\(reverseClause)
         WHERE id = ?;
         """
 
@@ -638,6 +641,7 @@ final class StampDatabase {
         bind(identification.scottNumber ?? "", to: statement, at: &index)
         bind(identification.michelNumber ?? "", to: statement, at: &index)
         bind(identification.gibbonsNumber ?? "", to: statement, at: &index)
+        bind(reverseImagePath == "" ? "" : identification.hingeCondition?.rawValue ?? "", to: statement, at: &index)
         bind(Self.localizationJSON(for: identification.localizations), to: statement, at: &index)
         bind(now, to: statement, at: &index)
         if let reverseImagePath {
@@ -653,7 +657,7 @@ final class StampDatabase {
     func updateStampReverseImagePath(id: Int, reverseImagePath: String) throws {
         try ensureOpen()
         let now = ISO8601DateFormatter().string(from: Date())
-        let sql = "UPDATE stamps SET reverse_image_path = ?, updated_at = ? WHERE id = ?;"
+        let sql = "UPDATE stamps SET reverse_image_path = ?, hinge_condition = NULL, updated_at = ? WHERE id = ?;"
 
         var statement: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
@@ -666,6 +670,28 @@ final class StampDatabase {
         bind(now, to: statement, at: &index)
         sqlite3_bind_int64(statement, index, sqlite3_int64(id))
 
+        guard sqlite3_step(statement) == SQLITE_DONE else {
+            throw StampDatabaseError.executeFailed(lastError)
+        }
+    }
+
+    func updateHingeCondition(_ condition: HingeCondition, id: Int, reverseImagePath: String) throws {
+        try ensureOpen()
+        let sql = """
+        UPDATE stamps SET hinge_condition = ?, updated_at = ?
+        WHERE id = ? AND reverse_image_path = ?;
+        """
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StampDatabaseError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        var index: Int32 = 1
+        bind(condition.rawValue, to: statement, at: &index)
+        bind(ISO8601DateFormatter().string(from: Date()), to: statement, at: &index)
+        bind(id, to: statement, at: &index)
+        bind(reverseImagePath, to: statement, at: &index)
         guard sqlite3_step(statement) == SQLITE_DONE else {
             throw StampDatabaseError.executeFailed(lastError)
         }
@@ -947,7 +973,8 @@ final class StampDatabase {
             personal_notes TEXT,
             scott_number TEXT,
             michel_number TEXT,
-            gibbons_number TEXT
+            gibbons_number TEXT,
+            hinge_condition TEXT
         );
         """
 
@@ -1280,6 +1307,7 @@ final class StampDatabase {
         try addColumnIfNeeded(named: "scott_number", definition: "TEXT")
         try addColumnIfNeeded(named: "michel_number", definition: "TEXT")
         try addColumnIfNeeded(named: "gibbons_number", definition: "TEXT")
+        try addColumnIfNeeded(named: "hinge_condition", definition: "TEXT")
         try backfillAlbumPositionDefaultsIfNeeded()
         try backfillStampCollectionIDsIfNeeded()
     }

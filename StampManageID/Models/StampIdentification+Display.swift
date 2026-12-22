@@ -16,6 +16,7 @@ struct StampFieldRow: Identifiable, Hashable {
     let label: String
     let value: String
     var confidence: ScottConfidence? = nil
+    var rarity: Int? = nil
 }
 
 /// Evidence for the number currently on screen, including after a collector
@@ -103,6 +104,46 @@ struct ScottConfidence: Hashable {
     }
 }
 
+extension ScottMatch {
+    /// Keep the original selectable even on a value conflict, but never
+    /// duplicate a catalog row just because the estimate included "#" or "?".
+    var separateOriginalNumber: String? {
+        let number = ScottConfidence.clean(originalNumber)
+        guard !number.isEmpty, !candidates.contains(where: { ScottConfidence.clean($0.number) == number })
+        else { return nil }
+        return number
+    }
+
+    /// Only replace a low estimate with a unique, stronger alternative.
+    /// Don't feed this preference back into the evidence for a rating.
+    var strongerCandidate: Candidate? {
+        guard recommendedNumber == nil, !needsVarietyCheck, !needsPerforationCheck,
+              uncertainMarkingNumber == nil,
+              ScottConfidence(number: originalNumber, match: self)?.level == .low else { return nil }
+
+        // Without a catalog recommendation a candidate can be at most moderate.
+        let better = candidates.filter { ScottConfidence(number: $0.number, match: self)?.level == .moderate }
+        return better.count == 1 ? better[0] : nil
+    }
+}
+
+extension HingeCondition {
+    var localizedTitle: String {
+        switch self {
+        case .neverHinged: return String(localized: "Never Hinged")
+        case .lightlyHinged: return String(localized: "Lightly Hinged")
+        case .partiallyHinged: return String(localized: "Partially Hinged")
+        case .hinged: return String(localized: "Hinged")
+        case .heavilyHinged: return String(localized: "Heavily Hinged")
+        case .hingeRemnant: return String(localized: "Hinge Remnant")
+        case .disturbedGum: return String(localized: "Disturbed Gum")
+        case .partialGum: return String(localized: "Partial Gum")
+        case .noGum: return String(localized: "No Gum")
+        case .unclear: return String(localized: "Inconclusive")
+        }
+    }
+}
+
 extension StampIdentification {
     func localizedValue(for field: String, fallback: String) -> String {
         let languageCode = Locale.autoupdatingCurrent.language.languageCode?.identifier ?? "en"
@@ -158,6 +199,7 @@ extension StampIdentification {
             StampFieldRow(label: "Designers", value: localizedValue(for: "designers", fallback: designers)),
             StampFieldRow(label: "Stamp Size", value: stampSizeMM),
             StampFieldRow(label: "Gum Type", value: localizedValue(for: "gum_type", fallback: gumType)),
+            StampFieldRow(label: "Hinge & Gum", value: hingeCondition?.localizedTitle ?? ""),
             StampFieldRow(label: "Design Subject", value: localizedValue(for: "design_subject", fallback: designSubject)),
             StampFieldRow(label: "Format", value: localizedValue(for: "format", fallback: format)),
             StampFieldRow(label: "Perforation", value: perforation),
@@ -176,7 +218,8 @@ extension StampIdentification {
             StampFieldRow(label: "Asking Price", value: askingPrice),
             StampFieldRow(label: "Estimated Value", value: CurrencyValueService.localizedEstimatedValue(estimatedValue)),
             StampFieldRow(label: "Short Description", value: localizedValue(for: "short_desc", fallback: shortDesc)),
-            StampFieldRow(label: "Rarity", value: rarity == 0 ? "" : String(localized: "\(rarity)/10")),
+            StampFieldRow(label: "Rarity", value: rarity == 0 ? "" : String(localized: "\(rarity)/10"),
+                          rarity: rarity),
             StampFieldRow(label: "Historical Notes", value: localizedValue(for: "historical_notes", fallback: historicalNotes)),
             StampFieldRow(label: "Interesting Facts", value: localizedValue(for: "interesting_facts", fallback: interestingFacts)),
             StampFieldRow(label: "Personal Notes", value: personalNotes),

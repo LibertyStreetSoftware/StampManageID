@@ -51,9 +51,12 @@ struct StampEditView: View {
     // Reverse Image
     @State private var reversePreviewImage: UIImage?
     @State private var reverseImageChange: StampReverseImageChange = .unchanged
+    @State private var hingeCondition: HingeCondition?
+    @State private var hingeCheck: HingeCheckState?
     @State private var isShowingCamera = false
     @State private var cameraCapturedImage: UIImage?
     @State private var reversePhotoPickerItem: PhotosPickerItem?
+    @State private var reversePhotoLoadFailed = false
 
     // Philatelic Details
     @State private var format: String
@@ -159,6 +162,7 @@ struct StampEditView: View {
         _personalNotes = State(initialValue: identification.personalNotes)
         _topics = State(initialValue: identification.topics)
         _reversePreviewImage = State(initialValue: reverseImage)
+        _hingeCondition = State(initialValue: identification.hingeCondition)
 
         _format = State(initialValue: displayFormat)
         _perforation = State(initialValue: identification.perforation)
@@ -227,13 +231,15 @@ struct StampEditView: View {
                         saveChanges()
                     }
                     .fontWeight(.semibold)
+                    .disabled(isCheckingHinge || reversePhotoPickerItem != nil)
                 }
             }
             .fullScreenCover(isPresented: $isShowingCamera) {
                 ImagePicker(
                     source: .camera,
                     image: $cameraCapturedImage,
-                    saveCameraCapturesToPhotoLibrary: saveCameraCapturesToPhotoLibrary
+                    saveCameraCapturesToPhotoLibrary: saveCameraCapturesToPhotoLibrary,
+                    cameraSide: .back
                 )
                 .ignoresSafeArea()
             }
@@ -248,19 +254,40 @@ struct StampEditView: View {
             }
             .onChange(of: cameraCapturedImage) { _, image in
                 guard let image else { return }
-                reversePreviewImage = image
-                reverseImageChange = .set(image)
+                setReversePhoto(image)
                 cameraCapturedImage = nil
             }
-            .onChange(of: reversePhotoPickerItem) { _, item in
-                guard let item else { return }
-                Task {
-                    if let data = try? await item.loadTransferable(type: Data.self),
-                       let image = UIImage(data: data) {
-                        reversePreviewImage = image
-                        reverseImageChange = .set(image)
-                    }
-                    reversePhotoPickerItem = nil
+            .task(id: reversePhotoPickerItem) {
+                guard let item = reversePhotoPickerItem else { return }
+                let data = try? await item.loadTransferable(type: Data.self)
+                guard !Task.isCancelled, item == reversePhotoPickerItem else { return }
+                reversePhotoPickerItem = nil
+                if let data, let image = UIImage(data: data) {
+                    setReversePhoto(image)
+                } else {
+                    reversePhotoLoadFailed = true
+                }
+            }
+            .alert("Could Not Complete Action", isPresented: $reversePhotoLoadFailed) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(CocoaError(.fileReadCorruptFile).localizedDescription)
+            }
+            .onChange(of: original.hingeCondition) { previous, current in
+                if case .unchanged = reverseImageChange, hingeCondition == previous {
+                    hingeCondition = current
+                }
+            }
+            .task(id: hingeCheck) {
+                guard isCheckingHinge, let image = reversePreviewImage else { return }
+                let request = hingeCheck
+                do {
+                    let result = try await GeminiStampIdentifier().assessHinge(in: image)
+                    guard !Task.isCancelled, request == hingeCheck else { return }
+                    hingeCondition = result
+                    hingeCheck = nil
+                } catch {
+                    if !Task.isCancelled, request == hingeCheck { hingeCheck = .failed }
                 }
             }
             .onAppear {
@@ -331,8 +358,12 @@ struct StampEditView: View {
                 HStack {
                     Text("Rarity")
                     Spacer()
-                    Text(rarity == 0 ? String(localized: "Not Set") : String(localized: "\(rarity)/10"))
-                        .foregroundStyle(.secondary)
+                    if rarity == 0 {
+                        Text("Not Set")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        RarityBadge(value: rarity)
+                    }
                 }
             }
         }
@@ -398,6 +429,19 @@ struct StampEditView: View {
         }
     }
 
+    private var isCheckingHinge: Bool {
+        if case .checking = hingeCheck { return true }
+        return false
+    }
+
+    private func setReversePhoto(_ image: UIImage?) {
+        reversePhotoPickerItem = nil
+        reversePreviewImage = image
+        reverseImageChange = image.map(StampReverseImageChange.set) ?? .remove
+        hingeCondition = nil
+        hingeCheck = image != nil && appState.isIdentificationAccessAllowed ? .checking(UUID()) : nil
+    }
+
     private var reversePhotoSection: some View {
         Section("Back (Reverse) Photo") {
             if let reversePreviewImage {
@@ -411,6 +455,27 @@ struct StampEditView: View {
                     Spacer()
                 }
                 .padding(.vertical, 4)
+                if isCheckingHinge {
+                    HStack {
+                        ProgressView("Checking the Back…")
+                        Spacer()
+                        Button("Skip") { hingeCheck = nil }
+                            .buttonStyle(.borderless)
+                    }
+                } else {
+                    Picker("Hinge & Gum", selection: $hingeCondition) {
+                        if hingeCondition == nil {
+                            Text("Not assessed").tag(nil as HingeCondition?)
+                        }
+                        ForEach(HingeCondition.allCases, id: \.self) { condition in
+                            Text(condition.localizedTitle).tag(Optional(condition))
+                        }
+                    }
+                    if hingeCheck == .failed && hingeCondition == nil {
+                        Text("Couldn’t assess this photo.")
+                            .foregroundStyle(.secondary)
+                    }
+                }
             } else {
                 Text("No back photo attached.")
                     .font(.subheadline)
@@ -436,8 +501,7 @@ struct StampEditView: View {
 
             if reversePreviewImage != nil {
                 Button(role: .destructive) {
-                    reversePreviewImage = nil
-                    reverseImageChange = .remove
+                    setReversePhoto(nil)
                 } label: {
                     Label("Remove Back Photo", systemImage: "trash")
                 }
@@ -537,6 +601,11 @@ struct StampEditView: View {
     private func saveChanges() {
         var updated = editedIdentification()
         updated.scottMatch = scottMatch
+        updated.hingeCondition = hingeCondition
+        switch reverseImageChange {
+        case .unchanged: break
+        case .set, .remove: updated.reverseEvidence = nil
+        }
         onSave(updated, reverseImageChange)
         dismiss()
     }

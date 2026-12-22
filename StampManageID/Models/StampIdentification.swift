@@ -24,6 +24,30 @@ struct ScottMatch: Hashable {
     var uncertainMarkingNumber: String?
 }
 
+/// Condition of this copy's reverse, independent of the issue's adhesive type.
+enum HingeCondition: String, CaseIterable, Codable {
+    case neverHinged = "Never Hinged"
+    case lightlyHinged = "Lightly Hinged"
+    case partiallyHinged = "Partially Hinged"
+    case hinged = "Hinged"
+    case heavilyHinged = "Heavily Hinged"
+    case hingeRemnant = "Hinge Remnant"
+    case disturbedGum = "Disturbed Gum"
+    case partialGum = "Partial Gum"
+    case noGum = "No Gum"
+    case unclear = "Inconclusive"
+
+    init(assessment: ReverseEvidence.Observation?) {
+        guard let value = assessment?.confirmed?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let match = Self.allCases.first(where: { $0.rawValue.caseInsensitiveCompare(value) == .orderedSame })
+        else {
+            self = .unclear
+            return
+        }
+        self = match
+    }
+}
+
 /// Observations from a particular scan, separate from inferred catalog attributes.
 struct ReverseEvidence: Decodable, Hashable {
     struct Observation: Decodable, Hashable {
@@ -41,6 +65,14 @@ struct ReverseEvidence: Decodable, Hashable {
     let grill: Observation?
     let paper: Observation?
     let printing: Observation?
+    let hasConditionIssue: Bool?
+    let hingeCondition: Observation?
+
+    private enum CodingKeys: String, CodingKey {
+        case watermark, grill, paper, printing
+        case hasConditionIssue = "has_condition_issue"
+        case hingeCondition = "hinge_condition"
+    }
 }
 
 struct StampIdentification: Codable, Identifiable, Hashable {
@@ -89,6 +121,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
     var designers: String
     var stampSizeMM: String
     var gumType: String
+    var hingeCondition: HingeCondition?
     var topic1: String
     var topic2: String
     var topic3: String
@@ -133,6 +166,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         case designers
         case stampSizeMM = "stamp_size_mm"
         case gumType = "gum_type"
+        case hingeCondition = "hinge_condition"
         case topic1
         case topic2
         case topic3
@@ -178,6 +212,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         designers: String = "",
         stampSizeMM: String = "",
         gumType: String = "",
+        hingeCondition: HingeCondition? = nil,
         topic1: String = "",
         topic2: String = "",
         topic3: String = "",
@@ -221,6 +256,7 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         self.designers = designers
         self.stampSizeMM = stampSizeMM
         self.gumType = gumType
+        self.hingeCondition = hingeCondition
         self.topic1 = topic1
         self.topic2 = topic2
         self.topic3 = topic3
@@ -269,11 +305,31 @@ struct StampIdentification: Codable, Identifiable, Hashable {
         designers = try values.decodeFallbackString(forKey: .designers)
         stampSizeMM = try values.decodeFallbackString(forKey: .stampSizeMM)
         gumType = try values.decodeFallbackString(forKey: .gumType)
+        hingeCondition = try? values.decode(HingeCondition.self, forKey: .hingeCondition)
         topic1 = try values.decodeFallbackString(forKey: .topic1)
         topic2 = try values.decodeFallbackString(forKey: .topic2)
         topic3 = try values.decodeFallbackString(forKey: .topic3)
         personalNotes = try values.decodeFallbackString(forKey: .personalNotes)
         localizations = (try? values.decode([String: [String: String]].self, forKey: .localizations)) ?? [:]
+    }
+
+    // Keep the selected catalog match and any fields the collector has edited.
+    mutating func applyBackCheck(_ checked: StampIdentification, original: StampIdentification) {
+        hingeCondition = checked.hingeCondition ?? .unclear
+        let fields: [(String, WritableKeyPath<StampIdentification, String>)] = [
+            ("gum_type", \.gumType), ("faults", \.faults), ("condition", \.condition),
+            ("condition_comments", \.conditionComments)
+        ]
+        for (key, path) in fields {
+            let value = checked[keyPath: path].trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !value.isEmpty, self[keyPath: path] == original[keyPath: path] else { continue }
+            // Only a positive finding warrants changing the grade or notes.
+            if path != \.gumType && checked.reverseEvidence?.hasConditionIssue != true { continue }
+            self[keyPath: path] = value
+            for language in Set(localizations.keys).union(checked.localizations.keys) {
+                localizations[language, default: [:]][key] = checked.localizations[language]?[key]
+            }
+        }
     }
 
     static let mock = StampIdentification(

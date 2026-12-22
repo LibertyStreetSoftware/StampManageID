@@ -34,6 +34,11 @@ enum StampReverseImageChange {
     case remove
 }
 
+enum HingeCheckState: Equatable {
+    case checking(UUID)
+    case failed
+}
+
 struct BulkCapturedImagesRequest: Equatable {
     let id = UUID()
     let images: [UIImage]
@@ -52,6 +57,7 @@ final class AppState: ObservableObject {
     @Published var browseTopicSelectionRequest: BrowseTopicSelectionRequest?
     @Published var browseCountrySelectionRequest: BrowseCountrySelectionRequest?
     @Published var savedStamps: [StampRecord] = []
+    @Published private(set) var hingeChecks: [Int: HingeCheckState] = [:]
     @Published var stampCollections: [StampCollection] = []
     @Published var stampAlbums: [StampAlbum] = []
     @Published var selectedCollectionID: Int?
@@ -276,6 +282,7 @@ final class AppState: ObservableObject {
         let deletedRecords = try database.deleteStampCollection(collectionID: collection.id)
 
         for record in deletedRecords {
+            if hingeChecks[record.id] != nil { hingeChecks[record.id] = nil }
             ImageStorage.delete(path: record.obverseImagePath)
             ImageStorage.delete(path: record.reverseImagePath)
         }
@@ -361,6 +368,7 @@ final class AppState: ObservableObject {
         identification: StampIdentification,
         reverseImageChange: StampReverseImageChange = .unchanged
     ) throws {
+        var identification = identification
         let updatedReversePath: String?
         let previousReversePath = record.reverseImagePath
         let imagePrefix = record.recordGUID.isEmpty ? UUID().uuidString : record.recordGUID
@@ -368,6 +376,10 @@ final class AppState: ObservableObject {
         switch reverseImageChange {
         case .unchanged:
             updatedReversePath = nil
+            // A check may have finished while the edit sheet was open.
+            if identification.hingeCondition == nil {
+                identification.hingeCondition = record.identification.hingeCondition
+            }
         case .set(let image):
             if previousReversePath.isEmpty {
                 updatedReversePath = try ImageStorage.save(image, named: "\(imagePrefix)-reverse")
@@ -394,6 +406,9 @@ final class AppState: ObservableObject {
 
         if case .remove = reverseImageChange, !previousReversePath.isEmpty {
             ImageStorage.delete(path: previousReversePath)
+        }
+        if updatedReversePath != nil || identification.hingeCondition != record.identification.hingeCondition {
+            hingeChecks[record.id] = nil
         }
 
         refreshSavedStamps()
@@ -422,6 +437,29 @@ final class AppState: ObservableObject {
         }
 
         refreshSavedStamps()
+        checkHinge(for: record.id, path: savedPath, image: image)
+    }
+
+    // Let the check follow the saved stamp across navigation. Replacing a photo
+    // can reuse its file path, so invalidate older requests by token as well.
+    func checkHinge(for id: Int, path: String, image: UIImage) {
+        guard isIdentificationAccessAllowed else {
+            hingeChecks[id] = nil
+            return
+        }
+        let request = HingeCheckState.checking(UUID())
+        hingeChecks[id] = request
+        Task {
+            do {
+                let condition = try await GeminiStampIdentifier().assessHinge(in: image)
+                guard hingeChecks[id] == request else { return }
+                try database.updateHingeCondition(condition, id: id, reverseImagePath: path)
+                hingeChecks[id] = nil
+                refreshSavedStamps()
+            } catch {
+                if hingeChecks[id] == request { hingeChecks[id] = .failed }
+            }
+        }
     }
 
     @discardableResult
@@ -488,6 +526,7 @@ final class AppState: ObservableObject {
         try database.deleteStamps(records: records)
 
         for record in records {
+            if hingeChecks[record.id] != nil { hingeChecks[record.id] = nil }
             ImageStorage.delete(path: record.obverseImagePath)
             ImageStorage.delete(path: record.reverseImagePath)
         }
@@ -499,6 +538,7 @@ final class AppState: ObservableObject {
     func resetDatabase() throws {
         let recordsToDelete = savedStamps
         try database.deleteAllStamps()
+        hingeChecks.removeAll()
 
         for record in recordsToDelete {
             ImageStorage.delete(path: record.obverseImagePath)

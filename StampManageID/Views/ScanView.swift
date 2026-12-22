@@ -335,22 +335,25 @@ struct ScanView: View {
     @ViewBuilder
     private func reviewActions(hasBack: Bool) -> some View {
         Menu {
-            sourceButtons(for: reviewSide)
             if reviewSide == .back {
+                Section("Reverse Picture") { sourceButtons(for: .back) }
                 Button("Remove Back Photo", role: .destructive) {
                     reviewSide = .front
                     draft?.back = nil
                 }
+            } else {
+                sourceButtons(for: .front)
             }
         } label: {
             Label("Change Photo", systemImage: "arrow.triangle.2.circlepath")
         }
         if !hasBack {
             Menu {
-                sourceButtons(for: .back)
+                Section("Reverse Picture") { sourceButtons(for: .back) }
             } label: {
                 Label("Add Back", systemImage: "plus.circle")
             }
+            .menuOrder(.fixed)
         }
     }
 

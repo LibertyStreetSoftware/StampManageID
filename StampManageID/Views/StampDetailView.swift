@@ -26,7 +26,6 @@ struct StampDetailView: View {
     @State private var imageActionMenuTarget: StampImageActionTarget?
     @State private var cropEditorTarget: StampImageCropTarget?
     @State private var isShowingCenteringAnalyzer = false
-    @State private var isShowingPerforationGauge = false
     @State private var isShowingShareImageSheet = false
     @State private var isShowingEditSheet = false
     @State private var isShowingReverseCamera = false
@@ -77,9 +76,20 @@ struct StampDetailView: View {
             }
         } controls: { split in
             if split { stampHeading }
-            let toolCount = dynamicTypeSize.isAccessibilitySize ? 1 : (frontImage == nil ? 2 : 3)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: toolCount)) {
-                detailQuickActionButtons(hasFrontImage: frontImage != nil)
+
+            if let backImage {
+                HingeConditionView(condition: record.identification.hingeCondition,
+                                   check: appState.hingeChecks[record.id]) {
+                    guard appState.isIdentificationAccessAllowed else {
+                        errorMessage = String(localized: "Identification requires an active subscription.")
+                        return
+                    }
+                    let image = ImageStorage.loadOriginal(path: record.reverseImagePath) ?? backImage
+                    appState.checkHinge(for: record.id, path: record.reverseImagePath, image: image)
+                }
+                .padding(.horizontal)
+                .background(Color(.secondarySystemGroupedBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             }
 
             let factColumns = dynamicTypeSize.isAccessibilitySize ? 1 : 2
@@ -145,11 +155,7 @@ struct StampDetailView: View {
                     Text("Topics")
                         .font(.headline)
 
-                    LazyVGrid(
-                        columns: [GridItem(.adaptive(minimum: 120), spacing: 8, alignment: .leading)],
-                        alignment: .leading,
-                        spacing: 8
-                    ) {
+                    StampTopicLayout {
                         ForEach(topics, id: \.self) { topic in
                             TopicChip(
                                 topic: topic,
@@ -261,11 +267,6 @@ struct StampDetailView: View {
                 saveMeasuredCentering(measuredCentering)
             }
         }
-        .sheet(isPresented: $isShowingPerforationGauge) {
-            PerforationGaugeSheet { measuredPerforation in
-                saveMeasuredPerforation(measuredPerforation)
-            }
-        }
         .sheet(isPresented: $isShowingShareImageSheet) {
             StampInfographicView(records: [record])
         }
@@ -286,7 +287,8 @@ struct StampDetailView: View {
             ImagePicker(
                 source: .camera,
                 image: $capturedReverseImage,
-                saveCameraCapturesToPhotoLibrary: saveCameraCapturesToPhotoLibrary
+                saveCameraCapturesToPhotoLibrary: saveCameraCapturesToPhotoLibrary,
+                cameraSide: .back
             )
             .ignoresSafeArea()
         }
@@ -302,12 +304,17 @@ struct StampDetailView: View {
         }
         .onChange(of: reversePhotoPickerItem) { _, item in
             guard let item else { return }
+            let stampID = record.id
             Task {
-                if let data = try? await item.loadTransferable(type: Data.self),
-                   let image = UIImage(data: data) {
-                    attachReverseImage(image)
-                }
+                let data = try? await item.loadTransferable(type: Data.self)
+                guard reversePhotoPickerItem == item else { return }
                 reversePhotoPickerItem = nil
+                guard record.id == stampID else { return }
+                if let data, let image = UIImage(data: data) {
+                    attachReverseImage(image)
+                } else {
+                    errorMessage = CocoaError(.fileReadCorruptFile).localizedDescription
+                }
             }
         }
         .sheet(isPresented: $isShowingCreateAlbum) {
@@ -591,6 +598,7 @@ struct StampDetailView: View {
             "Denomination",
             "Year",
             "Color",
+            "Hinge & Gum",
             "Rarity",
             "Historical Notes",
             "Interesting Facts",
@@ -778,42 +786,19 @@ struct StampDetailView: View {
         return appState.stampAlbums.first(where: { $0.id == selectedAlbumID })?.displayTitle ?? "Unknown Album"
     }
 
-    @ViewBuilder
-    private func detailQuickActionButtons(hasFrontImage: Bool) -> some View {
-        if hasFrontImage {
-            detailTool("Centering", systemImage: "viewfinder") { isShowingCenteringAnalyzer = true }
-        }
-        detailTool("Perforation", systemImage: "ruler") { isShowingPerforationGauge = true }
-        detailTool("Infographic", systemImage: "photo.on.rectangle") { isShowingShareImageSheet = true }
-    }
-
-    private func detailTool(_ title: LocalizedStringKey, systemImage: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 4) {
-                Image(systemName: systemImage)
-                    .font(.body)
-                Text(title)
-                    .font(.caption.weight(.semibold))
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .padding(.vertical, 6)
-            .background(Color.stampBlue.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(Color.accentColor)
-    }
-
     private var addBackPhotoMenu: some View {
         Menu {
-            if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                Button("Camera", systemImage: "camera") { isShowingReverseCamera = true }
+            Section("Reverse Picture") {
+                if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                    Button("Camera", systemImage: "camera") { isShowingReverseCamera = true }
+                }
+                Button("Photos", systemImage: "photo.on.rectangle") { isShowingReversePhotoPicker = true }
             }
-            Button("Photos", systemImage: "photo.on.rectangle") { isShowingReversePhotoPicker = true }
         } label: {
             Label("Add Back Photo", systemImage: "camera.badge.ellipsis")
         }
+        .menuOrder(.fixed)
+        .accessibilityHint("A back photo is optional. It helps check the gum and hinges.")
     }
 
     private func saveEditedStamp(
@@ -839,18 +824,6 @@ struct StampDetailView: View {
     private func saveMeasuredCentering(_ centering: String) {
         do {
             try appState.updateCentering(for: record, to: centering)
-            if let updated = appState.savedStamps.first(where: { $0.id == record.id }) {
-                record = updated
-                syncEditableState(with: updated)
-            }
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    private func saveMeasuredPerforation(_ perforation: String) {
-        do {
-            try appState.updatePerforation(for: record, to: perforation)
             if let updated = appState.savedStamps.first(where: { $0.id == record.id }) {
                 record = updated
                 syncEditableState(with: updated)
@@ -1209,9 +1182,7 @@ private struct RarityScaleView: View {
                 Text("Rarity")
                     .font(.headline)
                 Spacer()
-                Text("\(clampedValue)/10")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                RarityBadge(value: clampedValue)
             }
 
             HStack {
@@ -1257,18 +1228,7 @@ private struct TopicChip: View {
 
     var body: some View {
         Button(action: handleTap) {
-            Text(localizedTopicName(topic))
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(2)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .background(isShowingTapFeedback ? Color.stampTeal.opacity(0.34) : Color.stampTeal.opacity(0.18))
-                .foregroundStyle(isShowingTapFeedback ? .white : Color.stampTeal)
-                .clipShape(Capsule())
-                .overlay {
-                    Capsule()
-                        .stroke(Color.stampTeal.opacity(isShowingTapFeedback ? 0.95 : 0), lineWidth: 2)
-                }
+            StampTopicLabel(topic: topic, isHighlighted: isShowingTapFeedback)
                 .scaleEffect(isShowingTapFeedback ? 0.94 : 1)
         }
         .buttonStyle(.plain)

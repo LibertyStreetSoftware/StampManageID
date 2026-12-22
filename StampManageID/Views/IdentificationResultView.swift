@@ -16,7 +16,7 @@ struct IdentificationResultView: View {
     private let initialReverseImage: UIImage?
     var actions: Actions?
     let onScanNext: (() -> Void)?
-    let identifyBack: ((UIImage, UIImage?) async throws -> IdentificationResult)?
+    private let identifyBack: (UIImage, UIImage) async throws -> IdentificationResult
     @AppStorage("saveCameraCapturesToPhotoLibrary") private var saveCameraCapturesToPhotoLibrary = false
 
     // A bulk item owns its draft across transitions between a sheet and
@@ -26,6 +26,7 @@ struct IdentificationResultView: View {
         var identifications: [StampIdentification]
         var frontOverride: UIImage?
         var reverseImage: UIImage?
+        var backResponse: String?
         var selectedIndex = 0
         var isSaving = false
 
@@ -49,7 +50,6 @@ struct IdentificationResultView: View {
     @State private var backSource: ImagePicker.Source?
     @State private var pendingBack: UIImage?
     @State private var isCheckingBack = false
-    @State private var backResponse: String?
     @State private var confirmNext = false
 
     init(
@@ -59,7 +59,9 @@ struct IdentificationResultView: View {
         draft: Draft? = nil,
         actions: Actions? = nil,
         onScanNext: (() -> Void)? = nil,
-        identifyBack: ((UIImage, UIImage?) async throws -> IdentificationResult)? = nil
+        identifyBack: @escaping (UIImage, UIImage) async throws -> IdentificationResult = { front, back in
+            try await GeminiStampIdentifier().identify(obverse: front, reverse: back)
+        }
     ) {
         self.result = result
         self.originalFront = obverseImage
@@ -82,22 +84,22 @@ struct IdentificationResultView: View {
     }
 
     private var selectedRows: [StampFieldRow] {
-        selectedIdentification.fieldRows.filter { $0.label != "Stamp Size" }
+        selectedIdentification.fieldRows.filter { $0.label != "Stamp Size" && $0.label != "Hinge & Gum" }
     }
 
     private func isBackDetail(_ row: StampFieldRow) -> Bool {
-        backResponse != nil && ["Gum Type", "Faults", "Condition", "Condition Notes"].contains(row.label)
+        draft.backResponse != nil && ["Gum Type", "Faults", "Condition", "Condition Notes"].contains(row.label)
     }
 
     private var saveButtonTitle: String {
         result.hasMultipleIdentifications ? String(localized: "Save All") : String(localized: "Save")
     }
 
-    private var hasCenteringImage: Bool {
+    private var hasFrontImage: Bool {
         obverseImage != nil || result.obverseImageURL(at: draft.selectedIndex) != nil
     }
 
-    private var centeringImage: UIImage? {
+    private var selectedFrontImage: UIImage? {
         result.obverseImage(at: draft.selectedIndex) ?? obverseImage
     }
 
@@ -131,6 +133,9 @@ struct IdentificationResultView: View {
                                 .frame(maxWidth: .infinity)
                         }
                     }
+                    if !result.hasMultipleIdentifications, draft.reverseImage != nil {
+                        HingeConditionView(condition: selectedIdentification.hingeCondition)
+                    }
                     if !result.hasMultipleIdentifications, result.obverseImageURL(at: 0) == nil, let originalFront {
                         frontPhotoControls(original: originalFront)
                     }
@@ -141,12 +146,7 @@ struct IdentificationResultView: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
-                    if identifyBack != nil && draft.reverseImage == nil && !result.hasMultipleIdentifications {
-                        Divider()
-                        backCheck
-                    }
-                    // Show the condition findings where the collector requested the check.
-                    if backResponse != nil {
+                    if draft.backResponse != nil {
                         ForEach(selectedRows.filter(isBackDetail)) { row in
                             Divider()
                             FieldValueView(row: row)
@@ -198,20 +198,9 @@ struct IdentificationResultView: View {
                         Text("Topics")
                             .font(.headline)
 
-                        LazyVGrid(
-                            columns: [GridItem(.adaptive(minimum: 120), spacing: 8, alignment: .leading)],
-                            alignment: .leading,
-                            spacing: 8
-                        ) {
+                        StampTopicLayout {
                             ForEach(selectedIdentification.topics, id: \.self) { topic in
-                                Text(localizedTopicName(topic))
-                                    .font(.subheadline.weight(.semibold))
-                                    .lineLimit(2)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 7)
-                                    .background(Color.stampTeal.opacity(0.18))
-                                    .foregroundStyle(Color.stampTeal)
-                                    .clipShape(Capsule())
+                                StampTopicLabel(topic: topic)
                                     .textSelection(.enabled)
                             }
                         }
@@ -264,7 +253,7 @@ struct IdentificationResultView: View {
                                 Text(draft.isSaving ? "Saving..." : saveButtonTitle)
                             }
                         }
-                        .disabled(draft.isSaving)
+                        .disabled(draft.isSaving || isCheckingBack)
                     }
                 }
             }
@@ -347,7 +336,7 @@ struct IdentificationResultView: View {
             }
             .sheet(isPresented: $isShowingCenteringAnalyzer) {
                 CenteringAnalyzerSheet(
-                    sourceImage: centeringImage,
+                    sourceImage: selectedFrontImage,
                     stampTitle: selectedIdentification.displayTitle,
                     identification: selectedIdentification
                 ) { measuredCentering in
@@ -444,28 +433,28 @@ struct IdentificationResultView: View {
         .accessibilityLabel("Share")
     }
 
+    @ViewBuilder
     private var backCheck: some View {
-        HStack {
-            Text("Condition")
-            Spacer()
-            if isCheckingBack {
-                ProgressView("Checking the Back…")
-            } else {
-                Menu {
+        if isCheckingBack {
+            ProgressView("Checking the Back…")
+        } else {
+            Menu {
+                Section("Reverse Picture") {
                     let access = AVCaptureDevice.authorizationStatus(for: .video)
                     if UIImagePickerController.isSourceTypeAvailable(.camera),
                        access == .authorized || access == .notDetermined {
                         Button("Take Photo", systemImage: "camera") { backSource = .camera }
                     }
                     Button("Choose From Photos", systemImage: "photo.on.rectangle") { backSource = .photoLibrary }
-                } label: {
-                    Label("Check the Back", systemImage: "plus.circle")
-                        .frame(minHeight: 44)
                 }
-                .disabled(draft.isSaving)
+            } label: {
+                Label("Add Back Photo", systemImage: "camera")
             }
+            .menuOrder(.fixed)
+            .buttonStyle(.bordered)
+            .disabled(draft.isSaving)
+            .accessibilityHint("A back photo is optional. It helps check the gum and hinges.")
         }
-        .accessibilityHint("A back photo is optional. It helps check the gum and hinges.")
     }
 
     private func checkBack() async {
@@ -473,7 +462,11 @@ struct IdentificationResultView: View {
             pendingBack = nil
             isCheckingBack = false
         }
-        guard let front = obverseImage, let back = pendingBack, let identifyBack else { return }
+        guard let back = pendingBack else { return }
+        guard let front = selectedFrontImage else {
+            errorMessage = StampIdentificationError.missingImage.localizedDescription
+            return
+        }
         guard appState.isIdentificationAccessAllowed else {
             errorMessage = String(localized: "Identification requires an active subscription.")
             return
@@ -481,26 +474,15 @@ struct IdentificationResultView: View {
         do {
             let checked = try await identifyBack(front, back)
             try Task.checkCancellation()
-            guard !checked.hasMultipleIdentifications, !checked.identification.displayTitle.isEmpty else {
+            guard !checked.hasMultipleIdentifications,
+                  !checked.identification.displayTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw StampIdentificationError.invalidResponse
             }
-            // A condition check must not replace the chosen catalog match,
-            // manually entered notes, or other edits on the original result.
             var stamp = selectedIdentification
-            let fields: [(String, WritableKeyPath<StampIdentification, String>)] = [
-                ("gum_type", \.gumType), ("faults", \.faults), ("condition", \.condition),
-                ("condition_comments", \.conditionComments)
-            ]
-            for (key, path) in fields where stamp[keyPath: path] == result.identification[keyPath: path]
-                && !checked.identification[keyPath: path].isEmpty {
-                stamp[keyPath: path] = checked.identification[keyPath: path]
-                for language in Set(stamp.localizations.keys).union(checked.identification.localizations.keys) {
-                    stamp.localizations[language, default: [:]][key] = checked.identification.localizations[language]?[key]
-                }
-            }
+            stamp.applyBackCheck(checked.identification, original: result.identification)
             draft.identifications[0] = stamp
             draft.reverseImage = back
-            backResponse = checked.rawResponse
+            draft.backResponse = checked.rawResponse
             shareItem = nil
         } catch {
             if !Task.isCancelled { errorMessage = error.localizedDescription }
@@ -527,6 +509,8 @@ struct IdentificationResultView: View {
         }
     }
 
+    private static let showsMeasurementButtons = false
+
     @ViewBuilder
     private var resultActionButtons: some View {
         Button {
@@ -537,23 +521,30 @@ struct IdentificationResultView: View {
         .buttonStyle(.bordered)
         .disabled(draft.isSaving)
 
-        if hasCenteringImage {
+        if !result.hasMultipleIdentifications && hasFrontImage && draft.reverseImage == nil {
+            backCheck
+                .frame(minHeight: 44)
+        }
+
+        if Self.showsMeasurementButtons {
+            if hasFrontImage {
+                Button {
+                    isShowingCenteringAnalyzer = true
+                } label: {
+                    Label("Measure Centering", systemImage: "viewfinder")
+                }
+                .buttonStyle(.bordered)
+                .disabled(draft.isSaving)
+            }
+
             Button {
-                isShowingCenteringAnalyzer = true
+                isShowingPerforationGauge = true
             } label: {
-                Label("Measure Centering", systemImage: "viewfinder")
+                Label("Measure Perf", systemImage: "ruler")
             }
             .buttonStyle(.bordered)
             .disabled(draft.isSaving)
         }
-
-        Button {
-            isShowingPerforationGauge = true
-        } label: {
-            Label("Measure Perf", systemImage: "ruler")
-        }
-        .buttonStyle(.bordered)
-        .disabled(draft.isSaving)
     }
 
     private func applyPreSaveCentering(_ centering: String) {
@@ -598,17 +589,17 @@ struct IdentificationResultView: View {
                 break
             case .set(let image):
                 draft.reverseImage = image
-                backResponse = nil
+                draft.backResponse = nil
             case .remove:
                 draft.reverseImage = nil
-                backResponse = nil
+                draft.backResponse = nil
             }
         }
         shareItem = nil
     }
 
     private func saveStamp() {
-        guard !draft.isSaving else { return }
+        guard !draft.isSaving, !isCheckingBack else { return }
         draft.isSaving = true
         selectedPreviewImage = nil
         shareItem = nil
@@ -622,8 +613,8 @@ struct IdentificationResultView: View {
                     identification: identification,
                     obverse: obverseImageURL == nil ? obverseImage : nil,
                     obverseImageURL: obverseImageURL,
-                    reverse: obverseImageURL == nil ? draft.reverseImage : nil,
-                    rawResponse: backResponse ?? result.rawResponse,
+                    reverse: result.hasMultipleIdentifications ? nil : draft.reverseImage,
+                    rawResponse: draft.backResponse ?? result.rawResponse,
                     refreshAfterSave: false
                 )
                 savedRecordIDs.append(recordID)
@@ -685,9 +676,11 @@ struct ScottCatalogChoices: View {
     let select: (String) -> Void
 
     var body: some View {
+        let selectedNumber = ScottConfidence.clean(selection)
         DisclosureGroup {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(match.candidates) { item in
+                    let isSelected = selectedNumber == ScottConfidence.clean(item.number)
                     Divider()
                     Button {
                         select(item.number)
@@ -715,7 +708,7 @@ struct ScottCatalogChoices: View {
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
-                            if selection == item.number {
+                            if isSelected {
                                 Image(systemName: "checkmark").foregroundStyle(Color.stampTeal)
                             }
                         }
@@ -723,10 +716,9 @@ struct ScottCatalogChoices: View {
                         .padding(.vertical, 6)
                         .contentShape(Rectangle())
                     }
-                    .accessibilityAddTraits(selection == item.number ? .isSelected : [])
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
-                if !match.hasDenominationConflict, let original = match.originalNumber, !original.isEmpty,
-                   !match.candidates.contains(where: { $0.number == original }) {
+                if let original = match.separateOriginalNumber {
                     Divider()
                     Button {
                         select(original)
@@ -735,7 +727,7 @@ struct ScottCatalogChoices: View {
                             Text("Original estimate")
                             Text(verbatim: "#\(original)")
                             Spacer()
-                            if selection == original {
+                            if selectedNumber == original {
                                 Image(systemName: "checkmark").foregroundStyle(Color.stampTeal)
                             }
                         }
@@ -743,6 +735,7 @@ struct ScottCatalogChoices: View {
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
                     }
+                    .accessibilityAddTraits(selectedNumber == original ? .isSelected : [])
                 }
             }
             .buttonStyle(.plain)
@@ -776,7 +769,7 @@ struct ScottCatalogChoices: View {
                 } else {
                     Text("Review possible Scott numbers").font(.subheadline)
                 }
-                if match.hasDenominationConflict && match.recommendedNumber == nil {
+                if match.hasDenominationConflict {
                     Text("The original estimate conflicts with the printed value.")
                         .font(.caption)
                         .foregroundStyle(.secondary)

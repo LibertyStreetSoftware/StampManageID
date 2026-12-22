@@ -437,8 +437,7 @@ private struct RarityChartView: View {
 
             ForEach(data) { item in
                 GridRow {
-                    Text("\(item.rarity)")
-                        .fontWeight(.semibold)
+                    RarityBadge(value: item.rarity)
                     Text("\(item.stampCount)")
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.formattedPercentage)
@@ -461,8 +460,13 @@ private struct RarityChartView: View {
             ForEach(data) { item in
                 if item.id != data.first?.id { Divider() }
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Rarity \(item.rarity)")
-                        .font(.subheadline.weight(.semibold))
+                    HStack(spacing: 8) {
+                        Text("Rarity")
+                            .font(.subheadline.weight(.semibold))
+                        RarityBadge(value: item.rarity)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text("Rarity \(item.rarity)"))
                     LabeledContent("Stamps", value: item.stampCount.formatted())
                     LabeledContent("Percentage", value: item.formattedPercentage)
                     bar(item)

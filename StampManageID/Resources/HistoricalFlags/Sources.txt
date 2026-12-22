@@ -1,0 +1,70 @@
+Historical flag artwork
+
+The images below are 108-pixel renders of public-domain SVGs from Wikimedia Commons.
+The source pages document the individual designs and their provenance.
+
+bavaria.png  https://commons.wikimedia.org/wiki/File:Flag_of_Bavaria_%28striped%29.svg
+ceylon.png  https://commons.wikimedia.org/wiki/File:Flag_of_Ceylon_%281875%E2%80%931948%29.svg
+china-five-colours.png  https://commons.wikimedia.org/wiki/File:Flag_of_China_%281912%E2%80%931928%29.svg
+congo.png  https://commons.wikimedia.org/wiki/File:Flag_of_the_Congo_Free_State.svg
+czechoslovakia.png  https://commons.wikimedia.org/wiki/File:Flag_of_the_Czech_Republic.svg
+danzig.png  https://commons.wikimedia.org/wiki/File:Flag_of_the_Free_City_of_Danzig.svg
+dutch-tricolour.png  https://commons.wikimedia.org/wiki/File:Flag_of_the_Netherlands.svg
+east-germany.png  https://commons.wikimedia.org/wiki/File:Flag_of_East_Germany.svg
+fiume.png  https://commons.wikimedia.org/wiki/File:Flag_of_the_Free_State_of_Fiume.svg
+french-tricolour.png  https://commons.wikimedia.org/wiki/File:Flag_of_France.svg
+german-empire.png  https://commons.wikimedia.org/wiki/File:Flag_of_Germany_%281867%E2%80%931918%29.svg
+germany.png  https://commons.wikimedia.org/wiki/File:Flag_of_Germany.svg
+gold-coast.png  https://commons.wikimedia.org/wiki/File:Flag_of_the_Gold_Coast_%281877%E2%80%931957%29.svg
+hawaii.png  https://commons.wikimedia.org/wiki/File:Flag_of_Hawaii.svg
+heligoland.png  https://commons.wikimedia.org/wiki/File:Flag_of_Helgoland.svg
+kingdom-of-italy.png  https://commons.wikimedia.org/wiki/File:Flag_of_Italy_%281861%E2%80%931946%29.svg
+manchukuo.png  https://commons.wikimedia.org/wiki/File:Flag_of_Manchukuo.svg
+new-south-wales.png  https://commons.wikimedia.org/wiki/File:Flag_of_New_South_Wales.svg
+north-borneo.png  https://commons.wikimedia.org/wiki/File:Flag_of_North_Borneo_%281902%E2%80%931946%29.svg
+north-vietnam.png  https://commons.wikimedia.org/wiki/File:Flag_of_North_Vietnam_%281955%E2%80%931976%29.svg
+north-vietnam-1945.png  https://commons.wikimedia.org/wiki/File:Flag_of_North_Vietnam_%281945%E2%80%931955%29.svg
+northern-rhodesia.png  https://commons.wikimedia.org/wiki/File:Flag_of_Northern_Rhodesia_%281939%E2%80%931964%29.svg
+oldenburg.png  https://commons.wikimedia.org/wiki/File:Civil_flag_of_Oldenburg.svg
+ottoman-empire.png  https://commons.wikimedia.org/wiki/File:Flag_of_the_Ottoman_Empire_%281844%E2%80%931922%29.svg
+queensland.png  https://commons.wikimedia.org/wiki/File:Flag_of_Queensland.svg
+rhodesia.png  https://commons.wikimedia.org/wiki/File:Flag_of_Rhodesia_%281968%E2%80%931979%29.svg
+rhodesia-nyasaland.png  https://commons.wikimedia.org/wiki/File:Flag_of_Rhodesia_and_Nyasaland_%281953%E2%80%931963%29.svg
+rsfsr-1918.png  https://commons.wikimedia.org/wiki/File:Flag_of_the_Russian_Soviet_Federative_Socialist_Republic_%281918%E2%80%931925%29.svg
+russian-empire.png  https://commons.wikimedia.org/wiki/File:Flag_of_Russia.svg
+russian-empire-1858.png  https://commons.wikimedia.org/wiki/File:Flag_of_Russia_%281858%E2%80%931896%29.svg
+saar-protectorate.png  https://commons.wikimedia.org/wiki/File:Flag_of_Saar_%281947%E2%80%931956%29.svg
+saar-territory.png  https://commons.wikimedia.org/wiki/File:Flag_of_Saar_1920-1935.svg
+saxony.png  https://commons.wikimedia.org/wiki/File:Flag_of_Saxony.svg
+schleswig-holstein.png  https://commons.wikimedia.org/wiki/File:Flag_of_Schleswig-Holstein.svg
+siam-1917.png  https://commons.wikimedia.org/wiki/File:Flag_of_Thailand.svg
+siam-elephant.png  https://commons.wikimedia.org/wiki/File:Flag_of_Siam_%281855%29.svg
+south-vietnam.png  https://commons.wikimedia.org/wiki/File:Flag_of_South_Vietnam.svg
+south-yemen.png  https://commons.wikimedia.org/wiki/File:Flag_of_South_Yemen.svg
+southern-rhodesia.png  https://commons.wikimedia.org/wiki/File:Flag_of_Southern_Rhodesia_%281924%E2%80%931964%29.svg
+tasmania.png  https://commons.wikimedia.org/wiki/File:Flag_of_Tasmania.svg
+union-jack.png  https://commons.wikimedia.org/wiki/File:Flag_of_the_United_Kingdom_%283-5%29.svg
+united-arab-republic.png  https://commons.wikimedia.org/wiki/File:Flag_of_the_United_Arab_Republic_%281958%E2%80%931971%29%2C_Flag_of_Syria_%281980%E2%80%932024%29.svg
+ussr-1924.png  https://commons.wikimedia.org/wiki/File:Flag_of_the_Soviet_Union_%281924%E2%80%931936%29.svg
+ussr-1936.png  https://commons.wikimedia.org/wiki/File:Flag_of_the_Soviet_Union_%281936_%E2%80%93_1955%29.svg
+ussr-1955.png  https://commons.wikimedia.org/wiki/File:Flag_of_the_Soviet_Union.svg
+victoria.png  https://commons.wikimedia.org/wiki/File:Flag_of_Victoria_%28Australia%29.svg
+yugoslavia-federal.png  https://commons.wikimedia.org/wiki/File:Flag_of_the_Federal_Republic_of_Yugoslavia.svg
+yugoslavia-kingdom.png  https://commons.wikimedia.org/wiki/File:Flag_of_Yugoslavia_%281918%E2%80%931941%29.svg
+yugoslavia-socialist.png  https://commons.wikimedia.org/wiki/File:Flag_of_Yugoslavia_%281946-1992%29.svg
+zaire.png  https://commons.wikimedia.org/wiki/File:Flag_of_Zaire_%281971%E2%80%931997%29.svg
+
+These additional flag icons were drawn from descriptions of their colours and geometry.
+
+ajman.png  https://www.crwflags.com/FOTW/FLAGS/ae-ajm.html
+baden.png  https://www.crwflags.com/FOTW/FLAGS/de-ba_hi.html
+baden-late.png  https://www.crwflags.com/FOTW/FLAGS/de-ba_hi.html
+biafra.png  https://en.wikipedia.org/wiki/Flag_of_Biafra
+bohemia.png  https://www.crwflags.com/FOTW/FLAGS/cz_bh.html
+bohemia-moravia.png  https://www.crwflags.com/FOTW/FLAGS/cz-bm39.html
+hanover.png  https://www.crwflags.com/FOTW/FLAGS/de-ha_kd.html
+prussia.png  https://www.crwflags.com/FOTW/FLAGS/de-pr701.html
+sharjah.png  https://www.crwflags.com/FOTW/FLAGS/ae-sha.html
+tanganyika.png  https://www.crwflags.com/FOTW/FLAGS/tz-tng.html
+wuerttemberg.png  https://www.crwflags.com/FOTW/FLAGS/de-wu_hi.html
+zanzibar.png  https://en.wikipedia.org/wiki/Flag_of_Zanzibar

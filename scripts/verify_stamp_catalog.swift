@@ -69,6 +69,43 @@ import UIKit
             precondition(ScottConfidence.clean("C9a") != ScottConfidence.clean("C9A"))
             print("Scott confidence checks passed")
         }
+        // The model called the scene "Journey to Bethlehem", while the
+        // catalog calls it "Flight Into Egypt". The stamp shows a bare 95.
+        do {
+            let scan = StampIdentification(isBackOfBook: false, stampCategory: "General Issues",
+                country: "Canada", scottNumber: "1877", denomination: "95 cents", year: "2000",
+                designSubject: "Journey to Bethlehem", format: "Single", perforation: "13.3",
+                textOnStamp: "CANADA 95 CHRISTMAS NOËL 2000", shortDesc: "Canada Christmas 2000 Journey to Bethlehem")
+            var result = match(scan)
+            let evidence = result.scottMatch!
+            precondition(evidence.originalNumber == "1877" && evidence.hasDenominationConflict)
+            precondition(evidence.separateOriginalNumber == "1877")
+            precondition(evidence.recommendedNumber == nil && evidence.visualNumber == nil)
+            precondition(result.scottNumber == "1875")
+            precondition(result.fieldRows.compactMap(\.confidence).first?.level == .moderate)
+
+            // Re-evaluating suggestions must not undo a collector's manual selection.
+            result.scottNumber = evidence.originalNumber
+            precondition(result.fieldRows.compactMap(\.confidence).first?.reason == .valueConflict)
+            let refreshed = await StampCatalog.suggestions(for: result)
+            precondition(refreshed?.originalNumber == "1877" && result.scottNumber == "1877")
+            let saved = try JSONDecoder().decode(StampIdentification.self, from: JSONEncoder().encode(result))
+            precondition(saved.scottNumber == "1877")
+
+            let item = evidence.candidates.first { $0.number == "1875" }!
+            let duplicate = ScottMatch(originalNumber: " #1875? ", recommendedNumber: nil, candidates: [item])
+            precondition(duplicate.separateOriginalNumber == nil && duplicate.strongerCandidate == nil)
+            let rival = ScottMatch.Candidate(number: "1817", description: "Christmas 1999 - Angel with candle",
+                                             year: "1999", denomination: "95c", perforation: "13.4x13.4")
+            var choices = ScottMatch(originalNumber: "1877", recommendedNumber: nil, candidates: [rival, item])
+            precondition(choices.strongerCandidate == nil) // equal support, no arbitrary first choice
+            choices.visualNumber = "1875"
+            precondition(choices.strongerCandidate == item)
+            precondition(ScottConfidence(number: item.number, match: choices)?.reason == .photoOnly)
+            choices.needsVarietyCheck = true
+            precondition(choices.strongerCandidate == nil)
+            print("Scott default selection checks passed")
+        }
         let possum = StampIdentification(isBackOfBook: false, stampCategory: "General Issues",
             country: "Australia", scottNumber: "983", denomination: "50 cents", year: "1984",
             designSubject: "Leadbeater's Possum", format: "Single", perforation: "14 x 13.5",
@@ -1854,6 +1891,30 @@ import UIKit
                 "reverse_evidence": [key: ["value": value, "confidence": confidence]]
             ])
             return try JSONDecoder().decode(StampIdentification.self, from: json).reverseEvidence
+        }
+        // Hinge condition is an observation about the photographed copy.
+        // A clean result is useful even when there is no condition issue.
+        do {
+            let original = StampIdentification(scottNumber: "68", gumType: "Water-Activated")
+            var draft = original
+            draft.gumType = "PVA"
+            for condition in HingeCondition.allCases {
+                var back = StampIdentification(scottNumber: "96", gumType: "Other")
+                back.reverseEvidence = try observation("hinge_condition", condition.rawValue)
+                back.hingeCondition = HingeCondition(assessment: back.reverseEvidence?.hingeCondition)
+                draft.applyBackCheck(back, original: original)
+                precondition(draft.hingeCondition == condition && draft.scottNumber == "68" && draft.gumType == "PVA")
+                let saved = try JSONDecoder().decode(StampIdentification.self, from: JSONEncoder().encode(draft))
+                precondition(saved.hingeCondition == condition && saved.reverseEvidence == nil)
+            }
+            for value in ["Never Hinged", "No Gum"] {
+                let uncertain = try observation("hinge_condition", value, "low")
+                precondition(HingeCondition(assessment: uncertain?.hingeCondition) == .unclear)
+            }
+            let guess = try observation("hinge_condition", "Possibly hinged")
+            precondition(HingeCondition(assessment: guess?.hingeCondition) == .unclear)
+            precondition(HingeCondition(assessment: nil) == .unclear && original.hingeCondition == nil)
+            print("Reverse hinge and gum checks passed")
         }
         var washington = StampIdentification(country: "United States", scottNumber: "68", denomination: "10c",
             year: "1861", designSubject: "George Washington", format: "Single", perforation: "12")

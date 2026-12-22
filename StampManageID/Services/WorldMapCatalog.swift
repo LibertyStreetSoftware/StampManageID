@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import UIKit
 
 struct WorldMapGeoCoordinate: Hashable, Codable {
     let lon: Double
@@ -61,6 +62,7 @@ struct CountryCollectionSummary: Identifiable, Hashable {
 struct HistoricalEntitySummary: Identifiable, Hashable {
     let rawCountryName: String
     let displayName: String
+    let issueYears: Set<Int>
     let modernRegionCode: String?
     let modernRegionName: String?
     let coordinate: WorldMapGeoCoordinate?
@@ -68,6 +70,64 @@ struct HistoricalEntitySummary: Identifiable, Hashable {
     let totalValue: Decimal
 
     var id: String { rawCountryName }
+}
+
+// Match the original issuing authority, never the modern map pin. An undated
+// group uses the first (representative) design, when one is identified.
+enum HistoricalFlags {
+    private struct Issuer: Decodable {
+        let names: [String]
+        let designs: [Design]
+        let requiresYear: Bool?
+    }
+
+    private struct Design: Decodable {
+        let image: String
+        let from: Int
+        let through: Int
+    }
+
+    private static let issuers: [String: Issuer] = {
+        guard let url = Bundle.main.url(forResource: "catalog", withExtension: "json", subdirectory: "HistoricalFlags"),
+              let data = try? Data(contentsOf: url),
+              let entries = try? JSONDecoder().decode([Issuer].self, from: data) else { return [:] }
+        var lookup: [String: Issuer] = [:]
+        for entry in entries {
+            for name in entry.names { lookup[WorldMapCatalog.normalizedName(name)] = entry }
+        }
+        return lookup
+    }()
+
+    private static func designs(for entity: HistoricalEntitySummary) -> [String] {
+        guard let issuer = issuers[WorldMapCatalog.normalizedName(entity.rawCountryName)] else { return [] }
+        if entity.issueYears.isEmpty {
+            return issuer.requiresYear == true ? [] : issuer.designs.prefix(1).map(\.image)
+        }
+        var names: [String] = []
+        for year in entity.issueYears.sorted() {
+            if let design = issuer.designs.first(where: { $0.from <= year && year <= $0.through }) {
+                names.append(design.image)
+            }
+        }
+        return names
+    }
+
+    static func names(for entity: HistoricalEntitySummary) -> [String] {
+        var seen = Set<String>()
+        return designs(for: entity).filter { seen.insert($0).inserted }
+    }
+
+    private static func image(named name: String) -> UIImage? {
+        UIImage(named: "HistoricalFlags/\(name).png")
+    }
+
+    static func mapImage(for entity: HistoricalEntitySummary) -> UIImage? {
+        designs(for: entity).last.flatMap(image(named:))
+    }
+
+    static func images(for entity: HistoricalEntitySummary) -> [UIImage] {
+        names(for: entity).compactMap(image(named:))
+    }
 }
 
 struct ContinentProgress: Identifiable, Hashable {
@@ -82,6 +142,11 @@ struct ContinentProgress: Identifiable, Hashable {
         guard totalCount > 0 else { return 0 }
         return Double(collectedCount) / Double(totalCount)
     }
+}
+
+enum WorldMapSelection: Equatable {
+    case modernCountry(String)
+    case historical(String)
 }
 
 struct WorldMapSnapshot {
@@ -103,12 +168,21 @@ struct WorldMapSnapshot {
         continentStats.filter { $0.collectedCount > 0 }.count
     }
 
+    // Use the same sovereign-country denominator as the progress bar. A
+    // historical issuer's pin is not evidence of a stamp from its modern region.
+    var missingCountries: [(code: String, name: String)] {
+        WorldMapCatalog.unRecognizedCountryCodes.subtracting(modernCountries.keys)
+            .map { (code: $0, name: WorldMapCatalog.localizedCountryName(for: $0)) }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
     static func build(from records: [StampRecord]) -> WorldMapSnapshot {
         var modernCounts: [String: Int] = [:]
         var modernValues: [String: Decimal] = [:]
         var modernRawNameCounts: [String: [String: Int]] = [:]
 
         var historicalCounts: [String: Int] = [:]
+        var historicalYears: [String: Set<Int>] = [:]
         var historicalValues: [String: Decimal] = [:]
         var historicalDisplayNames: [String: String] = [:]
 
@@ -134,6 +208,10 @@ struct WorldMapSnapshot {
 
             case .historical:
                 historicalCounts[rawCountry, default: 0] += 1
+                let year = record.identification.year.trimmingCharacters(in: .whitespacesAndNewlines)
+                if let issued = Int(year.prefix(4)), issued >= 1840 {
+                    historicalYears[rawCountry, default: []].insert(issued)
+                }
                 historicalValues[rawCountry, default: .zero] += value
                 if historicalDisplayNames[rawCountry] == nil {
                     historicalDisplayNames[rawCountry] = record.identification.displayCountry
@@ -174,6 +252,7 @@ struct WorldMapSnapshot {
             return HistoricalEntitySummary(
                 rawCountryName: rawName,
                 displayName: historicalDisplayNames[rawName] ?? rawName,
+                issueYears: historicalYears[rawName] ?? [],
                 modernRegionCode: regionCode,
                 modernRegionName: regionName,
                 coordinate: coordinate,
@@ -750,6 +829,191 @@ enum WorldMapCatalog {
                 center: WorldMapGeoCoordinate(lon: entry.center[0], lat: entry.center[1]),
                 polygons: rings
             )
+        }
+    }
+}
+
+// The interactive map and the print layout use the same projection, outlines
+// and offsets for historical issuers that share a location.
+extension WorldMapSnapshot {
+    func projectedPoint(for coordinate: WorldMapGeoCoordinate, in mapRect: CGRect) -> CGPoint {
+        let relative = WorldMapCatalog.project(coordinate, in: mapRect.size)
+        return CGPoint(x: mapRect.minX + relative.x, y: mapRect.minY + relative.y)
+    }
+
+    func projectedPath(for shape: WorldCountryShape, in mapRect: CGRect) -> CGPath {
+        let path = CGMutablePath()
+        for ring in shape.polygons {
+            guard let first = ring.first else { continue }
+            path.move(to: projectedPoint(for: first, in: mapRect))
+            for coord in ring.dropFirst() {
+                path.addLine(to: projectedPoint(for: coord, in: mapRect))
+            }
+            path.closeSubpath()
+        }
+        return path
+    }
+
+    func projectedGlobeOutline(in mapRect: CGRect) -> CGPath {
+        let path = CGMutablePath()
+        let latSteps = stride(from: -84.0, through: 84.0, by: 4.0)
+        var started = false
+        for lat in latSteps {
+            let pt = projectedPoint(for: .init(lon: -180, lat: lat), in: mapRect)
+            if !started {
+                path.move(to: pt)
+                started = true
+            } else {
+                path.addLine(to: pt)
+            }
+        }
+        for lat in latSteps.reversed() {
+            path.addLine(to: projectedPoint(for: .init(lon: 180, lat: lat), in: mapRect))
+        }
+        path.closeSubpath()
+        return path
+    }
+
+    func diamondPath(centeredAt center: CGPoint, radius: CGFloat) -> CGPath {
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: center.x, y: center.y - radius))
+        path.addLine(to: CGPoint(x: center.x + radius, y: center.y))
+        path.addLine(to: CGPoint(x: center.x, y: center.y + radius))
+        path.addLine(to: CGPoint(x: center.x - radius, y: center.y))
+        path.closeSubpath()
+        return path
+    }
+
+    struct HistoricalMarker {
+        let issuer: String
+        let coordinate: WorldMapGeoCoordinate
+        let flag: CGImage?
+    }
+
+    // Limit each issuer to one marker. Its details still show every matched period.
+    var historicalMarkers: [HistoricalMarker] {
+        historicalEntities.compactMap { entity in
+            guard let coordinate = entity.coordinate else { return nil }
+            return HistoricalMarker(issuer: entity.rawCountryName, coordinate: coordinate,
+                                    flag: HistoricalFlags.mapImage(for: entity)?.cgImage)
+        }
+    }
+
+    struct PlacedHistoricalPin {
+        let marker: HistoricalMarker
+        let anchor: CGPoint
+        let frame: CGRect
+
+        var point: CGPoint { CGPoint(x: frame.midX, y: frame.midY) }
+    }
+
+    // Search the closest free space first. Offsets are in flag widths, so the
+    // same arrangement works on paper and separates naturally as the user zooms.
+    private static let pinOffsets: [CGPoint] = {
+        var points: [CGPoint] = []
+        for y in -20...20 {
+            for x in -20...20 {
+                points.append(CGPoint(x: CGFloat(x) / 3, y: CGFloat(y) / 3))
+            }
+        }
+        return points.sorted { hypot($0.x, $0.y) < hypot($1.x, $1.y) }
+    }()
+
+    func placedHistoricalPins(_ markers: [HistoricalMarker], in mapRect: CGRect,
+                              flagWidth: CGFloat, microstateRadius: CGFloat,
+                              visibleRect: CGRect? = nil, avoiding controls: CGRect? = nil) -> [PlacedHistoricalPin] {
+        guard !markers.isEmpty, flagWidth > 0 else { return [] }
+        let anchors = markers.map { projectedPoint(for: $0.coordinate, in: mapRect) }
+        let gap = flagWidth * 0.16
+        let bounds = visibleRect.map { mapRect.intersection($0.insetBy(dx: gap, dy: gap)) } ?? mapRect
+        var occupied = WorldMapCatalog.microstatePins.compactMap { pin -> CGRect? in
+            guard modernCountries[pin.code] != nil else { return nil }
+            let point = projectedPoint(for: pin.coordinate, in: mapRect)
+            return CGRect(origin: point, size: .zero).insetBy(dx: -microstateRadius, dy: -microstateRadius)
+        }
+        if let controls { occupied.append(controls) }
+        var pins: [PlacedHistoricalPin] = []
+        for (index, marker) in markers.enumerated() {
+            let anchor = anchors[index]
+            if let visibleRect, !visibleRect.contains(anchor) { continue }
+            let width = flagWidth * (marker.flag == nil ? 0.55 : 1)
+            let height = marker.flag.map { width * CGFloat($0.height) / CGFloat($0.width) } ?? width
+            let centered = CGRect(x: anchor.x - width / 2, y: anchor.y - height / 2, width: width, height: height)
+            var frame = centered
+            for offset in Self.pinOffsets {
+                let candidate = centered.offsetBy(dx: offset.x * flagWidth, dy: offset.y * flagWidth)
+                let padded = candidate.insetBy(dx: -gap, dy: -gap)
+                guard bounds.contains(candidate), !occupied.contains(where: { $0.intersects(padded) }) else { continue }
+                // Keep the geographic points visible when a cluster fans out.
+                if anchors.indices.contains(where: { ($0 != index || offset != .zero) && padded.contains(anchors[$0]) }) {
+                    continue
+                }
+                // Prefer a clear line back to the location if another flag is in the way.
+                if frame == centered { frame = candidate }
+                let midpoint = CGPoint(x: (anchor.x + candidate.midX) / 2, y: (anchor.y + candidate.midY) / 2)
+                if hypot(offset.x, offset.y) > 1, occupied.contains(where: { $0.contains(midpoint) }) {
+                    if hypot(offset.x, offset.y) > 1.75 { break }
+                    continue
+                }
+                frame = candidate
+                break
+            }
+            occupied.append(frame)
+            pins.append(PlacedHistoricalPin(marker: marker, anchor: anchor, frame: frame))
+        }
+        return pins
+    }
+
+    func drawHistoricalPins(_ pins: [PlacedHistoricalPin], in cg: CGContext, selection: WorldMapSelection?) {
+        guard !pins.isEmpty else { return }
+        cg.saveGState()
+        defer { cg.restoreGState() }
+        let ink = UIColor(white: 0.06, alpha: 0.78).cgColor
+        let orange = UIColor(red: 1, green: 0.55, blue: 0.1, alpha: 1).cgColor
+        let white = UIColor.white.cgColor
+        cg.setLineCap(.round)
+        cg.setLineJoin(.round)
+        // Paint leaders first, underneath every marker.
+        for pin in pins where !pin.frame.contains(pin.anchor) {
+            let line = pin.frame.width / (pin.marker.flag == nil ? 10 : 18)
+            cg.setStrokeColor(ink)
+            cg.setLineWidth(line * 1.8)
+            cg.strokeLineSegments(between: [pin.anchor, pin.point])
+            cg.setStrokeColor(white)
+            cg.setLineWidth(line * 0.8)
+            cg.strokeLineSegments(between: [pin.anchor, pin.point])
+            cg.setFillColor(orange)
+            cg.fillEllipse(in: CGRect(origin: pin.anchor, size: .zero).insetBy(dx: -line * 1.35, dy: -line * 1.35))
+        }
+        for pin in pins {
+            let selected = selection == .historical(pin.marker.issuer)
+            let frame = pin.frame
+            guard let flag = pin.marker.flag else {
+                cg.setFillColor(orange)
+                cg.setStrokeColor(white)
+                cg.setLineWidth(frame.width * (selected ? 0.24 : 0.1))
+                cg.addPath(diamondPath(centeredAt: pin.point, radius: frame.width / 2))
+                cg.drawPath(using: .fillStroke)
+                continue
+            }
+            let unit = frame.width / 18
+            let outline = CGPath(roundedRect: frame, cornerWidth: unit, cornerHeight: unit, transform: nil)
+            cg.setStrokeColor(ink)
+            cg.setLineWidth(unit * (selected ? 5 : 3))
+            cg.addPath(outline)
+            cg.strokePath()
+            cg.setStrokeColor(selected ? orange : white)
+            cg.setLineWidth(unit * (selected ? 3.6 : 1.6))
+            cg.addPath(outline)
+            cg.strokePath()
+            cg.saveGState()
+            cg.addPath(outline)
+            cg.clip()
+            // The map's Y axis points down, while CGImage uses a lower-left origin.
+            cg.translateBy(x: frame.minX, y: frame.maxY)
+            cg.scaleBy(x: 1, y: -1)
+            cg.draw(flag, in: CGRect(origin: .zero, size: frame.size))
+            cg.restoreGState()
         }
     }
 }

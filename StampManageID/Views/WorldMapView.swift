@@ -11,6 +11,9 @@ struct WorldMapView: View {
     @State private var selection: WorldMapSelection?
     @State private var selectedTab: BreakdownTab = .countries
     @State private var showHistoricalPins = true
+    @State private var isExporting = false
+    @State private var exportedReport: WorldMapReport?
+    @State private var exportError: String?
 
     init(
         records: [StampRecord],
@@ -51,6 +54,17 @@ struct WorldMapView: View {
         .navigationTitle("Stamps Around the World")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: showsDoneButton ? .topBarLeading : .topBarTrailing) {
+                if isExporting {
+                    ProgressView("Export to PDF").labelsHidden()
+                } else {
+                    Button("Export to PDF", systemImage: "square.and.arrow.up") {
+                        isExporting = true
+                    }
+                    .labelStyle(.iconOnly)
+                    .help("Export to PDF")
+                }
+            }
             if showsDoneButton {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") {
@@ -58,6 +72,29 @@ struct WorldMapView: View {
                     }
                 }
             }
+        }
+        .task(id: isExporting) {
+            guard isExporting else { return }
+            defer { isExporting = false }
+            do {
+                let report = try await WorldMapReport.export(
+                    snapshot: currentSnapshot, selection: selection, showHistoricalPins: showHistoricalPins
+                )
+                if !Task.isCancelled { exportedReport = report }
+            } catch {
+                if !Task.isCancelled { exportError = error.localizedDescription }
+            }
+        }
+        .sheet(item: $exportedReport) { report in
+            FileShareSheet(urls: [report.url])
+        }
+        .alert("Could Not Create Report", isPresented: Binding(
+            get: { exportError != nil },
+            set: { if !$0 { exportError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(exportError ?? "")
         }
         .animation(.snappy(duration: 0.2), value: selection)
     }
@@ -231,11 +268,7 @@ struct WorldMapView: View {
             if let entity = snapshot.historicalEntities.first(where: { $0.rawCountryName == rawCountryName }) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .center, spacing: 10) {
-                        Image(systemName: "clock.arrow.circlepath")
-                            .font(.title3.weight(.semibold))
-                            .foregroundStyle(.orange)
-                            .frame(width: 32, height: 32)
-                            .background(Color.orange.opacity(0.16), in: Circle())
+                        HistoricalFlagIcon(entity: entity, size: 32)
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text(entity.displayName)
@@ -395,11 +428,7 @@ struct WorldMapView: View {
                         jumpToCountry(entity.rawCountryName)
                     } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: "clock.arrow.circlepath")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.orange)
-                                .frame(width: 28, height: 28)
-                                .background(Color.orange.opacity(0.15), in: Circle())
+                            HistoricalFlagIcon(entity: entity, size: 28)
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(entity.displayName)
@@ -529,33 +558,36 @@ struct WorldMapView: View {
     }
 }
 
-private enum WorldMapSelection: Equatable {
-    case modernCountry(String)
-    case historical(String)
-}
+private struct HistoricalFlagIcon: View {
+    let entity: HistoricalEntitySummary
+    let size: CGFloat
 
-private enum WorldMapColorScale {
-    static let uncollected = Color(red: 0.19, green: 0.24, blue: 0.31)
-    static let tier1 = Color(red: 0.19, green: 0.54, blue: 0.63) // 1-4
-    static let tier2 = Color(red: 0.13, green: 0.70, blue: 0.65) // 5-19
-    static let tier3 = Color(red: 0.19, green: 0.82, blue: 0.56) // 20-49
-    static let tier4 = Color(red: 0.95, green: 0.75, blue: 0.22) // 50+
-
-    static func color(for stampCount: Int) -> Color {
-        switch stampCount {
-        case ...0: return uncollected
-        case 1...4: return tier1
-        case 5...19: return tier2
-        case 20...49: return tier3
-        default: return tier4
+    var body: some View {
+        let flags = HistoricalFlags.images(for: entity)
+        // Stack different periods in the same column so names and dividers stay aligned.
+        VStack(spacing: 3) {
+            if flags.isEmpty {
+                Image(systemName: "clock.arrow.circlepath")
+                    .font(.system(size: size * 0.55, weight: .semibold))
+                    .foregroundStyle(.orange)
+                    .frame(width: size, height: size)
+                    .background(Color.orange.opacity(0.15), in: Circle())
+            } else {
+                ForEach(flags.indices, id: \.self) { index in
+                    Image(uiImage: flags[index])
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: size - 2)
+                        .clipShape(RoundedRectangle(cornerRadius: 2))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 2)
+                                .strokeBorder(.primary.opacity(0.18), lineWidth: 0.5)
+                        }
+                }
+            }
         }
-    }
-
-    static func badgeForeground(for stampCount: Int) -> Color {
-        switch stampCount {
-        case 50...: return Color(red: 0.80, green: 0.56, blue: 0.04)
-        default: return Color.stampTeal
-        }
+        .frame(width: size)
+        .accessibilityHidden(true)
     }
 }
 
@@ -574,6 +606,7 @@ private struct InteractiveWorldMapCard: View {
     }
 
     var body: some View {
+        let markers = showHistoricalPins ? snapshot.historicalMarkers : []
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Tap a country for details")
@@ -605,20 +638,30 @@ private struct InteractiveWorldMapCard: View {
                 let mapRect = fittedMapRect(in: viewportSize)
                 let currentZoom = effectiveZoom
                 let clampedOffset = clampOffset(offset, zoom: currentZoom, viewportSize: viewportSize)
+                let transform = CGAffineTransform(
+                    translationX: viewportSize.width / 2 + clampedOffset.width,
+                    y: viewportSize.height / 2 + clampedOffset.height
+                )
+                .scaledBy(x: currentZoom, y: currentZoom)
+                .translatedBy(x: -viewportSize.width / 2, y: -viewportSize.height / 2)
+                let screenToMap = transform.inverted()
+                let viewport = CGRect(origin: .zero, size: viewportSize)
+                let controls = zoomControlsRect(in: viewport)
+                let microstateRadius = 4.5 / sqrt(currentZoom)
+                let historicalPins = snapshot.placedHistoricalPins(
+                    markers, in: mapRect, flagWidth: (16 + 2 * currentZoom) / currentZoom,
+                    microstateRadius: microstateRadius, visibleRect: viewport.applying(screenToMap),
+                    avoiding: controls.applying(screenToMap)
+                )
 
                 ZStack {
                     Color(red: 0.06, green: 0.11, blue: 0.17)
 
                     Canvas { context, _ in
-                        context.translateBy(
-                            x: viewportSize.width / 2 + clampedOffset.width,
-                            y: viewportSize.height / 2 + clampedOffset.height
-                        )
-                        context.scaleBy(x: currentZoom, y: currentZoom)
-                        context.translateBy(x: -viewportSize.width / 2, y: -viewportSize.height / 2)
+                        context.concatenate(transform)
 
                         // Subtle globe outline
-                        let globeOutline = projectedGlobeOutline(in: mapRect)
+                        let globeOutline = Path(snapshot.projectedGlobeOutline(in: mapRect))
                         context.fill(globeOutline, with: .color(Color(red: 0.08, green: 0.15, blue: 0.23)))
                         context.stroke(
                             globeOutline,
@@ -628,7 +671,7 @@ private struct InteractiveWorldMapCard: View {
 
                         // Draw all countries shaded by stamp count
                         for shape in WorldMapCatalog.shapes {
-                            let path = projectedPath(for: shape, in: mapRect)
+                            let path = Path(snapshot.projectedPath(for: shape, in: mapRect))
                             let count = snapshot.modernCountries[shape.code]?.stampCount ?? 0
                             let fillColor = WorldMapColorScale.color(for: count)
                             context.fill(path, with: .color(fillColor))
@@ -644,8 +687,8 @@ private struct InteractiveWorldMapCard: View {
                         // Draw collected microstates & territories as pins
                         for pin in WorldMapCatalog.microstatePins {
                             guard let summary = snapshot.modernCountries[pin.code] else { continue }
-                            let pt = projectedPoint(for: pin.coordinate, in: mapRect)
-                            let radius = 4.5 / sqrt(currentZoom)
+                            let pt = snapshot.projectedPoint(for: pin.coordinate, in: mapRect)
+                            let radius = microstateRadius
                             let circle = Path(ellipseIn: CGRect(
                                 x: pt.x - radius,
                                 y: pt.y - radius,
@@ -661,19 +704,8 @@ private struct InteractiveWorldMapCard: View {
                             )
                         }
 
-                        // Draw historical / dead country pins
-                        if showHistoricalPins {
-                            for pin in placedHistoricalPins(in: mapRect) {
-                                let radius = 4.8 / sqrt(currentZoom)
-                                let diamond = diamondPath(centeredAt: pin.point, radius: radius)
-                                context.fill(diamond, with: .color(.orange))
-                                let isSelected = selection == .historical(pin.entity.rawCountryName)
-                                context.stroke(
-                                    diamond,
-                                    with: .color(.white),
-                                    lineWidth: (isSelected ? 2.2 : 1.0) / sqrt(currentZoom)
-                                )
-                            }
+                        context.withCGContext { cg in
+                            snapshot.drawHistoricalPins(historicalPins, in: cg, selection: selection)
                         }
                     }
                     .contentShape(Rectangle())
@@ -681,11 +713,10 @@ private struct InteractiveWorldMapCard: View {
                         SpatialTapGesture()
                             .onEnded { value in
                                 handleTap(
-                                    at: value.location,
-                                    viewportSize: viewportSize,
+                                    at: value.location.applying(screenToMap),
                                     mapRect: mapRect,
-                                    zoom: currentZoom,
-                                    offset: clampedOffset
+                                    historicalPins: historicalPins,
+                                    zoom: currentZoom
                                 )
                             }
                     )
@@ -721,7 +752,7 @@ private struct InteractiveWorldMapCard: View {
                     )
 
                     // Zoom controls overlay
-                    VStack(spacing: 6) {
+                    VStack(spacing: controlSpacing) {
                         zoomControlButton(systemImage: "plus", label: "Zoom In", disabled: zoom >= 6) {
                             withAnimation(.snappy(duration: 0.2)) {
                                 zoom = min(6, zoom * 1.6)
@@ -743,33 +774,40 @@ private struct InteractiveWorldMapCard: View {
                             }
                         }
                     }
-                    .padding(10)
+                    .padding(controlPadding)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 }
             }
             .aspectRatio(1.72, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-            legendBar
+            legendBar(markers)
         }
         .padding(14)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
-    private var legendBar: some View {
+    private func legendBar(_ markers: [WorldMapSnapshot.HistoricalMarker]) -> some View {
         HStack(spacing: 8) {
             legendItem(color: WorldMapColorScale.uncollected, label: "0")
             legendItem(color: WorldMapColorScale.tier1, label: "1–4")
             legendItem(color: WorldMapColorScale.tier2, label: "5–19")
             legendItem(color: WorldMapColorScale.tier3, label: "20–49")
             legendItem(color: WorldMapColorScale.tier4, label: "50+")
-            if !snapshot.historicalEntities.isEmpty {
+            if !markers.isEmpty {
                 Spacer(minLength: 2)
                 HStack(spacing: 4) {
-                    Rectangle()
-                        .fill(Color.orange)
-                        .frame(width: 8, height: 8)
-                        .rotationEffect(.degrees(45))
+                    if markers.contains(where: { $0.flag != nil }) {
+                        Image(systemName: "flag.fill")
+                            .font(.caption2)
+                            .foregroundStyle(.orange)
+                    }
+                    if markers.contains(where: { $0.flag == nil }) {
+                        Rectangle()
+                            .fill(Color.orange)
+                            .frame(width: 8, height: 8)
+                            .rotationEffect(.degrees(45))
+                    }
                     Text("Historical")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -794,6 +832,17 @@ private struct InteractiveWorldMapCard: View {
         }
     }
 
+    private let controlSize: CGFloat = 32
+    private let controlSpacing: CGFloat = 6
+    private let controlPadding: CGFloat = 10
+
+    private func zoomControlsRect(in viewport: CGRect) -> CGRect {
+        let count: CGFloat = zoom > 1.05 ? 3 : 2
+        let height = controlPadding + count * controlSize + (count - 1) * controlSpacing
+        let width = controlPadding + controlSize
+        return CGRect(x: viewport.maxX - width, y: viewport.maxY - height, width: width, height: height)
+    }
+
     private func zoomControlButton(
         systemImage: String,
         label: LocalizedStringKey,
@@ -804,7 +853,7 @@ private struct InteractiveWorldMapCard: View {
             Image(systemName: systemImage)
                 .font(.caption.weight(.bold))
                 .foregroundStyle(.white)
-                .frame(width: 32, height: 32)
+                .frame(width: controlSize, height: controlSize)
                 .background(.ultraThinMaterial, in: Circle())
                 .overlay {
                     Circle().stroke(Color.white.opacity(0.22), lineWidth: 1)
@@ -849,126 +898,42 @@ private struct InteractiveWorldMapCard: View {
         )
     }
 
-    private func projectedPoint(for coordinate: WorldMapGeoCoordinate, in mapRect: CGRect) -> CGPoint {
-        let relative = WorldMapCatalog.project(coordinate, in: mapRect.size)
-        return CGPoint(x: mapRect.minX + relative.x, y: mapRect.minY + relative.y)
-    }
-
-    private func projectedPath(for shape: WorldCountryShape, in mapRect: CGRect) -> Path {
-        var path = Path()
-        for ring in shape.polygons {
-            guard let first = ring.first else { continue }
-            path.move(to: projectedPoint(for: first, in: mapRect))
-            for coord in ring.dropFirst() {
-                path.addLine(to: projectedPoint(for: coord, in: mapRect))
-            }
-            path.closeSubpath()
-        }
-        return path
-    }
-
-    private func projectedGlobeOutline(in mapRect: CGRect) -> Path {
-        var path = Path()
-        let latSteps = stride(from: -84.0, through: 84.0, by: 4.0)
-        var started = false
-        for lat in latSteps {
-            let pt = projectedPoint(for: .init(lon: -180, lat: lat), in: mapRect)
-            if !started {
-                path.move(to: pt)
-                started = true
-            } else {
-                path.addLine(to: pt)
-            }
-        }
-        for lat in latSteps.reversed() {
-            path.addLine(to: projectedPoint(for: .init(lon: 180, lat: lat), in: mapRect))
-        }
-        path.closeSubpath()
-        return path
-    }
-
-    private func diamondPath(centeredAt center: CGPoint, radius: CGFloat) -> Path {
-        var path = Path()
-        path.move(to: CGPoint(x: center.x, y: center.y - radius))
-        path.addLine(to: CGPoint(x: center.x + radius, y: center.y))
-        path.addLine(to: CGPoint(x: center.x, y: center.y + radius))
-        path.addLine(to: CGPoint(x: center.x - radius, y: center.y))
-        path.closeSubpath()
-        return path
-    }
-
-    private struct PlacedHistoricalPin {
-        let entity: HistoricalEntitySummary
-        let point: CGPoint
-    }
-
-    private func placedHistoricalPins(in mapRect: CGRect) -> [PlacedHistoricalPin] {
-        var bucketCounts: [String: Int] = [:]
-        var placed: [PlacedHistoricalPin] = []
-
-        for entity in snapshot.historicalEntities {
-            guard let coordinate = entity.coordinate else { continue }
-            let base = projectedPoint(for: coordinate, in: mapRect)
-            let bucketKey = "\(Int(base.x.rounded()))-\(Int(base.y.rounded()))"
-            let index = bucketCounts[bucketKey, default: 0]
-            bucketCounts[bucketKey] = index + 1
-
-            let point: CGPoint
-            if index == 0 {
-                point = base
-            } else {
-                let angle = Double(index) * 2.1
-                let spread = 7.0 + Double(index / 4) * 4.0
-                point = CGPoint(
-                    x: base.x + CGFloat(cos(angle) * spread),
-                    y: base.y + CGFloat(sin(angle) * spread)
-                )
-            }
-            placed.append(PlacedHistoricalPin(entity: entity, point: point))
-        }
-        return placed
-    }
-
     private func handleTap(
-        at location: CGPoint,
-        viewportSize: CGSize,
+        at mapPoint: CGPoint,
         mapRect: CGRect,
-        zoom: CGFloat,
-        offset: CGSize
+        historicalPins: [WorldMapSnapshot.PlacedHistoricalPin],
+        zoom: CGFloat
     ) {
-        let mapPoint = CGPoint(
-            x: viewportSize.width / 2 + (location.x - viewportSize.width / 2 - offset.width) / zoom,
-            y: viewportSize.height / 2 + (location.y - viewportSize.height / 2 - offset.height) / zoom
-        )
-
         let pinHitThreshold = 15.0 / zoom
 
-        if showHistoricalPins {
-            if let closestHistorical = placedHistoricalPins(in: mapRect)
-                .map({ ($0, hypot($0.point.x - mapPoint.x, $0.point.y - mapPoint.y)) })
-                .filter({ $0.1 <= pinHitThreshold })
-                .min(by: { $0.1 < $1.1 }) {
-                UISelectionFeedbackGenerator().selectionChanged()
-                selection = .historical(closestHistorical.0.entity.rawCountryName)
-                return
+        // Use the same displaced frames the user sees. Prefer a direct hit,
+        // then the nearest marker within the tap tolerance.
+        var closest: WorldMapSelection?
+        var distance = pinHitThreshold
+        for pin in WorldMapCatalog.microstatePins where snapshot.modernCountries[pin.code] != nil {
+            let pt = snapshot.projectedPoint(for: pin.coordinate, in: mapRect)
+            let d = hypot(pt.x - mapPoint.x, pt.y - mapPoint.y)
+            if d <= distance {
+                closest = .modernCountry(pin.code)
+                distance = d
             }
         }
-
-        let collectedPins = WorldMapCatalog.microstatePins.filter { snapshot.modernCountries[$0.code] != nil }
-        if let closestMicrostate = collectedPins
-            .map({ pin -> (WorldMicrostatePin, CGFloat) in
-                let pt = projectedPoint(for: pin.coordinate, in: mapRect)
-                return (pin, hypot(pt.x - mapPoint.x, pt.y - mapPoint.y))
-            })
-            .filter({ $0.1 <= pinHitThreshold })
-            .min(by: { $0.1 < $1.1 }) {
+        for pin in historicalPins {
+            let d = hypot(pin.point.x - mapPoint.x, pin.point.y - mapPoint.y)
+            if pin.frame.contains(mapPoint) || d <= distance {
+                closest = .historical(pin.marker.issuer)
+                if pin.frame.contains(mapPoint) { break }
+                distance = d
+            }
+        }
+        if let closest {
             UISelectionFeedbackGenerator().selectionChanged()
-            selection = .modernCountry(closestMicrostate.0.code)
+            selection = closest
             return
         }
 
         for shape in WorldMapCatalog.shapes {
-            if projectedPath(for: shape, in: mapRect).contains(mapPoint) {
+            if snapshot.projectedPath(for: shape, in: mapRect).contains(mapPoint) {
                 UISelectionFeedbackGenerator().selectionChanged()
                 selection = .modernCountry(shape.code)
                 return
